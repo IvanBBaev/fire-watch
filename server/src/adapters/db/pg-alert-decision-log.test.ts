@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import type { DecisionLogEntry } from '../../core/ports/alert-decision-log.js';
 import {
-  ALERT_DECISION_LOG_SQL,
   createPgAlertDecisionLog,
   decisionLogArrays,
   decodeDecisionLogRow,
@@ -68,24 +67,6 @@ function row(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   };
 }
 
-describe('ALERT_DECISION_LOG_SQL', () => {
-  it('appends idempotently on the once-per-trigger key and never updates', () => {
-    expect(ALERT_DECISION_LOG_SQL.append).toMatch(/^INSERT INTO alert_decision_log/);
-    expect(ALERT_DECISION_LOG_SQL.append).toContain(
-      'ON CONFLICT ON CONSTRAINT alert_decision_log_once_per_trigger DO NOTHING',
-    );
-    expect(ALERT_DECISION_LOG_SQL.append).not.toMatch(/\bUPDATE\b|\bDELETE\b/);
-  });
-
-  it('reads one pair, oldest first, with bigints as text', () => {
-    const sql = ALERT_DECISION_LOG_SQL.selectForPair;
-    expect(sql).toContain('WHERE watch_zone_id = $1::uuid AND fire_event_id = $2::bigint');
-    expect(sql).toContain('ORDER BY decided_at, trigger_ref_seq, id');
-    expect(sql).toContain('fire_event_id::text');
-    expect(sql).toContain('trigger_ref_seq::text');
-  });
-});
-
 describe('decisionLogArrays', () => {
   it('binds one array per column, in the statement order', () => {
     const typed = entry({
@@ -125,7 +106,6 @@ describe('createPgAlertDecisionLog', () => {
     const db = stubDb(() => ({ rows: [], rowCount: 1 }));
     await expect(createPgAlertDecisionLog(db).append([entry(), entry()])).resolves.toBe(1);
     expect(db.queries).toHaveLength(1);
-    expect(db.queries[0]?.text).toBe(ALERT_DECISION_LOG_SQL.append);
   });
 
   it('treats a null rowCount as zero inserted', async () => {

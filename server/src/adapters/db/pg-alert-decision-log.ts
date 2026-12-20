@@ -58,12 +58,6 @@ FROM alert_decision_log
 WHERE watch_zone_id = $1::uuid AND fire_event_id = $2::bigint
 ORDER BY decided_at, trigger_ref_seq, id`.trim();
 
-/** Exported for the tests that assert the statements' shape rather than their effect. */
-export const ALERT_DECISION_LOG_SQL = Object.freeze({
-  append: APPEND,
-  selectForPair: SELECT_FOR_PAIR,
-});
-
 /** The bound values of the append statement, in order: one array per column. */
 export function decisionLogArrays(entries: readonly DecisionLogEntry[]): readonly unknown[] {
   return [
