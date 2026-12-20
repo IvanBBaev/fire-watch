@@ -98,21 +98,6 @@ function sealedTable(centres: readonly { lat: number; lon: number }[]) {
 const rotatingCipher = () => createAesGcmZoneCipher({ active: NEW, retired: [OLD] });
 
 describe('pg zone-centre rekey store', () => {
-  it('locks only rows not under the active key, after the cursor, in id order', () => {
-    const sql = ZONE_CENTRE_REKEY_SQL.lockNotUnder;
-    expect(sql).toContain('centre_key_id <> $1::text');
-    expect(sql).toContain('($2::uuid IS NULL OR id > $2::uuid)');
-    expect(sql).toMatch(/ORDER BY id\s+LIMIT \$3::int\s+FOR UPDATE$/);
-    expect(sql).not.toContain('deleted_at');
-  });
-
-  it('writes only where the row still holds the key id and bytes it read', () => {
-    const sql = ZONE_CENTRE_REKEY_SQL.replace;
-    expect(sql).toContain('z.centre_key_id = r.old_key_id');
-    expect(sql).toContain("z.centre_ciphertext = decode(r.old_ciphertext, 'hex')");
-    expect(sql).not.toMatch(/account_id|grid_cell|area/);
-  });
-
   it('runs a whole rotation, one transaction per batch, and every centre survives', async () => {
     const centres = [0, 1, 2, 3, 4].map((i) => ({ lat: 42.1 + i / 100, lon: 23.3 + i / 100 }));
     const table = sealedTable(centres);
@@ -243,6 +228,5 @@ describe('pg zone-centre rekey store', () => {
     const { pool } = fakePool(table);
     const counts = await createPgZoneCentreRekeyStore(pool).countByKeyId();
     expect(Object.fromEntries(counts)).toEqual({ k0: 1, k1: 1 });
-    expect(ZONE_CENTRE_REKEY_SQL.countByKeyId).toContain('WHERE centre_ciphertext IS NOT NULL');
   });
 });

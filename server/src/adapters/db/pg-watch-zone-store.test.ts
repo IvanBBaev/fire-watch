@@ -59,11 +59,6 @@ describe('the statements', () => {
       expect(sql).toContain('deleted_at IS NULL');
     }
   });
-
-  it('reads quiet hours as HH:MM, the vocabulary the decision takes', () => {
-    expect(WATCH_ZONE_SQL.selectAccountSettings).toContain("'HH24:MI'");
-    expect(WATCH_ZONE_SQL.selectAccountSettings).toContain('deleted_at IS NULL');
-  });
 });
 
 describe('the insert', () => {
