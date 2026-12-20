@@ -68,6 +68,7 @@ describe('CI-11 — frozen alert copy matches GLOSSARY', () => {
 
   it.each(cases)('%s (%s) appears verbatim with its placeholders', (key, locale) => {
     const text = ALERT_COPY[key].text[locale];
+    if (text === null) throw new Error(`missing frozen copy for ${key} in ${locale}`);
     const slots = Object.fromEntries(
       slotsOf(text).map((slot) => {
         const placeholder = GLOSSARY_PLACEHOLDERS[slot];

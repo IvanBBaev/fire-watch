@@ -55,6 +55,13 @@ const LANCE_AS_IS = licenceText('lance-as-is');
 
 const DRAFTED = 'H6 draft, pending founder review';
 
+// A missing translation is permitted only for an unarmed own-voice draft.
+// Never substitute a different language in a recipient's notification.
+type EnglishDraft = {
+  readonly governance: 'own-voice';
+  readonly origin: string;
+  readonly text: { readonly en: string; readonly bg: null };
+};
 export const ALERT_COPY = {
   // ── Frozen (GLOSSARY) ──────────────────────────────────────────────────────
   'frozen.active': {
@@ -284,7 +291,20 @@ export const ALERT_COPY = {
     origin: DRAFTED,
     text: { en: '+{count} more in the app', bg: '+{count} още в приложението' },
   },
-} as const satisfies Record<string, CopyEntry>;
+  'withdrawal.title': {
+    governance: 'own-voice',
+    origin: 'FD-6 draft, pending translation and founder review',
+    text: { en: 'Earlier fire alert withdrawn', bg: null },
+  },
+  'withdrawal.staticSource': {
+    governance: 'own-voice',
+    origin: 'FD-6 draft, pending translation and founder review',
+    text: {
+      en: 'We withdrew the alert from {dateTime}. The satellite signal may come from a stationary heat source. This does not rule out a fire.',
+      bg: null,
+    },
+  },
+} as const satisfies Record<string, CopyEntry | EnglishDraft>;
 
 export type AlertCopyKey = keyof typeof ALERT_COPY;
 
@@ -310,7 +330,8 @@ export function fillCopy(
   locale: AlertLocale,
   slots: Readonly<Record<string, string>> = {},
 ): string {
-  const template: string = ALERT_COPY[key].text[locale];
+  const template = ALERT_COPY[key].text[locale];
+  if (template === null) throw new Error(`no alert copy for locale ${locale} on ${key}`);
   const used = new Set<string>();
   const filled = template.replace(/\{([a-zA-Z]+)\}/gu, (_marker, name: string) => {
     const value = slots[name];

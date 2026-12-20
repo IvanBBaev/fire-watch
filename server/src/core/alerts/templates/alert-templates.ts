@@ -45,7 +45,12 @@ import {
 
 // ── Identity ─────────────────────────────────────────────────────────────────
 
-export const ALERT_TEMPLATE_IDS = ['new_fire.v1', 'escalation.v1', 'digest.v1'] as const;
+export const ALERT_TEMPLATE_IDS = [
+  'new_fire.v1',
+  'escalation.v1',
+  'digest.v1',
+  'static_source_withdrawal.v1',
+] as const;
 export type AlertTemplateId = (typeof ALERT_TEMPLATE_IDS)[number];
 
 export const ESCALATION_RUNGS = ['score_upgrade', 'area_doubling', 'lifecycle_worsening'] as const;
@@ -149,6 +154,7 @@ const ESCALATION_KEYS = [
   'officialSourceUrl',
 ] as const;
 
+const WITHDRAWAL_KEYS = ['alertedAt', 'invalidationReason'] as const;
 const DIGEST_KEYS = ['windowStart', 'zoneLabel', 'entries'] as const;
 
 /** The parameter keys each template accepts — exactly these, all of them present. */
@@ -156,6 +162,7 @@ export const ALERT_TEMPLATE_PARAM_KEYS: Readonly<Record<AlertTemplateId, readonl
   'new_fire.v1': EVENT_KEYS,
   'escalation.v1': ESCALATION_KEYS,
   'digest.v1': DIGEST_KEYS,
+  'static_source_withdrawal.v1': WITHDRAWAL_KEYS,
 };
 
 /**
@@ -166,7 +173,10 @@ export const ALERT_TEMPLATE_PARAM_KEYS: Readonly<Record<AlertTemplateId, readonl
  * places the zone centre on a circle; `entries` carries one per event.
  */
 export const ALERT_TEMPLATE_PARAM_PRIVACY: Readonly<
-  Record<(typeof ESCALATION_KEYS | typeof DIGEST_KEYS)[number], 'personal' | 'non-personal'>
+  Record<
+    (typeof ESCALATION_KEYS | typeof DIGEST_KEYS | typeof WITHDRAWAL_KEYS)[number],
+    'personal' | 'non-personal'
+  >
 > = {
   eventUrl: 'non-personal',
   placeName: 'non-personal',
@@ -185,6 +195,8 @@ export const ALERT_TEMPLATE_PARAM_PRIVACY: Readonly<
   officialSourceUrl: 'non-personal',
   windowStart: 'non-personal',
   entries: 'personal',
+  alertedAt: 'personal',
+  invalidationReason: 'non-personal',
 };
 
 type Params = Readonly<Record<string, unknown>>;
@@ -578,6 +590,31 @@ function bodyLimit(channel: AlertChannel, options: RenderOptions): number | null
 
 // ── Templates ────────────────────────────────────────────────────────────────
 
+// This corrects our earlier notification, without asserting an official
+// status, a cause, or current safety. It is not a new fire or escalation.
+function renderWithdrawal(request: RenderRequest, options: RenderOptions): RenderedAlert {
+  const id = 'static_source_withdrawal.v1';
+  const locale = alertLocale(request.locale);
+  const params = request.templateParams;
+  assertKeys(id, params, WITHDRAWAL_KEYS);
+  readEnum(id, params, 'invalidationReason', ['static_source', 'suspected_static_source']);
+  const dateTime = formatAlertDateTime(
+    readInstant(id, params, 'alertedAt'),
+    locale,
+    request.timeZone,
+  );
+  const lines = [
+    required(fillCopy('withdrawal.staticSource', locale, { dateTime })),
+    required(fillCopy('frozen.safetyNoTravel', locale)),
+  ];
+  return {
+    title: fillCopy('withdrawal.title', locale),
+    body: fitLines(id, lines, bodyLimit(request.channel, options)),
+    footer: footer(locale),
+    url: null,
+  };
+}
+
 function renderNewFire(request: RenderRequest, options: RenderOptions): RenderedAlert {
   const locale = alertLocale(request.locale);
   const params = readNewFireParams(request.templateParams);
@@ -739,6 +776,7 @@ export const DRAFT_ALERT_TEMPLATES: ReadonlyMap<AlertTemplateId, RenderAlertTemp
   ['new_fire.v1', (request, options = {}) => renderNewFire(request, options)],
   ['escalation.v1', (request, options = {}) => renderEscalation(request, options)],
   ['digest.v1', (request, options = {}) => renderDigest(request, options)],
+  ['static_source_withdrawal.v1', (request, options = {}) => renderWithdrawal(request, options)],
 ]);
 
 const SHARED_COPY: readonly AlertCopyKey[] = [
@@ -780,6 +818,15 @@ export const ALERT_TEMPLATE_COPY: Readonly<Record<AlertTemplateId, readonly Aler
     'frozen.officialStatus.extinguished',
     'source.withLink',
   ],
+  'static_source_withdrawal.v1': [
+    'withdrawal.title',
+    'withdrawal.staticSource',
+    'frozen.safetyNoTravel',
+    'footer.attribution',
+    'footer.scope',
+    'licence.lanceTactical',
+    'licence.lanceAsIs',
+  ],
   'digest.v1': [
     ...SHARED_COPY,
     'digest.title',
@@ -794,7 +841,7 @@ export const ALERT_TEMPLATE_COPY: Readonly<Record<AlertTemplateId, readonly Aler
 /** A template is reviewed when none of the copy it can render is pending founder review. */
 export function isReviewedTemplate(templateId: AlertTemplateId): boolean {
   return ALERT_TEMPLATE_COPY[templateId].every(
-    (key) => !ALERT_COPY_PENDING_FOUNDER_REVIEW.includes(key),
+    (key) => ALERT_COPY[key].text.bg !== null && !ALERT_COPY_PENDING_FOUNDER_REVIEW.includes(key),
   );
 }
 

@@ -171,6 +171,8 @@ describe('ALERT_COPY_PENDING_FOUNDER_REVIEW', () => {
       'digest.introMany',
       'digest.entry',
       'digest.more',
+      'withdrawal.title',
+      'withdrawal.staticSource',
     ]);
   });
 
@@ -334,6 +336,44 @@ describe('CI-10 over rendered templates', () => {
         statementAt: '2026-08-10T09:00:00+03:00',
       },
     });
+  });
+});
+
+describe('static source withdrawal draft', () => {
+  const templateId = 'static_source_withdrawal.v1';
+  const params = {
+    alertedAt: '2026-08-13T10:50:00Z',
+    invalidationReason: 'suspected_static_source',
+  };
+  it.each([...CHANNELS, 'webhook'] as const)(
+    'withdraws the notification without declaring the area safe on %s',
+    (channel) => {
+      for (const invalidationReason of ['static_source', 'suspected_static_source']) {
+        const rendered = renderAlertTemplate(
+          request(templateId, { ...params, invalidationReason }, channel),
+        );
+        expect(rendered.title).toBe('Earlier fire alert withdrawn');
+        expect(rendered.body).toContain('13/08/2026, 13:50');
+        expect(rendered.body).toContain('may come from a stationary heat source');
+        expect(rendered.body).toContain('This does not rule out a fire.');
+        expect(rendered.body).toContain(fillCopy('frozen.safetyNoTravel', 'en'));
+        expect(rendered.footer).toContain('112');
+        expect(rendered.url).toBeNull();
+        expect(lintAlert(rendered, lintContextFor(templateId, params))).toEqual([]);
+      }
+    },
+  );
+  it('rejects unrelated invalidations, missing translations and truncated corrections', () => {
+    expect(() =>
+      renderAlertTemplate(request(templateId, { ...params, invalidationReason: 'merged' })),
+    ).toThrow(/invalidationReason/u);
+    expect(() => renderAlertTemplate(request(templateId, params, 'push', 'bg'))).toThrow(
+      /no alert copy/u,
+    );
+    expect(() =>
+      renderAlertTemplate(request(templateId, params, 'push'), { bodyMaxChars: { push: 60 } }),
+    ).toThrow(/body limit/u);
+    expect(isReviewedTemplate(templateId)).toBe(false);
   });
 });
 
