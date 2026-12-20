@@ -155,6 +155,31 @@ export function isSourceUrl(value: string): boolean {
   }
 }
 
+/** Public quote attribution travels as a pair, without captures or staff details. */
+export interface StatementProvenance {
+  readonly sourceUrl: string;
+  readonly statementTs: string;
+}
+
+export function statementProvenance(
+  sourceUrl: unknown,
+  statementTs: unknown,
+): StatementProvenance | undefined {
+  if (
+    typeof sourceUrl !== 'string' ||
+    !isSourceUrl(sourceUrl) ||
+    typeof statementTs !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/u.test(
+      statementTs,
+    ) ||
+    !Number.isFinite(Date.parse(statementTs))
+  )
+    return undefined;
+  const url = new URL(sourceUrl);
+  if (url.username || url.password) return undefined;
+  return { sourceUrl: url.href, statementTs };
+}
+
 /** A URL compared for independence: scheme, case of the host and a trailing slash ignored. */
 function sameDocument(a: string, b: string): boolean {
   try {

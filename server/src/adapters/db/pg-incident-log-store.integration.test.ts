@@ -5,7 +5,14 @@ import type { Client, Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { epochMsFromIso } from '../../core/ports/clock.js';
-import { runCurationRehearsal } from '../../core/staff/curation-rehearsal.js';
+import { createPgSnapshotReader } from './pg-snapshot-reader.js';
+import { createPgChangeReader } from './pg-change-reader.js';
+import { buildSnapshot } from '../../core/snapshot/snapshot-builder.js';
+import {
+  REHEARSAL_STATEMENT,
+  REHEARSAL_CORRECTION,
+  runCurationRehearsal,
+} from '../../core/staff/curation-rehearsal.js';
 import type { IncidentEntryVersion } from '../../core/staff/incident-log-workflow.js';
 import { hashEntityState } from '../../core/staff/staff-audit.js';
 import { auditedState, createPgIncidentLogStore } from './pg-incident-log-store.js';
@@ -48,6 +55,83 @@ describe.skipIf(!dockerAvailable())('pg-incident-log-store as fire_watch_app', (
       const { rows } = await pool.query<{ id: string }>('SELECT gen_random_uuid()::text AS id');
       return rows[0]?.id ?? '';
     }
+
+    it('projects only published attribution and invalidates both feeds on correction', async () => {
+      const eventId = 'fw-2026-fd7ab';
+      await db.query(
+        `INSERT INTO fire_events(public_id,status,status_changed_at,inactive_since,started_at,last_detection_at,centroid,config_version,source_registry_version)
+ VALUES ($1,'officially_extinguished',now(),now(),now(),now(),ST_SetSRID(ST_MakePoint(23.28,42.58),4326),'clustering_v1','source_registry_v1')`,
+        [eventId],
+      );
+      const log = createPgIncidentLogStore(pool);
+      const editor = await fixture.newMember(['editor']);
+      const reviewer = await fixture.newMember(['editor']);
+      const entry = await newEntryId();
+      const reader = createPgSnapshotReader(pool);
+      const changes = createPgChangeReader(pool);
+      const snapshot = async () =>
+        buildSnapshot({
+          read: await reader.readActiveSet(0),
+          sources: [],
+          generatedAtMs: AT,
+          afterSeq: 0,
+        });
+      let cursor = (await snapshot()).max_seq;
+      for (const version of [1, 2]) {
+        const at = AT + version * 60000;
+        const next = (status: IncidentEntryVersion['status']) => ({
+          ...v(entry, version, status, [editor]),
+          major: true,
+        });
+        const statement = {
+          ...(version === 1 ? REHEARSAL_STATEMENT : REHEARSAL_CORRECTION),
+          eventId,
+        };
+        expect(
+          await log.write({
+            expected: version === 1 ? null : { version: 1, status: 'published', editSeq: 2 },
+            next: next('draft'),
+            content: { kind: 'curated_statement', statement, corrects: version === 1 ? null : 1 },
+            action: 'incident.edit',
+            context: { actorId: editor, at },
+          }),
+        ).toEqual({ kind: 'written' });
+        expect(
+          await log.write({
+            expected: { version, status: 'draft', editSeq: 0 },
+            next: next('in_review'),
+            action: 'incident.submit',
+            context: { actorId: editor, at: at + 1 },
+          }),
+        ).toEqual({ kind: 'written' });
+        const pending = await snapshot();
+        expect(pending.max_seq).toBe(cursor);
+        expect(pending.features[0]?.properties.source_url).toBe(
+          version === 1 ? undefined : REHEARSAL_STATEMENT.source.url,
+        );
+        expect(
+          await log.write({
+            expected: { version, status: 'in_review', editSeq: 1 },
+            next: next('published'),
+            action: 'incident.publish',
+            context: { actorId: reviewer, at: at + 2 },
+          }),
+        ).toEqual({ kind: 'written' });
+        const doc = await snapshot();
+        expect(doc.max_seq).toBeGreaterThan(cursor);
+        const props = doc.features[0]?.properties;
+        expect(props?.source_url).toBe(version === 1 ? statement.source.url : undefined);
+        expect(props?.statement_ts).toBe(version === 1 ? statement.statedAt : undefined);
+        expect(JSON.stringify(doc)).not.toContain(statement.source.capture);
+        const page = await changes.readChangesSince(cursor, 10);
+        expect(page.rows[0]?.statement).toEqual(
+          version === 1
+            ? { sourceUrl: statement.source.url, statementTs: statement.statedAt }
+            : undefined,
+        );
+        cursor = doc.max_seq;
+      }
+    });
 
     it('walks draft → review → published → revision, with the trail re-hashable', async () => {
       const log = createPgIncidentLogStore(pool);

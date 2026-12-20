@@ -195,6 +195,17 @@ async function writeVersion(
 
   const content = input.content ?? before?.content;
   if (content === undefined) throw new TypeError('a version needs its content');
+  // The snapshot and delta cursor must also change when a publication
+  // adds attribution or a correction withdraws it, even at unchanged status.
+  if (next.status === 'published' && content['kind'] === 'curated_statement') {
+    const eventId = field(content['statement'], 'eventId');
+    if (typeof eventId === 'string')
+      await client.query(
+        `UPDATE fire_events SET seq = nextval('fire_events_seq_seq')
+       WHERE public_id = $1 AND status IN ('officially_contained','officially_extinguished')`,
+        [eventId],
+      );
+  }
   const revision = before !== null && before.version.version !== next.version;
   await insertAuditRecord(
     client,

@@ -182,6 +182,8 @@ export {
   isCuratedStatementType,
   isSourceTier,
   isSourceUrl,
+  statementProvenance,
+  type StatementProvenance,
   isTwoSourceException,
   parseCuratedStatementDraft,
   publicViewOf,

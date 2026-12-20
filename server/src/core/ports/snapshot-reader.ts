@@ -15,7 +15,7 @@
  * then send that seq back as `If-None-Match`, get a 304, and never see the change.
  */
 
-import type { LifecycleState } from '@fire-watch/contracts';
+import type { LifecycleState, StatementProvenance } from '@fire-watch/contracts';
 
 import type { StaticSourceVerdict } from '../static-sources/static-source-policy.js';
 import type { EpochMs } from './clock.js';
@@ -34,6 +34,7 @@ export interface NearestPlace {
 
 /** One member of the active set, as stored. Timestamps are epoch ms of the stored instant. */
 export interface ActiveEventRow {
+  readonly statement?: StatementProvenance;
   readonly publicId: string;
   /** The global seq at this event's last projected change (per-event version, D3). */
   readonly seq: number;

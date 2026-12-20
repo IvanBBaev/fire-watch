@@ -17,7 +17,7 @@
 import type { ChangeReader, ChangeRow, ChangesRead } from '../../core/ports/change-reader.js';
 import { DISPLAY_TIERS, type DisplayTier } from '../../core/lifecycle/types.js';
 import type { PgSnapshotReadable } from './pg-snapshot-reader.js';
-import { boolean, decodeEvent, field, seqFrom, string } from './pg-rows.js';
+import { boolean, decodeEvent, statementJoin, field, seqFrom, string } from './pg-rows.js';
 
 export const SELECT_CHANGES = `
 WITH bound AS (
@@ -39,8 +39,9 @@ SELECT bound.max_seq,
        changed.lon, changed.lat, changed.started_at, changed.last_detection_at,
        changed.detection_count, changed.nearest_place, changed.source_mix,
        changed.merged_into, changed.display_tier, changed.invalidated,
-       changed.static_source_verdict
+       changed.static_source_verdict, quote.source_url, quote.statement_ts
 FROM bound LEFT JOIN changed ON true
+${statementJoin('changed')}
 ORDER BY changed.seq
 `.trim();
 

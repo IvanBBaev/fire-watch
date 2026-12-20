@@ -2877,7 +2877,7 @@ Rows the `docs/decisions/founder-2026-10-30/` records left as work. Each cites i
 - [ ] **FD-4 — Cluster retention: season + 30 days.** Spec: data-policy D1-e. Writes: retention job, OPERATIONS §6.2. Done when: clusters are pruned only after season end + 30 days and once the ADR-002 D7 replay floor is met, by a tested job, and the erasure plan is unchanged. Est: 3 h. Status: todo.
 - [x] **FD-5 — Demo-data banner for fixture deploys.** Spec: data-policy "Fixtures out of prod". Writes: `web/src/ui/`, catalogs, the deploy config. Done when: any public deploy that serves fixtures shows a permanent "demo data" banner, and a production deploy refuses to serve fixtures as live data. Est: 3 h. Status: done 2026-11-07 (f2a7012) — `DemoDataNotice` (`role="note"`, outside the degraded BannerSlot) renders on every build whose `dataSource` is not `live`; the Vite `fixturesOutOfProduction` plugin fails a `FIRE_WATCH_DEPLOY_ENV=production` build unless `VITE_FIRE_WATCH_DATA=live` and strips `fixtures/` from production output; `deploy.yml` records the two variables.
 - [ ] **FD-6 — S10 withdrawn-alert copy.** Spec: data-policy F16 (S10 re-author). Writes: `server/src/core/alerts/` copy, catalogs. Done when: the message sent when an alerted event is later quarantined as a static source is written, reviewed under the copy rule (claim less) and covered by S10. Est: 2 h. Status: todo.
-- [ ] **FD-7 — FireEvent provenance fields.** Spec: copy C-NS. Writes: `packages/contracts`, the snapshot writer, the web event detail. Done when: FireEvent carries `source_url` and `statement_ts` for official statements and the never-send lint's 10 remaining findings are gone. Est: 6 h. Status: todo.
+- [x] **FD-7 — FireEvent provenance fields.** Spec: copy C-NS. Writes: `packages/contracts`, the snapshot writer, the web event detail. Done when: FireEvent carries `source_url` and `statement_ts` for official statements and the never-send lint's 10 remaining findings are gone. Est: 6 h. Done 2026-12-21. Snapshot and stream carry the latest matching publication. Corrections advance the cursor and withdraw the quote. Missing attribution falls back to the neutral badge.
 - [ ] **FD-8 — ROPA and privacy notice match the armed purge retentions.** Spec: thresholds-ops I4. Writes: `docs/legal/ropa.md`, the privacy catalog keys. Done when: the ROPA lists each armed retention (30 d / 400 d / 90 d) instead of "no purge job", and the erasure-ledger row cites counsel's answer. Est: 2 h. Status: blocked-owner (counsel for the ledger row; the rest is todo).
 - [ ] **FD-9 — Per-user per-season critical cap.** Spec: thresholds-ops D5 / V2-Q2 (provisional cap 4). Writes: alert dispatch, digest. Done when: criticals above the cap degrade to the digest, tested. Est: 4 h. Status: frozen (V2-C2, R5-1).
 
@@ -2903,7 +2903,7 @@ of this list until their blocker clears.
    - R5-UX-10: skip link and `<h1>`.
    - R5-ARCH-2, R5-ARCH-5: no `scripts/reachability.mjs`, no `docs/DARK-CODE.md`.
    - ENG-1 below.
-3. **Founder rulings awaiting code:** FD-7, FD-3, FD-4, FD-6.
+3. **Founder rulings awaiting code:** FD-3, FD-4, FD-6.
 4. **Security and quality:**
    - R5-SEC-5, 6, 9, 10.
    - R5-QA-3, 4, 5, 6.

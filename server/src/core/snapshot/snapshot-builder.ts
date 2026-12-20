@@ -92,6 +92,9 @@ export interface EventFeaturePropertiesOf<M extends string | null> {
    * bundled copy (hot reload), so this is the answer the event page's caveat follows.
    */
   readonly static_source_verdict: PublicStaticSourceVerdict | null;
+  /** Present together only for a matching, published official statement. */
+  readonly source_url?: string;
+  readonly statement_ts?: string;
 }
 
 /** The verdicts an active member can carry (see `static_source_verdict`). */
@@ -224,6 +227,9 @@ export function eventFeature<M extends string | null>(
       area_ha: null,
       next_pass_window: null,
       source_ids: canonicalSourceIds(row.sourceIds),
+      ...(row.statement
+        ? { source_url: row.statement.sourceUrl, statement_ts: row.statement.statementTs }
+        : {}),
       static_source_verdict: publicStaticSourceVerdict(row.staticSourceVerdict),
     },
   };

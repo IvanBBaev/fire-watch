@@ -7,7 +7,7 @@
  * column, never the value, because it ends up in a process log.
  */
 
-import { isLifecycleState } from '@fire-watch/contracts';
+import { isLifecycleState, statementProvenance } from '@fire-watch/contracts';
 
 import type { ActiveEventRow, NearestPlace } from '../../core/ports/snapshot-reader.js';
 import {
@@ -15,12 +15,32 @@ import {
   type StaticSourceVerdict,
 } from '../../core/static-sources/static-source-policy.js';
 
+// Select the latest publication before checking its type. A correction or
+// conflicting state must hide the earlier quote. Never project evidence captures.
+export function statementJoin(alias: 'members' | 'changed'): string {
+  return `LEFT JOIN LATERAL (
+ SELECT content #>> '{statement,source,url}' AS source_url,
+        content #>> '{statement,statedAt}' AS statement_ts,
+        content #>> '{statement,statementType}' AS declared,
+        content #>> '{statement,source,tier}' AS tier
+ FROM incident_log_versions
+ WHERE ${alias}.status IN ('officially_contained','officially_extinguished')
+   AND status = 'published' AND major AND NOT triggers_notifications
+   AND content->>'kind' = 'curated_statement'
+   AND content #>> '{statement,eventId}' = ${alias}.public_id
+ ORDER BY published_at DESC, version DESC, entry_id DESC
+ LIMIT 1
+) quote ON quote.declared = ${alias}.status AND quote.tier IN ('T1','T2')`;
+}
+
 export function decodeEvent(row: unknown, publicId: string): ActiveEventRow {
   const status = string(field(row, 'status'), 'status');
   if (!isLifecycleState(status)) {
     throw new Error(`fire_events.status holds a value outside the lifecycle: ${status}`);
   }
+  const statement = statementProvenance(field(row, 'source_url'), field(row, 'statement_ts'));
   return {
+    ...(statement ? { statement } : {}),
     publicId,
     seq: seqFrom(field(row, 'seq'), 'seq'),
     status,

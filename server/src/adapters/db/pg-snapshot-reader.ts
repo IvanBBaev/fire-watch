@@ -31,7 +31,7 @@ import type {
   SnapshotReader,
   SourceObservationRow,
 } from '../../core/ports/snapshot-reader.js';
-import { decodeEvent, epochMs, field, seqFrom, string } from './pg-rows.js';
+import { decodeEvent, statementJoin, epochMs, field, seqFrom, string } from './pg-rows.js';
 
 /**
  * The slice of `pg` this module uses. Rows come back untyped because two statement shapes
@@ -66,8 +66,9 @@ SELECT bound.max_seq,
        members.public_id, members.seq::text AS seq, members.status, members.score,
        members.lon, members.lat, members.started_at, members.last_detection_at,
        members.detection_count, members.nearest_place, members.source_mix,
-       members.static_source_verdict
+       members.static_source_verdict, quote.source_url, quote.statement_ts
 FROM bound LEFT JOIN members ON true
+${statementJoin('members')}
 ORDER BY members.seq
 `.trim();
 

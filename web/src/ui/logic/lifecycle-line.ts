@@ -8,11 +8,7 @@
  * has left the app (07-product-ux §5.2.2 — relative-only labels fail in screenshots).
  */
 
-import {
-  formatDateSofia,
-  formatDateTimeSofia,
-  formatObservedStampSofia,
-} from '../../core/i18n/format.js';
+import { formatDateTimeSofia, formatObservedStampSofia } from '../../core/i18n/format.js';
 import type { Messages } from '../../core/i18n/messages.js';
 import type { FireEvent, Locale } from '../../core/types.js';
 import { wholeDaysBetween } from './time.js';
@@ -23,13 +19,6 @@ import { wholeDaysBetween } from './time.js';
  * only honest value available. Tracked as a contract gap.
  */
 export const SIGNAL_WEAKENING_MIN_PASSES = 2;
-
-/**
- * Placeholder for the declaring authority of `officially_*` states: FireEvent carries
- * no declared-by/declared-at fields yet (contract gap). An em dash is punctuation, not
- * copy — never invent a source name.
- */
-export const UNKNOWN_SOURCE_PLACEHOLDER = '—';
 
 /**
  * Who reads the stamp: `page` — a live reader, for whom today's time needs no date;
@@ -58,15 +47,18 @@ export function lifecycleLine(
     case 'no_longer_detected':
       return messages.lifecycle.noLongerDetected(formatDateTimeSofia(event.lastObservedAt, locale));
     case 'officially_contained':
-      return messages.lifecycle.officiallyContained(
-        formatDateSofia(event.lastObservedAt, locale),
-        UNKNOWN_SOURCE_PLACEHOLDER,
+    case 'officially_extinguished': {
+      // Older snapshots and withdrawn quotes can only support the neutral badge.
+      if (!event.statement) return messages.statusShort[event.status];
+      const render =
+        event.status === 'officially_contained'
+          ? messages.lifecycle.officiallyContained
+          : messages.lifecycle.officiallyExtinguished;
+      return render(
+        formatDateTimeSofia(event.statement.statementTs, locale),
+        clock === 'card' ? event.statement.sourceUrl : new URL(event.statement.sourceUrl).hostname,
       );
-    case 'officially_extinguished':
-      return messages.lifecycle.officiallyExtinguished(
-        formatDateSofia(event.lastObservedAt, locale),
-        UNKNOWN_SOURCE_PLACEHOLDER,
-      );
+    }
     case 'archived':
       return messages.lifecycle.archived(wholeDaysBetween(nowMs, event.lastObservedAt));
   }

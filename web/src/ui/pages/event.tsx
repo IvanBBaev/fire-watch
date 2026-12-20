@@ -149,7 +149,15 @@ export function EventPage() {
         messages={messages}
         locale={locale}
       />
-      <p class="lifecycle-line key-fact">{lifecycleLine(event, messages, locale, nowMs)}</p>
+      <p class="lifecycle-line key-fact">
+        {event.statement ? (
+          <a href={event.statement.sourceUrl} rel="noreferrer">
+            {lifecycleLine(event, messages, locale, nowMs)}
+          </a>
+        ) : (
+          lifecycleLine(event, messages, locale, nowMs)
+        )}
+      </p>
       <div class="event-facts">
         {event.areaHa !== null && <p class="key-fact">{messages.areaBothUnits(event.areaHa)}</p>}
       </div>

@@ -51,22 +51,7 @@ const QUOTED_OFFICIAL_PATHS: readonly string[] = [
   'status.officialThenRedetected',
 ];
 
-/**
- * The provenance the web actually renders next to those quotes today: none.
- *
- * `FireEvent` carries no declared-by and no declared-at field, so `event.tsx` passes
- * `UNKNOWN_SOURCE_PLACEHOLDER` ('—') as the source and the *satellite observation* date
- * as the date. `sourceUrl` and `statementAt` are therefore `null` here, and they must
- * stay `null` until the contract carries the real values: modelling provenance the
- * product does not have would make this file assert a page nobody can open.
- */
-const RENDERED_QUOTE_TODAY = {
-  authority: 'властите / authorities',
-  sourceUrl: null,
-  statementAt: null,
-} as const;
-
-/** The same quote once the contract gap is closed — used to prove what is missing. */
+// Only render these templates with the same complete attribution as the feed.
 const RENDERED_QUOTE_WITH_PROVENANCE = {
   authority: 'ГДПБЗН',
   sourceUrl: 'https://www.mvr.bg/gdpbzn/statement',
@@ -75,7 +60,7 @@ const RENDERED_QUOTE_WITH_PROVENANCE = {
 
 function contextFor(path: string): NeverSendContext {
   return QUOTED_OFFICIAL_PATHS.includes(path)
-    ? { voice: 'quoted-official', quotedSource: RENDERED_QUOTE_TODAY }
+    ? { voice: 'quoted-official', quotedSource: RENDERED_QUOTE_WITH_PROVENANCE }
     : { voice: 'own' };
 }
 
@@ -90,102 +75,6 @@ interface Finding {
   readonly ruleId: AlertLintRuleId;
   readonly match: string | null;
 }
-
-/**
- * Every never-send violation the shipped catalogs currently produce.
- *
- * This is a defect register, not an allowlist. Nothing here is forgiven: each entry is a
- * place where the UI states an official containment or extinction without the provenance
- * that GLOSSARY §5 and CI-10 §5.5 make the condition of saying it at all. They are listed
- * so the gate can be exact rather than approximate — the assertion below is equality, so
- * it fails when new copy trips a rule *and* fails when one of these is resolved without
- * the register being updated. Softening copy or narrowing a rule does not make it green;
- * only changing the register does, and that is a visible diff.
- *
- * One defect is recorded: `lifecycle.officially*` and `status.officialThenRedetected` are
- * genuinely quoted copy whose rendered span carries neither a source link nor a statement
- * timestamp, because `FireEvent` has no field for either. See the test below, which shows
- * these clear the lint the moment the span carries both.
- *
- * A second defect, the `statusShort.officially_*` badges that said "Officially contained"
- * in our own voice with nothing attributing it, was resolved by the 2026-10-30 copy review
- * (`docs/decisions/founder-2026-10-30/copy.md`, C-NS): the badge now says only that an
- * official statement exists, and the lifecycle line carries the official term.
- */
-const KNOWN_FINDINGS: readonly Finding[] = [
-  // Quoted copy with no rendered provenance. The EN catalog relays the Bulgarian term
-  // alongside the English one, so each EN line trips twice — once per spelling.
-  {
-    locale: 'bg',
-    path: 'lifecycle.officiallyContained',
-    variant: 0,
-    ruleId: 'own-voice-extinguished',
-    match: 'локализиран',
-  },
-  {
-    locale: 'bg',
-    path: 'lifecycle.officiallyExtinguished',
-    variant: 0,
-    ruleId: 'own-voice-extinguished',
-    match: 'ликвидиран',
-  },
-  {
-    locale: 'bg',
-    path: 'status.officialThenRedetected',
-    variant: 0,
-    ruleId: 'own-voice-extinguished',
-    match: 'локализиран',
-  },
-  {
-    locale: 'bg',
-    path: 'status.officialThenRedetected',
-    variant: 1,
-    ruleId: 'own-voice-extinguished',
-    match: 'ликвидиран',
-  },
-  {
-    locale: 'en',
-    path: 'lifecycle.officiallyContained',
-    variant: 0,
-    ruleId: 'own-voice-extinguished',
-    match: 'contained',
-  },
-  {
-    locale: 'en',
-    path: 'lifecycle.officiallyContained',
-    variant: 0,
-    ruleId: 'own-voice-extinguished',
-    match: 'локализиран',
-  },
-  {
-    locale: 'en',
-    path: 'lifecycle.officiallyExtinguished',
-    variant: 0,
-    ruleId: 'own-voice-extinguished',
-    match: 'extinguished',
-  },
-  {
-    locale: 'en',
-    path: 'lifecycle.officiallyExtinguished',
-    variant: 0,
-    ruleId: 'own-voice-extinguished',
-    match: 'ликвидиран',
-  },
-  {
-    locale: 'en',
-    path: 'status.officialThenRedetected',
-    variant: 0,
-    ruleId: 'own-voice-extinguished',
-    match: 'локализиран',
-  },
-  {
-    locale: 'en',
-    path: 'status.officialThenRedetected',
-    variant: 1,
-    ruleId: 'own-voice-extinguished',
-    match: 'ликвидиран',
-  },
-];
 
 function lintCatalog(locale: Locale, messages: Messages): readonly Finding[] {
   const findings: Finding[] = [];
@@ -213,11 +102,9 @@ function describeFinding(finding: Finding): string {
 /* -------------------------------------------------------------------------- */
 
 describe('never-send lint over the UI catalogs', () => {
-  it('produces exactly the findings on record, in both languages', () => {
+  it('has no findings in either language', () => {
     const actual = catalogs.flatMap(([locale, messages]) => lintCatalog(locale, messages));
-    expect(actual.map(describeFinding).sort()).toStrictEqual(
-      KNOWN_FINDINGS.map(describeFinding).sort(),
-    );
+    expect(actual.map(describeFinding).sort()).toStrictEqual([]);
   });
 
   it('reached every top-level key of the catalog', () => {
@@ -234,26 +121,22 @@ describe('never-send lint over the UI catalogs', () => {
 });
 
 describe('what the findings are, and are not', () => {
-  it.each(QUOTED_OFFICIAL_PATHS)(
-    '%s clears the lint once its span carries a source and a statement time',
-    (path) => {
-      // The verdict on these eight findings, pinned: the vocabulary is permitted inside
-      // an attributed official quote (GLOSSARY §5), and what fails is only CI-10 §5.5's
-      // condition — the rendered span must carry both `source_url` and `statement_ts`.
-      // Give the same copy real provenance and it is clean. That makes them a contract
-      // gap in `FireEvent`, not banned wording, and it is why the fix is a field, never a
-      // paraphrase.
-      const context: NeverSendContext = {
-        voice: 'quoted-official',
-        quotedSource: RENDERED_QUOTE_WITH_PROVENANCE,
-      };
-      for (const [, messages] of catalogs) {
-        for (const message of renderCatalog(messages).filter((m) => m.path === path)) {
-          expect(lintAlertText(message.text, context)).toStrictEqual([]);
+  it.each(QUOTED_OFFICIAL_PATHS)('%s still fails without complete provenance', (path) => {
+    for (const [, messages] of catalogs) {
+      for (const message of renderCatalog(messages).filter((m) => m.path === path)) {
+        for (const missing of [{ sourceUrl: null }, { statementAt: null }]) {
+          expect(
+            lintAlertText(message.text, {
+              voice: 'quoted-official',
+              quotedSource: { ...RENDERED_QUOTE_WITH_PROVENANCE, ...missing },
+            }),
+          ).toEqual(
+            expect.arrayContaining([expect.objectContaining({ ruleId: 'own-voice-extinguished' })]),
+          );
         }
       }
-    },
-  );
+    }
+  });
 
   it('the statusShort badges are clean in our own voice, because they are not a quote', () => {
     // The counterpart to the test above. `messages.ts` documents `statusShort` as own

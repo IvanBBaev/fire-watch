@@ -13,7 +13,12 @@
  */
 
 import type { LifecycleState, ScoreBucket } from '@fire-watch/contracts';
-import { SCORE_BUCKETS, isLifecycleState } from '@fire-watch/contracts';
+import {
+  SCORE_BUCKETS,
+  isLifecycleState,
+  isCuratedLifecycleState,
+  statementProvenance,
+} from '@fire-watch/contracts';
 
 import type {
   FireEvent,
@@ -151,10 +156,15 @@ export function parseFeature(value: unknown, path: string): FireEvent {
   if (!isRecord(properties)) fail(`${path}.properties`, 'properties object', properties);
   const p = `${path}.properties`;
   const id = parsePublicId(value, properties, path);
+  const status = parseStatus(properties, p);
+  const statement = isCuratedLifecycleState(status)
+    ? statementProvenance(properties['source_url'], properties['statement_ts'])
+    : undefined;
   return {
     id,
     seq: requireNumber(properties, 'seq', p),
-    status: parseStatus(properties, p),
+    status,
+    ...(statement ? { statement } : {}),
     scoreBucket: parseScoreBucket(properties, p),
     mergedInto: requireStringOrNull(properties, 'merged_into', p),
     lon,

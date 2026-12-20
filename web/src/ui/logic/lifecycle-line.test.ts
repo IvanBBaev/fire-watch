@@ -31,6 +31,24 @@ const EVENT: FireEvent = {
 const SAME_DAY_MS = Date.parse('2026-08-09T13:00:00Z');
 
 describe('lifecycleLine', () => {
+  it.each(['officially_contained', 'officially_extinguished'] as const)(
+    'only quotes %s with the authority timestamp and source',
+    (status) => {
+      const event = { ...EVENT, status };
+      expect(lifecycleLine(event, en, 'en', SAME_DAY_MS)).toBe(en.statusShort[status]);
+      const statement = {
+        sourceUrl: 'https://authority.invalid/report',
+        statementTs: '2026-08-01T05:23:00Z',
+      };
+      const attributed = { ...event, statement };
+      const page = lifecycleLine(attributed, en, 'en', SAME_DAY_MS);
+      expect(page).toContain('08:23');
+      expect(page).toContain('authority.invalid');
+      expect(lifecycleLine(attributed, en, 'en', SAME_DAY_MS, 'card')).toContain(
+        statement.sourceUrl,
+      );
+    },
+  );
   it('shows a bare time on the page while the observation is still today', () => {
     expect(lifecycleLine(EVENT, en, 'en', SAME_DAY_MS)).toBe(en.lifecycle.active('14:14'));
     expect(lifecycleLine(EVENT, en, 'en', SAME_DAY_MS, 'page')).toBe(en.lifecycle.active('14:14'));

@@ -105,6 +105,29 @@ describe('EventPage before and without its event', () => {
     expect(html).toContain(en.backToMap);
   });
 
+  it.each(['en', 'bg'] as const)(
+    'links the attributed quote and removes it on correction (%s)',
+    async (locale) => {
+      const store = newStore();
+      const messages = locale === 'en' ? en : bg;
+      store.setFeedStatus('live');
+      const statement = {
+        sourceUrl: 'https://authority.invalid/report',
+        statementTs: '2026-08-09T05:23:00Z',
+      };
+      const event = { ...EVENT, status: 'officially_extinguished' as const };
+      store.dispatch({ kind: 'snapshot', snapshot: snapshot([{ ...event, statement }]) });
+      const html = await renderPage(store, messages, locale);
+      expect(html).toContain(`href="${statement.sourceUrl}"`);
+      expect(html).toContain('08:23');
+      store.dispatch({ kind: 'snapshot', snapshot: snapshot([{ ...event, seq: event.seq + 1 }]) });
+      const corrected = await renderPage(store, messages, locale);
+      expect(corrected).toContain(messages.statusShort[event.status]);
+      expect(corrected).not.toContain('authority.invalid');
+      expect(corrected).not.toContain('08:23');
+    },
+  );
+
   it('shows the event once the snapshot that carries it is applied', async () => {
     const store = newStore();
     store.setFeedStatus('live');

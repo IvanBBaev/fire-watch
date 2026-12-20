@@ -10,6 +10,7 @@
  */
 
 import type {
+  StatementProvenance,
   FreshnessReport,
   LifecycleState,
   ScoreBucket,
@@ -42,6 +43,7 @@ export type ThemeName = 'light' | 'dark';
  * locally; `status` and `scoreBucket` arrive decided (ADR-002 D6).
  */
 export interface FireEvent {
+  readonly statement?: StatementProvenance;
   readonly id: string;
   /** Global seq at this event's last change — the per-event version (ADR-003 D3). */
   readonly seq: number;

@@ -22,6 +22,25 @@ function firstProperties(body: Record<string, unknown>): Record<string, unknown>
 }
 
 describe('parseSnapshot', () => {
+  it('keeps only complete official attribution on curated events', () => {
+    const body = wireFixture();
+    const props = firstProperties(body);
+    const sourceUrl = 'https://authority.invalid/report';
+    const statementTs = '2026-08-01T10:22:00Z';
+    const read = () => parseSnapshot(body).events[0]?.statement;
+    Object.assign(props, { status: 'officially_contained', source_url: sourceUrl });
+    expect(read()).toBeUndefined();
+    props['statement_ts'] = statementTs;
+    expect(read()).toEqual({ sourceUrl, statementTs });
+    props['status'] = 'active';
+    expect(read()).toBeUndefined();
+    props['status'] = 'officially_extinguished';
+    props['statement_ts'] = 'invalid';
+    expect(read()).toBeUndefined();
+    props['statement_ts'] = statementTs;
+    props['source_url'] = 'javascript:void(0)';
+    expect(read()).toBeUndefined();
+  });
   it('parses the on-disk fixture into the domain shape', () => {
     const snapshot = parseSnapshot(wireFixture());
 
