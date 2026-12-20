@@ -886,7 +886,7 @@ function readClientIpHeader(raw: string | undefined): string | undefined {
  * The role reaches Postgres as a connection *startup option*, so it has to be a bare
  * identifier: anything else would be a way to smuggle further settings into the session.
  */
-function readRole(role: string | undefined): string {
+export function readRole(role: string | undefined): string {
   if (role === undefined || role === '') return DEFAULT_DATABASE_ROLE;
   if (!/^[a-z_][a-z0-9_]*$/.test(role)) {
     throw new ConfigError(

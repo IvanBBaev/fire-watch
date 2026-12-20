@@ -16,6 +16,7 @@
     "fit": "node dist/app/fit-cli.js",
     "constellation-replay": "node dist/app/constellation-replay-cli.js",
     "backup": "node dist/app/backup-cli.js",
+    "cluster-retention": "node dist/app/cluster-retention-cli.js",
     "restore": "node dist/app/restore-cli.js",
     "erasure-drill": "node dist/app/erasure-drill-cli.js",
     "restore-drill": "node dist/app/restore-drill-cli.js",

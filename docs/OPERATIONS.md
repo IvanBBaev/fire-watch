@@ -415,6 +415,26 @@ that identify a subscriber do not.
     archive to R2 parquet) is an open question with no owner (review 04 §6 Q6) and is
     not answered here.
 
+12. **Cluster working set (FD-4).** Keep the entire season plus 30 full UTC days.
+    Run the job manually for one live run at a time. Both dates are inclusive UTC
+    days. Use the actual season close, never an inferred date from the last fire.
+    Before supplying `--replay-safe-through`, verify the D7 archive, run parameters,
+    assignments and promotion records for that run, including month-edge overlap.
+    The date attests that replay no longer needs the working rows through that day.
+    If any evidence is missing or reprocessing is pending, leave the job unrun.
+    D7 defines evidence requirements and does not specify another fixed duration.
+
+    From the built server directory with the runtime database configuration, preview
+    with `pnpm cluster-retention --run=<id> --season-end=<YYYY-MM-DD> --replay-safe-through=<YYYY-MM-DD>`.
+    The clearance must cover the season. Both database time and the lifecycle cursor
+    must have reached the later of the retention deadline and the end of the cleared
+    day. A busy, missing or ineligible run returns `ready: false` and exits 1.
+    Inspect the count, then append `--apply` to remove at most 500 rows per call.
+    Repeat until a ready preview shows zero eligible rows. Only archived events
+    outside review with a recorded seed assignment and a cluster last updated
+    within or before that season qualify. The registry, assignments, run metadata,
+    source detections and personal-data erasure schedule remain intact.
+
 ### 6.3 Quarterly restore drill
 
 **The drill is the only proof a backup exists.** An untested backup is a rumor.
