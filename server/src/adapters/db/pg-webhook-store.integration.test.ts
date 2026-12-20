@@ -24,7 +24,7 @@ import { createPgWebhookDeliveryStore, createPgWebhookEndpointStore } from './pg
 
 const execFileAsync = promisify(execFile);
 
-const POSTGIS_IMAGE = 'postgis/postgis:16-3.4';
+const POSTGIS_IMAGE = process.env['FIRE_WATCH_PG_IMAGE'] ?? 'postgis/postgis:16-3.4';
 
 const serverDir = fileURLToPath(new URL('../../../', import.meta.url));
 const dbmateBin = fileURLToPath(new URL('../../../node_modules/.bin/dbmate', import.meta.url));
@@ -52,6 +52,7 @@ const SEALED = { ciphertext: new Uint8Array(60).fill(9), keyId: 'webhook2026a' }
 describe.skipIf(!hasDocker)('the webhook stores', () => {
   let container: StartedPostgreSqlContainer;
   let pool: Pool;
+  let runtime: Pool;
 
   async function account(): Promise<string> {
     const { rows } = await pool.query<{ id: string }>(
@@ -115,11 +116,52 @@ describe.skipIf(!hasDocker)('the webhook stores', () => {
       env: { ...process.env, DATABASE_URL: databaseUrl },
     });
     pool = new Pool({ connectionString: databaseUrl, max: 6 });
+    runtime = new Pool({
+      connectionString: databaseUrl,
+      max: 2,
+      options: '-c role=fire_watch_app',
+    });
   }, 300_000);
 
   afterAll(async () => {
+    await runtime?.end();
     await pool?.end();
     await container?.stop();
+  });
+
+  it('keeps secrets out of owner reads and isolates accounts across rotation', async () => {
+    const owner = await account();
+    const other = await account();
+    const id = await registered(owner);
+    const store = createPgWebhookEndpointStore(runtime);
+    const delivery = createPgWebhookDeliveryStore(runtime);
+    const rotated = { ciphertext: new Uint8Array(70).fill(3), keyId: 'webhook2026b' };
+    const checkReads = async (secretRotatedAtMs: number) => {
+      const view = {
+        id,
+        url: 'https://hooks.example.org/fw',
+        createdAtMs: NOW,
+        secretRotatedAtMs,
+        confirmed: false,
+        disabledAtMs: null,
+        disabledReason: null,
+        consecutiveFailures: 0,
+        lastSuccessAtMs: null,
+        lastFailureAtMs: null,
+      };
+      expect(await store.get(owner, id)).toStrictEqual(view);
+      expect(await store.list(owner)).toStrictEqual([view]);
+      expect(await store.get(other, id)).toBeNull();
+      expect(await store.list(other)).toStrictEqual([]);
+    };
+
+    expect(await store.remove(other, id, NOW)).toBe(false);
+    expect(await store.rotateSecret(other, id, rotated, NOW + 1)).toBe(false);
+    await checkReads(NOW);
+    expect((await delivery.loadTarget(id))?.sealed).toEqual(SEALED);
+    expect(await store.rotateSecret(owner, id, rotated, NOW + 5)).toBe(true);
+    await checkReads(NOW + 5);
+    expect((await delivery.loadTarget(id))?.sealed).toEqual(rotated);
   });
 
   it('holds the per-account cap under concurrent creates', async () => {

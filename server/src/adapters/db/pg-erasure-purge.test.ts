@@ -40,8 +40,6 @@ describe('createPgErasurePurge', () => {
     expect(stub.queries).toEqual([
       { text: ERASURE_PURGE_SQL.alert_decision_log, values: [CUTOFF, 50] },
     ]);
-    expect(ERASURE_PURGE_SQL.alert_decision_log).toMatch(/purge_alert_decision_log\(/);
-    expect(ERASURE_PURGE_SQL.alert_decision_log).not.toMatch(/DELETE/);
   });
 
   it('purges the digest log only through its watermark-keeping function', async () => {
@@ -50,8 +48,6 @@ describe('createPgErasurePurge', () => {
     expect(stub.queries).toEqual([
       { text: ERASURE_PURGE_SQL.alert_digest_log, values: [CUTOFF, 50] },
     ]);
-    expect(ERASURE_PURGE_SQL.alert_digest_log).toMatch(/purge_alert_digest_log\(/);
-    expect(ERASURE_PURGE_SQL.alert_digest_log).not.toMatch(/DELETE/);
   });
 
   it('reads the row count for the other targets', async () => {

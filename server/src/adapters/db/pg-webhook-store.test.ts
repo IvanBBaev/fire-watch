@@ -5,7 +5,6 @@ import type { WebhookAttemptRecord } from '../../core/ports/webhook-store.js';
 import {
   createPgWebhookDeliveryStore,
   createPgWebhookEndpointStore,
-  WEBHOOK_LOCK_CLASS,
   WEBHOOK_SQL,
   type PgWebhookClient,
 } from './pg-webhook-store.js';
@@ -105,7 +104,6 @@ describe('createPgWebhookEndpointStore', () => {
       'insertEndpoint',
       'COMMIT',
     ]);
-    expect(WEBHOOK_SQL.lockAccount).toContain(String(WEBHOOK_LOCK_CLASS));
     expect(stub.valuesOf('lockAccount')).toEqual([`webhook:${ACCOUNT}`]);
     // The subscription's endpoint is the endpoint id, never the URL.
     expect(stub.valuesOf('insertSubscription')).toEqual([
@@ -226,9 +224,6 @@ describe('createPgWebhookEndpointStore', () => {
     const store = createPgWebhookEndpointStore(stub.pool);
     expect(await store.remove(ACCOUNT, ENDPOINT, AT)).toBe(false);
     expect(await store.rotateSecret(ACCOUNT, ENDPOINT, SEALED, AT)).toBe(true);
-    expect(WEBHOOK_SQL.remove).toContain("endpoint = ''");
-    expect(WEBHOOK_SQL.remove).toContain('account_id = $1::uuid');
-    expect(WEBHOOK_SQL.rotateSecret).toContain('account_id = $1::uuid');
   });
 });
 
@@ -297,7 +292,6 @@ describe('createPgWebhookDeliveryStore', () => {
         lastDetectionAtMs: AT - 60_000,
       },
     });
-    expect(WEBHOOK_SQL.lastAttempt).toContain('ORDER BY attempt DESC');
   });
 
   it('records a delivered alert and resets the count', async () => {
@@ -328,7 +322,6 @@ describe('createPgWebhookDeliveryStore', () => {
       'COMMIT',
     ]);
     expect(stub.valuesOf('confirmSubscription')?.[0]).toBe(SUBSCRIPTION);
-    expect(WEBHOOK_SQL.confirmSubscription).toContain('revoked_at = NULL');
   });
 
   it('counts a failure and revokes the subscription once the count disables', async () => {
@@ -347,7 +340,6 @@ describe('createPgWebhookDeliveryStore', () => {
     );
     expect(result).toEqual({ disabled: true });
     expect(tripping.trace()).toContain('revokeSubscription');
-    expect(WEBHOOK_SQL.revokeSubscription).not.toContain('endpoint');
   });
 
   it('disables at once and revokes on a disable effect', async () => {

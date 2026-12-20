@@ -17,6 +17,8 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { Client, Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { planPurge, PURGE_RETENTION, runPurge } from '../../core/erasure/purge-plan.js';
+import { epochMsFromIso } from '../../core/ports/clock.js';
 import { ZONE_GRID, indexCellKey } from '../../core/zones/zone-geometry.js';
 import { createAesGcmZoneCipher } from '../crypto/aes-gcm-zone-cipher.js';
 import { createPgErasurePurge } from './pg-erasure-purge.js';
@@ -24,7 +26,7 @@ import { createPgWatchZoneStore } from './pg-watch-zone-store.js';
 
 const execFileAsync = promisify(execFile);
 
-const POSTGIS_IMAGE = 'postgis/postgis:16-3.4';
+const POSTGIS_IMAGE = process.env['FIRE_WATCH_PG_IMAGE'] ?? 'postgis/postgis:16-3.4';
 
 const serverDir = fileURLToPath(new URL('../../../', import.meta.url));
 const dbmateBin = fileURLToPath(new URL('../../../node_modules/.bin/dbmate', import.meta.url));
@@ -100,7 +102,9 @@ describe.skipIf(!hasDocker)('the retention purge executor', () => {
   });
 
   beforeEach(async () => {
-    await db.query('TRUNCATE alert_decision_log, watch_zones, accounts, fire_events CASCADE');
+    await db.query(
+      'TRUNCATE auth_link_requests, alert_decision_log, watch_zones, accounts, fire_events CASCADE',
+    );
     const { rows: accounts } = await db.query<{ id: string }>(
       "INSERT INTO accounts (timezone) VALUES ('Europe/Sofia') RETURNING id",
     );
@@ -132,6 +136,38 @@ describe.skipIf(!hasDocker)('the retention purge executor', () => {
     const { rows } = await pool.query<{ role: string }>('SELECT current_user AS role');
     expect(rows).toEqual([{ role: 'fire_watch_app' }]);
     await expect(pool.query('DELETE FROM alert_decision_log')).rejects.toThrow(/permission denied/);
+  });
+
+  it('leaves expired links intact when planning and drains only bounded batches before the cutoff', async () => {
+    const at = epochMsFromIso('2026-09-23T00:00:00Z');
+    const cutoff = '2026-08-24T00:00:00Z';
+    await db.query(
+      `INSERT INTO auth_link_requests (email, token_hash, ua_family, requested_at, expires_at)
+       SELECT 'test@example.org', sha256(int4send(n)), 'Browser', expiry - interval '15 minutes', expiry
+       FROM generate_series(1, 5) AS n
+       CROSS JOIN LATERAL (SELECT $1::timestamptz + (n - 4) * interval '1 minute' AS expiry) AS times`,
+      [cutoff],
+    );
+    const offsets = async () =>
+      (
+        await db.query<{ minutes: number }>(
+          'SELECT (extract(epoch FROM expires_at - $1::timestamptz) / 60)::int AS minutes FROM auth_link_requests ORDER BY expires_at',
+          [cutoff],
+        )
+      ).rows.map((row) => row.minutes);
+
+    expect(planPurge(at).find((step) => step.target === 'expired_link_requests')).toMatchObject({
+      armed: true,
+      cutoffIso: cutoff,
+    });
+    expect(await offsets()).toEqual([-3, -2, -1, 0, 1]);
+    const executor = createPgErasurePurge(pool);
+    const batch = async () =>
+      (await runPurge(at, executor, PURGE_RETENTION, 2)).targets.expired_link_requests;
+    expect(await batch()).toEqual({ armed: true, cutoff, deleted: 2, more: true });
+    expect(await offsets()).toEqual([-1, 0, 1]);
+    expect(await batch()).toEqual({ armed: true, cutoff, deleted: 1, more: false });
+    expect(await offsets()).toEqual([0, 1]);
   });
 
   it('purges decisions before the cutoff, oldest first, up to the cap', async () => {
