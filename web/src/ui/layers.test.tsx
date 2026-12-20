@@ -98,7 +98,10 @@ const answerBoth = (url: string): Response =>
     ? proxyResponse(new Blob([new Uint8Array([137, 80, 78, 71])]), { validFor: '2026-09-28' })
     : proxyResponse(JSON.stringify(FEATURES));
 
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+// A Response backed by a Blob can take more than one event-loop turn to read.
+const waitForRaster = async () => {
+  await vi.waitFor(() => expect(overlayStatus.value.fwi.kind).toBe('ready'), { interval: 5 });
+};
 
 function services(messages: Messages, sources: readonly SnapshotSourceRow[] = []): AppServices {
   return {
@@ -269,29 +272,28 @@ describe('startOverlaySync', () => {
   it('asks the proxy only for what is chosen, and only again once the copy is old', async () => {
     const deps = fakeDeps(answerBoth);
     const stop = startOverlaySync(deps);
-    await flush();
     expect(deps.requested).toEqual([]);
 
     setOverlays(['fwi']);
-    await flush();
+    await waitForRaster();
     expect(deps.requested).toEqual([OVERLAY_URLS.fwi]);
 
     // Off and on again soon after: the copy in hand is still the proxy's newest.
     setOverlays([]);
     setOverlays(['fwi']);
-    await flush();
+    await waitForRaster();
     expect(deps.requested).toEqual([OVERLAY_URLS.fwi]);
 
     setOverlays([]);
     deps.clockMs += OVERLAY_REFETCH_AFTER_MS;
     setOverlays(['fwi', 'ba']);
-    await flush();
+    await waitForRaster();
+    await vi.waitFor(() => expect(overlayStatus.value.ba.kind).toBe('ready'), { interval: 5 });
     expect(deps.requested).toEqual([OVERLAY_URLS.fwi, OVERLAY_URLS.fwi, OVERLAY_URLS.ba]);
     stop();
 
     setOverlays([]);
     setOverlays(['fwi', 'ba']);
-    await flush();
     expect(deps.requested).toHaveLength(3);
   });
 
@@ -299,7 +301,8 @@ describe('startOverlaySync', () => {
     const deps = fakeDeps(answerBoth);
     const stop = startOverlaySync(deps);
     setOverlays(['fwi', 'ba']);
-    await flush();
+    await waitForRaster();
+    await vi.waitFor(() => expect(overlayStatus.value.ba.kind).toBe('ready'), { interval: 5 });
     stop();
     for (const url of deps.requested) expect(url).toMatch(/^\/overlays\/effis\/[a-z]+\.[a-z]+$/u);
   });
@@ -424,12 +427,12 @@ describe('the FWI forecast day (V2-B1)', () => {
     const deps = fakeDeps((url) => png(url === OVERLAY_URLS.fwi ? '2026-09-28' : '2026-10-01'));
     const stop = startOverlaySync(deps);
     setOverlays(['fwi']);
-    await flush();
+    await waitForRaster();
     expect(effisOverlayPayload.value.fwiImageUrl).toBe('blob:fwi-1');
 
     setFwiDay(3);
     expect(effisOverlayPayload.value.fwiImageUrl).toBeNull();
-    await flush();
+    await waitForRaster();
     stop();
     expect(deps.requested).toEqual([OVERLAY_URLS.fwi, '/overlays/effis/fwi-d3.png']);
     expect(deps.revoked).toEqual(['blob:fwi-1']);
@@ -446,17 +449,49 @@ describe('the FWI forecast day (V2-B1)', () => {
           })
         : png('2026-09-30'),
     );
-    const stop = startOverlaySync(deps);
     setOverlays(['fwi']);
-    await flush();
+    const today = loadOverlay('fwi', deps);
     setFwiDay(2);
-    await flush();
+    await loadOverlay('fwi', deps);
     releaseToday(png('2026-09-28'));
-    await flush();
-    stop();
+    await today;
     expect(overlayStatus.value.fwi).toMatchObject({ kind: 'ready', validFor: '2026-09-30' });
     expect(effisOverlayPayload.value.fwiImageUrl).toBe('blob:fwi-1');
   });
+
+  it.each(['response', 'body', 'failure'] as const)(
+    'ignores a stale %s after returning to the same day',
+    async (phase) => {
+      const slow = png('2026-09-27');
+      let release: () => void = () => {};
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const reading = vi.fn(async () => {
+        await pending;
+        return new Blob(['old']);
+      });
+      if (phase === 'body') slow.blob = reading;
+      const deps = fakeDeps(async () => {
+        if (phase !== 'body') await pending;
+        if (phase === 'failure') throw new Error('stale failure');
+        return slow;
+      });
+      setOverlays(['fwi']);
+      const old = loadOverlay('fwi', deps);
+      if (phase === 'body')
+        await vi.waitFor(() => expect(reading).toHaveBeenCalled(), { interval: 5 });
+      setFwiDay(2);
+      setFwiDay(0);
+      const fresh = fakeDeps(() => png('2026-09-28'));
+      await loadOverlay('fwi', fresh);
+      release();
+      await old;
+      expect(overlayStatus.value.fwi).toMatchObject({ kind: 'ready', validFor: '2026-09-28' });
+      expect(deps.revoked).toEqual([]);
+      expect(fresh.revoked).toEqual([]);
+    },
+  );
 
   it('dates a day ahead by the copy, says it is relayed, and credits GWIS', async () => {
     setLayersPanelOpen(true);

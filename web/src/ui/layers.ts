@@ -210,10 +210,13 @@ export const gwisChosen = computed(() => chosenOverlays.value.includes('fwi') &&
  * revoked the next time the loader runs (the loader owns the revoke seam).
  */
 let orphanedFwiUrl: string | null = null;
+// A day can be selected again before its first request or Blob read finishes.
+let fwiGeneration = 0;
 
 /** Pick a forecast day. The previous day's raster leaves the map; the sync loads the new one. */
 export function setFwiDay(day: FwiForecastDay): void {
   if (day === fwiDay.peek()) return;
+  fwiGeneration += 1;
   const held = payloads.peek().fwi;
   if (held !== null) orphanedFwiUrl = held;
   payloads.value = { ...payloads.peek(), fwi: null };
@@ -417,6 +420,8 @@ export async function loadOverlay(id: OverlayId, deps: OverlayLoaderDeps): Promi
     return;
   }
   const day = fwiDay.peek();
+  if (id === 'fwi') fwiGeneration += 1;
+  const generation = fwiGeneration;
   if (id === 'fwi' && orphanedFwiUrl !== null) {
     deps.revokeObjectURL(orphanedFwiUrl);
     orphanedFwiUrl = null;
@@ -424,7 +429,7 @@ export async function loadOverlay(id: OverlayId, deps: OverlayLoaderDeps): Promi
   try {
     const response = await deps.fetch(id === 'fwi' ? fwiOverlayUrl(day) : OVERLAY_URLS[id]);
     // The reader picked another day while this one was in flight: its load owns the status.
-    if (id === 'fwi' && fwiDay.peek() !== day) return;
+    if (id === 'fwi' && generation !== fwiGeneration) return;
     const availableAt = headerDate(response, 'x-fire-watch-overlay-available-at');
     const state = response.headers.get('x-fire-watch-overlay-state');
     if (!response.ok || availableAt === null || (state !== 'current' && state !== 'suspect')) {
@@ -434,7 +439,7 @@ export async function loadOverlay(id: OverlayId, deps: OverlayLoaderDeps): Promi
     const validFor = response.headers.get('x-fire-watch-overlay-valid-for');
     if (id === 'fwi') {
       const blob = await response.blob();
-      if (fwiDay.peek() !== day) return;
+      if (generation !== fwiGeneration) return;
       const url = deps.createObjectURL(blob);
       const previous = payloads.peek().fwi;
       payloads.value = { ...payloads.peek(), fwi: url };
@@ -455,7 +460,7 @@ export async function loadOverlay(id: OverlayId, deps: OverlayLoaderDeps): Promi
       fetchedAtMs: deps.now(),
     });
   } catch {
-    if (id !== 'fwi' || fwiDay.peek() === day) setStatus(id, { kind: 'unavailable' });
+    if (id !== 'fwi' || generation === fwiGeneration) setStatus(id, { kind: 'unavailable' });
   }
 }
 
@@ -621,6 +626,7 @@ export function startOverlaySync(deps: OverlayLoaderDeps): () => void {
 
 /** Test seam: forget every copy and status. */
 export function resetOverlaysForTest(): void {
+  fwiGeneration += 1;
   chosenOverlays.value = [];
   overlayStatus.value = {
     fwi: IDLE,
