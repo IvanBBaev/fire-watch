@@ -210,6 +210,13 @@ describe('fit CLI — end-to-end synthetic fit', () => {
     const markdown = await readFile(join(outDir, REPORT_MD), 'utf8');
     expect(markdown).toContain('modis_footprint/v1.25/t48');
     expect(markdown).toContain('synthetic');
+    expect(markdown).toContain('| 10_50_ha | pooled | 4 |');
+    expect(markdown).toContain('Bottom gate: 30_100_ha');
+    expect(report).toMatchObject({ result: { power: { bottomStratumId: '30_100_ha' } } });
+    const powerIndex = err.findIndex((line) => line.includes('pre_fit_power'));
+    expect(powerIndex).toBeGreaterThanOrEqual(0);
+    expect(err[powerIndex]).toContain('halfWidth');
+    expect(powerIndex).toBeLessThan(err.findIndex((line) => line.includes('"grid"')));
 
     const candidate = JSON.parse(await readFile(join(outDir, CANDIDATE_FILE), 'utf8')) as Record<
       string,

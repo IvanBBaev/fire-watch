@@ -198,6 +198,14 @@ the small-fire tail is unmeasured by construction. Every metric is therefore rep
 **stratified by size class** (10–50 ha / 50–500 ha / ≥ 500 ha) as well as pooled; a
 pooled pass with a failing bottom stratum is a fail (11 §4.1).
 
+**Pre-fit power (R5-DATA-5).** Before joining labels, count accepted DS-3 perimeters
+by UTC FIREDATE in the fit seasons only. Gate 10–50 ha if its pooled Wilson 95%
+half-width at expected recall 0.90 is at most 0.05 and its upper bound is strictly
+below 0.95. Otherwise gate 30–100 ha and report 10–50 ha separately. Intervals
+include their lower endpoint only. The pooled metrics include fires from the chosen
+lower endpoint upward, once each. Below 10 ha remains descriptive only. Apply the
+same choice to calibration, test and restricted constellation replay.
+
 Live lifecycle guardrail: **FER** (False Extinguish Rate — re-attach within 72 h after
 `no_longer_detected`) **≤ 5%**, **≤ 10%** for large events — measured continuously.
 

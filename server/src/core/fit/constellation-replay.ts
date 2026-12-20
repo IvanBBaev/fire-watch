@@ -35,6 +35,7 @@ import {
 import { replaySeason } from './fit-clustering.js';
 import type { FitGridAxes } from './fit-grid.js';
 import { allViews, evaluateSeason, poolEvaluations, verdictOf } from './fit-metrics.js';
+import { fitPower, type FitPower } from './fit-power.js';
 import type { FitParams } from './fit-params.js';
 import { runFit, type FitRunResult, type SplitResult } from './fit-run.js';
 import type { FitDetection, LabelPerimeter } from './label-join.js';
@@ -52,7 +53,10 @@ export interface ConstellationReplayInput {
   /** The configuration in production — what the acceptance half judges. */
   readonly incumbent: VersionedConfig<ClusteringParams>;
   readonly runEpsGeo: boolean;
-  readonly progress?: (note: { readonly stage: string; readonly detail: string }) => void;
+  readonly progress?: (note: {
+    readonly stage: string;
+    readonly detail: string | FitPower;
+  }) => void;
 }
 
 export type AcceptanceSplit = SplitResult | { readonly skipped: string };
@@ -110,7 +114,8 @@ export function runConstellationReplay(input: ConstellationReplayInput): Constel
       `constellation ${input.constellation.version} is inconsistent: ${problems.join('; ')}`,
     );
   }
-  const params = input.params.values;
+  const power = fitPower(input.perimeters, input.params.values);
+  const params = { ...input.params.values, bottomStratumId: power.bottomStratumId };
   const note = input.progress ?? ((): void => undefined);
 
   // ── 1. Restrict ────────────────────────────────────────────────────────────────────

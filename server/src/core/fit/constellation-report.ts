@@ -20,7 +20,7 @@ export const CONSTELLATION_REPORT_VERSION = 'constellation_replay_report_v1';
 
 /** Every open choice L-14 left, as decided in code. Repeated verbatim in each report. */
 export const CONSTELLATION_DECISIONS: readonly string[] = [
-  'Acceptance judges the incumbent (live CLUSTERING_PARAMS) on the restricted stream with the GATES §2 verdict the fit uses: all|pooled and all|10_50_ha, every threshold, unmeasured fails.',
+  'Acceptance judges the incumbent (live CLUSTERING_PARAMS) on the restricted stream with the GATES §2 verdict the fit uses: all|pooled and the pre-fit R5-DATA-5 bottom stratum, every threshold, unmeasured fails.',
   'Acceptance covers the fit (2020–23) and calibrate (2024) seasons; the touch-once test season (2025) is never clustered by the replay.',
   'The constellation-specific re-fit is always computed (full D7 grid, plateau, calibrate, spread) so a miss arrives with its candidate; it is written under refit/ and never wired.',
   'Restriction removes rows of dropped sources from DS-1 and DS-4 and changes nothing else; GEO attach-only rows are kept unchanged.',
@@ -66,6 +66,7 @@ export function constellationReportJson(input: ConstellationReportInput): string
     },
     constellationValues: input.constellation.values,
     thresholds: input.params.values.thresholds,
+    power: r.refit.power,
     decisions: CONSTELLATION_DECISIONS,
     verdict: r.verdict,
     restriction: r.restriction,
@@ -135,6 +136,7 @@ export function constellationReportMarkdown(input: ConstellationReportInput): st
     '## Configs',
     '',
     `- incumbent \`${input.incumbent.version}\` \`${input.incumbent.digest}\``,
+    `- pre-fit bottom gate ${r.refit.power.bottomStratumId}`,
     `- fit rules \`${input.params.version}\` \`${input.params.digest}\``,
     `- grid \`${input.grid.version}\` \`${input.grid.digest}\``,
     '',

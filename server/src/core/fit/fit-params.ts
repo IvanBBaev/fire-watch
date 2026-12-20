@@ -69,6 +69,13 @@ export interface FitParams {
   readonly sizeStrata: readonly SizeStratum[];
   /** The stratum whose failure fails a pooled pass (GATES §2 "failing bottom stratum"). */
   readonly bottomStratumId: string;
+  /** R5-DATA-5. Resolve the primary bottom stratum before joining labels. */
+  readonly power: {
+    readonly expectedRecall: number;
+    readonly z95: number;
+    readonly maxHalfWidth: number;
+    readonly fallback: SizeStratum;
+  };
   /** Season split by UTC calendar year of `acq_ts` (11 §9.1, GATES §2). */
   readonly splits: {
     readonly fit: readonly number[];
@@ -92,7 +99,7 @@ export interface FitParams {
 
 export const FIT_PARAMS: VersionedConfig<FitParams> = defineConfig(
   'clustering_fit',
-  'clustering_fit_v1',
+  'clustering_fit_v2',
   {
     thresholds: {
       pairwiseRecallMin: 0.95,
@@ -113,6 +120,12 @@ export const FIT_PARAMS: VersionedConfig<FitParams> = defineConfig(
       { id: 'ge_500_ha', minHa: 500, maxHa: null, gated: true },
     ],
     bottomStratumId: '10_50_ha',
+    power: {
+      expectedRecall: 0.9,
+      z95: 1.959963984540054,
+      maxHalfWidth: 0.05,
+      fallback: { id: '30_100_ha', minHa: 30, maxHa: 100, gated: true },
+    },
     splits: { fit: [2020, 2021, 2022, 2023], calibrate: [2024], test: [2025] },
     plateau: { eventCountTolerance: 0.1, f1Tolerance: 0.01 },
     replayBatchMinutes: 60,

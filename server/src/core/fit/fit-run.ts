@@ -48,6 +48,7 @@ import {
   type SeasonEvaluation,
   type Verdict,
 } from './fit-metrics.js';
+import { fitPower, type FitPower } from './fit-power.js';
 import type { FitParams } from './fit-params.js';
 import type { FitDetection, LabelJoinSummary, LabelPerimeter } from './label-join.js';
 import { selectPlateau, type PlateauResult } from './plateau.js';
@@ -68,7 +69,10 @@ export interface FitRunInput {
   readonly touchTestSeason: boolean;
   /** Run the ε_geo sweep (DS-4 present and checked, or synthetic). */
   readonly runEpsGeo: boolean;
-  readonly progress?: (note: { readonly stage: string; readonly detail: string }) => void;
+  readonly progress?: (note: {
+    readonly stage: string;
+    readonly detail: string | FitPower;
+  }) => void;
 }
 
 export interface SeasonSummary {
@@ -132,6 +136,7 @@ export type TestResult =
   | { readonly touched: true; readonly split: SplitResult };
 
 export interface FitRunResult {
+  readonly power: FitPower;
   readonly seasons: readonly SeasonSummary[];
   readonly fitSeasons: readonly number[];
   readonly cells: readonly CellResult[];
@@ -152,10 +157,12 @@ export interface FitRunResult {
 }
 
 export function runFit(input: FitRunInput): FitRunResult {
-  const params = input.params.values;
+  const power = fitPower(input.perimeters, input.params.values);
+  const params = { ...input.params.values, bottomStratumId: power.bottomStratumId };
   const base = input.baseline.values;
   const note = input.progress ?? ((): void => undefined);
 
+  note({ stage: 'pre_fit_power', detail: power });
   const frames = new Map<number, SeasonFrame>();
   const frameOf = (season: number, rows: readonly FitDetection[]): SeasonFrame =>
     buildSeasonFrame(season, rows, input.perimeters, params, base);
@@ -207,6 +214,9 @@ export function runFit(input: FitRunInput): FitRunResult {
     const keys = [
       viewKey(SCOPE_ALL, POOLED),
       viewKey(SCOPE_ALL, params.bottomStratumId),
+      ...params.sizeStrata
+        .filter((s) => s.id !== params.bottomStratumId)
+        .map((s) => viewKey(SCOPE_ALL, s.id)),
       ...[...pooled.tallies.keys()]
         .filter((k) => k.startsWith('source:') && k.endsWith(`|${POOLED}`))
         .sort(),
@@ -347,6 +357,7 @@ export function runFit(input: FitRunInput): FitRunResult {
     }));
 
   return {
+    power,
     seasons,
     fitSeasons,
     cells: cellResults,

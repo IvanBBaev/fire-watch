@@ -47,7 +47,8 @@ import { quantileOf, type Quantile } from '../qa/quantile.js';
 import { meetsAtLeast, meetsAtMost, quantizeRate, rateOf, type Rate } from '../qa/rate.js';
 import { NO_EVENT, type SeasonPartition } from './fit-clustering.js';
 import type { FitParams } from './fit-params.js';
-import type { SeasonFrame } from './season-frame.js';
+import { inStratum } from './fit-power.js';
+import type { FrameFire, SeasonFrame } from './season-frame.js';
 
 const HOUR_MS = 3_600_000;
 
@@ -115,8 +116,17 @@ export function evaluateSeason(
   params: FitParams,
 ): SeasonEvaluation {
   const tallies: Tallies = new Map();
-  const strataOf = (stratum: string, gated: boolean): string[] =>
-    gated ? [stratum, POOLED] : [stratum];
+  // The fallback overlaps two reporting bins. Keep those bins intact and
+  // count each eligible fire exactly once in pooled, including hard negatives.
+  const fallback = params.power.fallback;
+  const strataOf = (fire: FrameFire): string[] => {
+    const ids = [fire.stratum];
+    if (params.bottomStratumId === fallback.id) {
+      if (inStratum(fire.areaHa, fallback)) ids.push(fallback.id);
+      if (fire.areaHa >= fallback.minHa) ids.push(POOLED);
+    } else if (fire.gated) ids.push(POOLED);
+    return ids;
+  };
   const at = (scope: string, stratum: string): Tally => {
     const key = viewKey(scope, stratum);
     let tally = tallies.get(key);
@@ -152,7 +162,7 @@ export function evaluateSeason(
   // ── Fire-level: recall, over-split, timeline, ARI ──────────────────────────────────
   frame.fires.forEach((fire, f) => {
     const members = fireMembers[f] as number[];
-    const strata = strataOf(fire.stratum, fire.gated);
+    const strata = strataOf(fire);
     // Per scope: total count, per-event counts, first acq.
     const byScope = new Map<string, { n: number; events: Map<number, number>; firstMs: number }>();
     // Cross-source recall needs the per-event per-source split.
@@ -268,8 +278,8 @@ export function evaluateSeason(
           leadCount = n;
         }
       }
-      const leadFire = frame.fires[lead] as { stratum: string; gated: boolean };
-      for (const stratum of strataOf(leadFire.stratum, leadFire.gated)) {
+      const leadFire = frame.fires[lead] as FrameFire;
+      for (const stratum of strataOf(leadFire)) {
         const t = at(scope, stratum);
         t.judgedEvents += 1;
         if (holders >= 2) t.chimeraEvents += 1;
@@ -277,8 +287,8 @@ export function evaluateSeason(
       // ARI's event marginal is per stratum of each member's own fire.
       const perStratum = new Map<string, number>();
       for (const [f, n] of perFire) {
-        const fire = frame.fires[f] as { stratum: string; gated: boolean };
-        for (const stratum of strataOf(fire.stratum, fire.gated)) {
+        const fire = frame.fires[f] as FrameFire;
+        for (const stratum of strataOf(fire)) {
           perStratum.set(stratum, (perStratum.get(stratum) ?? 0) + n);
         }
       }
@@ -314,7 +324,7 @@ export function evaluateSeason(
           ? [SCOPE_ALL, SCOPE_CROSS, SCOPE_ATTACH_ONLY]
           : [SCOPE_ALL, SCOPE_CROSS];
     for (const scope of scopes) {
-      for (const stratum of strataOf(smaller.stratum, smaller.gated)) {
+      for (const stratum of strataOf(smaller)) {
         const t = at(scope, stratum);
         t.precisionPairs += 1;
         if (separated) t.precisionSeparated += 1;

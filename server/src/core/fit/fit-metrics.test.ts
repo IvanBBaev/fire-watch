@@ -82,6 +82,17 @@ const view = (scope: string, stratum: string) =>
 const rate = (n: number, d: number) => ({ numerator: n, denominator: d, rate: n / d });
 
 describe('evaluateSeason — hand-computed metrics', () => {
+  it('reports the original bins alongside a non-duplicated fallback gate', () => {
+    const params = { ...FIT_PARAMS.values, bottomStratumId: '30_100_ha' };
+    const { tallies } = evaluateSeason(FRAME, PARTITION, params);
+    const get = (id: string) => viewOf(tallies.get(viewKey('all', id)));
+    expect(get('10_50_ha').firesWithoutEvent).toBe(1);
+    expect(get('30_100_ha').firesWithoutEvent).toBe(0);
+    expect(get('30_100_ha').pairwiseRecall).toEqual(rate(3, 6));
+    expect(get('30_100_ha').pairwisePrecision).toEqual(rate(2, 3));
+    expect(get('pooled').pairwiseRecall).toEqual(rate(4, 9));
+    expect(get('pooled').firesWithoutEvent).toBe(0);
+  });
   it('scores the pooled (gated strata) view', () => {
     const v = view('all', 'pooled');
     // A: C(3,2)+C(1,2) = 3 of C(4,2) = 6; B: C(2,2) = 1 of 3; C: no pairs.
