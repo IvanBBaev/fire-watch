@@ -2,6 +2,7 @@
   "id": "S13",
   "title": "Zone created over an active event",
   "asserts": "a zone drawn over fires that are already burning seeds them silently in one evaluation, per zone, alerts normally on the next fire it sees, and reports the seeded fires only in the next 09:00 digest",
+  "provenance": "constructed",
   "required": "suite",
   "owner": "WP6",
   "engine": "alert",

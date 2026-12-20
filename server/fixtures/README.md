@@ -1,9 +1,8 @@
 # Golden-replay fixtures
 
-Every directory here is one scenario from the register in `docs/GATES.md` §1.1. A fixture
-is checked-in data, not code: it records what the satellites handed us and what the system
-must conclude from it, so that a change in the clustering engine either reproduces those
-conclusions or explains itself.
+Each directory contains the inputs and expected outcomes for a replay. The register
+in `docs/GATES.md` §1.1 tracks the scenarios and counts the input provenance of all
+manifests, including the harness smoke test.
 
 ## Layout
 
@@ -22,6 +21,7 @@ conclusions or explains itself.
 |---|---|
 | `id` | `S1`…`S16` for the register; a local name for harness-only fixtures. |
 | `title`, `asserts` | One line each, printed when the fixture fails. |
+| `provenance` | Use `recorded` for traceable provider captures, `constructed` for observations selected, edited or arranged to model a specific scenario, and `synthetic` for artificial harness data. Replay mode and expected-output authorship are separate. |
 | `required` | `pre-merge`, `pre-season` or `suite` — the "Required" column of GATES §1.1. The gate reads this field. |
 | `owner` | The work package that maintains it. |
 | `engine` | Which engine replays it — `identity` (the real clustering/merge/reignition path), `alert` (that same path with the D9 alert gate wired behind it) or `smoke` (the harness placeholder). Declared, never inferred: `harness-smoke` has to keep running against the placeholder after the real engine exists, and an identity fixture is never asked to pin a gating config it does not exercise. |
@@ -268,9 +268,7 @@ Four features are **structurally zero in every row**, and each absence has a dir
 - `x_edge` — poll rows carry no `scan`/`track` footprint, so every pixel resolves to its
   source's nadir size and none is ever at swath edge.
 - `x_glint` — reachable, and `S5` is the row that reaches it: all of its detections are
-  daytime *and* low-confidence, which is the whole −0.8. Nothing in these fixtures triggers
-  the static hot-source override, so `staticSourceMaskHit` is `false` rather than unknown —
-  the reason **S4 stays blocked** even though the score itself exists.
+  daytime *and* low-confidence, which is the whole −0.8. S4 separately exercises the static hot-source override.
 
 The two boundary rows are worth knowing about before editing a poll file: `S9` at 0.763809
 and `S16` at 0.759289 clear the 0.75 Confirmed floor by roughly one and a half hundredths.
@@ -330,18 +328,9 @@ which is exactly why it leaves `detection_uid`s alone).
 | `S14` | Alert decisions at 03:30 local, 25 Oct 2026 / 28 Mar 2027 — two zones on two accounts, `zone-strandzha-a`/`acct-01` and `zone-strandzha-b`/`acct-02` (only the second lets a new fire override quiet hours), watch nine probe instants across both `Europe/Sofia` transitions; each probe gets a fresh event whose two night pixels were acquired 15 minutes before the poll, so the 30-minute `stale_trigger` TTL never fires and the fixture is free to test quiet-hours arithmetic alone. Fourteen polls produce 154 alert rows, including the two trap instants no fixed UTC offset can classify together — `2026-10-25T04:00:00Z` and `2027-03-28T04:00:00Z` — and four digests, one per 09:00-local poll, keyed by window start `2026-10-24T06:00:00Z`, `2026-10-25T07:00:00Z`, `2027-03-27T07:00:00Z` and `2027-03-28T06:00:00Z`: 25 hours apart across the fall-back day, then 23 apart across the spring-forward one. |
 | `S16` | Fire straddling the polling-bbox edge — six pixels at 41.90 N step east over the alertable edge (29.8849° E), three on each side, 0.830 km apart. One event holding all six: the polled box reaches 90 km past that edge, so the boundary can hand the fire neither a second identity nor a truncated geometry. |
 
-The register defines S1–S16. The rest are not missing by neglect — each is blocked on work
-that does not exist yet, and `--gate` prints exactly which, on every run:
-
-- **S3, S4** need D10's land-cover and static-hot-source masks: no event carries a label,
-  and the two score inputs these two scenarios turn on — the arable-majority feature and
-  the static hot-source mask hit — have no field in the fixture format, so the engine
-  supplies `null` and `false`. The score itself is no longer the blocker; its inputs are.
-- **S10** needs D10's day-only repeat quarantine rule, which has no implementation.
-- **S15** needs the WP3 read path.
-
-The gate demands a scenario the moment its blocker clears, so those lines are a to-do
-list that cannot go stale.
+The register defines S1–S16. CI-1 pre-merge coverage remains incomplete because
+S3 needs the arable-majority input in replay. S15 is covered by the cursor-client
+property suite. The register checks that its proof file exists.
 
 ## `harness-smoke`
 

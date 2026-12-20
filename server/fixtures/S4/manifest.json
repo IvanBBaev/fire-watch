@@ -2,6 +2,7 @@
   "id": "S4",
   "title": "Industrial static source",
   "asserts": "every detection of a mapped thermal power plant (two nights, both VIIRS platforms) is one event labelled static_source with the §3.6 hard override (score 0, Unverified), so it is invalidated and never public; a real fire 3 km east on the same nights stays an unlabelled event",
+  "provenance": "constructed",
   "required": "pre-merge",
   "owner": "WP2",
   "engine": "identity",

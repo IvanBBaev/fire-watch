@@ -42,6 +42,9 @@ import { CONFIG_VERSION_RE } from '../config/versioned-config.js';
 import type { CloudCoverSample, SourceOutage } from '../lifecycle/types.js';
 import { epochMsFromIso, type EpochMs } from '../ports/clock.js';
 
+export const FIXTURE_PROVENANCES = ['recorded', 'constructed', 'synthetic'] as const;
+export type FixtureProvenance = (typeof FIXTURE_PROVENANCES)[number];
+
 /** When this fixture has to be green. Mirrors the "Required" column of GATES §1.1. */
 export const FIXTURE_REQUIREMENTS = ['pre-merge', 'pre-season', 'suite'] as const;
 export type FixtureRequirement = (typeof FIXTURE_REQUIREMENTS)[number];
@@ -68,6 +71,7 @@ export interface FixtureManifest {
   readonly title: string;
   /** What the scenario asserts, in one line — copied into failure output. */
   readonly asserts: string;
+  readonly provenance: FixtureProvenance;
   readonly required: FixtureRequirement;
   readonly owner: string;
   readonly engine: ReplayEngineId;
@@ -268,6 +272,7 @@ export function parseFixtureManifest(raw: unknown, origin: string): FixtureManif
     id: requireMatch(record, 'id', ID_RE, origin),
     title: requireString(record, 'title', origin),
     asserts: requireString(record, 'asserts', origin),
+    provenance: requireEnum(record, 'provenance', FIXTURE_PROVENANCES, origin),
     required: requireEnum(record, 'required', FIXTURE_REQUIREMENTS, origin),
     owner: requireString(record, 'owner', origin),
     engine: requireEnum(record, 'engine', REPLAY_ENGINES, origin),

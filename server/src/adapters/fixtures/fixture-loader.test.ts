@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { assertDeterministic } from '../../core/replay/double-run.js';
-import { EMPTY_OBSERVATIONS } from '../../core/replay/fixture-format.js';
+import { EMPTY_OBSERVATIONS, FIXTURE_PROVENANCES } from '../../core/replay/fixture-format.js';
 import { diffAgainstExpected, runReplay, serializeReport } from '../../core/replay/runner.js';
 import { createSmokeEngine } from '../../core/replay/smoke-engine.js';
 import { MANIFEST_FILE, listFixtureDirectories, loadFixture } from './fixture-loader.js';
@@ -44,16 +44,33 @@ describe('listFixtureDirectories', () => {
     expect(directories).toEqual([...directories].sort());
   });
 
-  it('loads every fixture in the register', () => {
-    // The register grows one directory at a time; this is what notices a broken addition
-    // before that fixture's own suite exists.
-    for (const directory of listFixtureDirectories(FIXTURES_ROOT)) {
-      expect(() => loadFixture(directory)).not.toThrow();
+  it('loads every manifest and checks the provenance counts in GATES §1.1', () => {
+    const manifests = listFixtureDirectories(FIXTURES_ROOT).map(
+      (directory) => loadFixture(directory).manifest,
+    );
+    const gates = readFileSync(new URL('../../../../docs/GATES.md', import.meta.url), 'utf8');
+    const register = gates.slice(
+      gates.indexOf('### 1.1 Fixture register'),
+      gates.indexOf('### 1.2 '),
+    );
+    for (const kind of FIXTURE_PROVENANCES) {
+      const count = manifests.filter((manifest) => manifest.provenance === kind).length;
+      expect(register).toContain(`| \`${kind}\` | ${String(count)} |`);
     }
   });
 });
 
 describe('loadFixture', () => {
+  it('rejects a fixture whose manifest omits provenance', () => {
+    const directory = copyOf(SMOKE);
+    rewrite<Record<string, unknown>>(
+      directory,
+      MANIFEST_FILE,
+      ({ provenance: _removed, ...rest }) => rest,
+    );
+    expect(() => loadFixture(directory)).toThrow(/manifest\.json.*provenance/);
+  });
+
   it('reads the manifest, the polls and the expectations', () => {
     const fixture = loadFixture(SMOKE);
 

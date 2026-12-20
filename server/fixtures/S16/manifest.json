@@ -2,6 +2,7 @@
   "id": "S16",
   "title": "Fire straddling the polling-bbox edge",
   "asserts": "a fire whose pixels fall on both sides of the alertable east edge is one event holding every pixel: the polled box reaches far enough past that edge for the whole fire to arrive inside one query, so the edge cannot hand it a second identity or a truncated geometry",
+  "provenance": "constructed",
   "required": "pre-season",
   "owner": "WP2",
   "engine": "identity",

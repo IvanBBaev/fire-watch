@@ -131,6 +131,7 @@ function makeFixture(spec: FixtureSpec): ReplayFixture {
       id: 'T-alert',
       title: 'alert engine unit fixture',
       asserts: 'whatever the test around it asserts',
+      provenance: 'synthetic',
       required: 'suite',
       owner: 'WP6',
       engine: 'alert',

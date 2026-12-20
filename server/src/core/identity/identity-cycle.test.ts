@@ -648,6 +648,7 @@ function replayOf(clockStart: string, polls: readonly PollSpec[]): unknown[] {
       id: 'T-live-parity',
       title: 'live identity parity',
       asserts: 'the live cycle and the replay agree',
+      provenance: 'synthetic',
       required: 'suite',
       owner: 'WP2',
       engine: 'identity',

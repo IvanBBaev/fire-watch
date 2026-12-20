@@ -2,6 +2,7 @@
   "id": "S5",
   "title": "Single-detection noise",
   "asserts": "one uncorroborated detection is one event and never an alert, and its ADR-002 D6 score leaves it Unverified: a single low-confidence daytime MODIS pixel scores 0.103090, which is what \"stays Unverified\" means once something computes it",
+  "provenance": "constructed",
   "required": "pre-merge",
   "owner": "WP2",
   "engine": "identity",

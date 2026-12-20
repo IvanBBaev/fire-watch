@@ -2,6 +2,7 @@
   "id": "S1",
   "title": "Slavyanka border-crossing",
   "asserts": "one fire whose pixels fall on both sides of the BG/GR border is one event, and the border pixel re-delivered by the second country download does not seed a second one",
+  "provenance": "constructed",
   "required": "pre-merge",
   "owner": "WP2",
   "engine": "identity",

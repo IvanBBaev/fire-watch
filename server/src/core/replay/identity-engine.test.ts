@@ -85,6 +85,7 @@ function makeFixture(spec: FixtureSpec, observations: ObservationContext): Repla
       id: 'T-identity',
       title: 'identity engine unit fixture',
       asserts: 'whatever the test around it asserts',
+      provenance: 'synthetic',
       required: 'suite',
       owner: 'WP2',
       engine: 'identity',

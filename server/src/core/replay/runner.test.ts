@@ -51,6 +51,7 @@ function makeFixture(options: {
       id: 'T1',
       title: 'runner unit fixture',
       asserts: 'nothing on its own',
+      provenance: 'synthetic',
       required: 'suite',
       owner: 'WP0',
       engine: 'smoke',

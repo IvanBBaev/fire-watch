@@ -2,6 +2,7 @@
   "id": "S12",
   "title": "Re-detection within T_LINK after officially_extinguished",
   "asserts": "the fire service declares the fire extinguished and a satellite sees it again 35 h later, inside T_LINK: the same event returns to active carrying both detections and the declaration it was given, rather than a second event being minted as a new fire",
+  "provenance": "constructed",
   "required": "pre-season",
   "owner": "WP2",
   "engine": "identity",

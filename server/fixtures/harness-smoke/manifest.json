@@ -2,6 +2,7 @@
   "id": "harness-smoke",
   "title": "Replay harness smoke fixture",
   "asserts": "the harness itself is deterministic: fixed batch order, virtual clock, canonical report",
+  "provenance": "synthetic",
   "required": "pre-merge",
   "owner": "WP0",
   "engine": "smoke",

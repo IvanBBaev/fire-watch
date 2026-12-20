@@ -2,6 +2,7 @@
   "id": "S11",
   "title": "Source retired mid-replay",
   "asserts": "the only feed that ever saw this fire is MODIS, and it retires the morning after the detection; the surviving VIIRS and SLSTR overpasses still weigh misses, so E crosses the bar on schedule and the event closes and ages out of the map window instead of sitting active forever on a feed that no longer flies",
+  "provenance": "constructed",
   "required": "pre-season",
   "owner": "WP2",
   "engine": "identity",

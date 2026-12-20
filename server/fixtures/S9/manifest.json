@@ -2,6 +2,7 @@
   "id": "S9",
   "title": "UTC/DST ingest boundary",
   "asserts": "one fire burning across the 25 October EEST→EET fold is one event: the two overpasses that share the local wall-clock reading 03:30 are an hour apart in UTC and stay in that order, and the pixel re-delivered after the fold does not seed a second one",
+  "provenance": "constructed",
   "required": "pre-season",
   "owner": "WP2",
   "engine": "identity",

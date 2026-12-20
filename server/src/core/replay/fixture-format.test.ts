@@ -13,6 +13,7 @@ const VALID_MANIFEST = {
   id: 'S1',
   title: 'Two satellites, one fire',
   asserts: 'a single event, not two',
+  provenance: 'constructed',
   required: 'pre-merge',
   owner: 'WP2',
   engine: 'identity',
@@ -67,6 +68,21 @@ describe('parseFixtureManifest', () => {
     expect(parsed.configVersions).toEqual({ clustering_params: 'clustering_params_v1' });
     expect(parsed.inputs).toEqual(['poll-01.json']);
   });
+
+  it.each(['recorded', 'constructed', 'synthetic'])('preserves %s provenance', (provenance) => {
+    expect(parseFixtureManifest(manifest({ provenance }), 'manifest.json').provenance).toBe(
+      provenance,
+    );
+  });
+
+  it.each([undefined, null, '', 'live', 'Recorded', 1])(
+    'rejects invalid provenance %j',
+    (provenance) => {
+      expect(() => parseFixtureManifest(manifest({ provenance }), 'S1/manifest.json')).toThrow(
+        /S1\/manifest\.json.*"provenance"/,
+      );
+    },
+  );
 
   it('names the file in every error', () => {
     expect(() => parseFixtureManifest(manifest({ title: '' }), 'S1/manifest.json')).toThrow(

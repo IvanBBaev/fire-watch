@@ -2,6 +2,7 @@
   "id": "S2",
   "title": "Sakar/Harmanli merge",
   "asserts": "the older event survives the merge and the absorbed public id becomes a tombstone that resolves to it (the permalink half of GATES S2 is WP3 read-path work)",
+  "provenance": "constructed",
   "required": "pre-merge",
   "owner": "WP2",
   "engine": "identity",

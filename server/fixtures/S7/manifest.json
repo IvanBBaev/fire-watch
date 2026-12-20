@@ -2,6 +2,7 @@
   "id": "S7",
   "title": "Cloudy gap",
   "asserts": "two days of unbroken cloud over a fire nobody has seen since Monday accrue no miss evidence at all, and a third day at half weight leaves E short of the bar: the event weakens but never reaches no_longer_detected",
+  "provenance": "constructed",
   "required": "pre-season",
   "owner": "WP2",
   "engine": "identity",

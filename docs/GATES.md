@@ -55,6 +55,22 @@ Registered here rather than fixed — the fix belongs to CI-7's model, not to a 
 
 ### 1.1 Fixture register
 
+**CI-1 pre-merge coverage is incomplete.** Five of the six required scenarios have
+fixtures. S3 remains blocked because replay cannot represent the arable-majority
+input needed to decide `likely_agri_burn`. A successful run checks S1, S2 and S4–S6
+and reports S3 separately.
+
+| Input provenance | Manifests | Scope |
+|---|---:|---|
+| `recorded` | 0 | Captures traceable to provider observations |
+| `constructed` | 14 | S1, S2, S4–S14 and S16 use scenario-specific observations |
+| `synthetic` | 1 | `harness-smoke` exercises the replay machinery |
+
+Counts cover all replay manifests, including the harness. S15 has a separate
+property test. Input provenance does not certify independent review of expected
+outputs. For new launch scenarios, a second reviewer should write the expected
+outcomes before the first replay.
+
 | # | Scenario | Asserts | Required | Owner |
 |---|---|---|---|---|
 | S1 | Slavyanka border-crossing | one cross-border cluster = one event | pre-merge (CI-1) | WP2 |
