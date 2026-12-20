@@ -25,6 +25,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import type { AuthenticatedSession } from '../../core/auth/sign-in.js';
+import { PUBLIC_ID_RE } from '../../core/clustering/public-id.js';
+import type { ReadOwnedDecision } from '../../core/ports/alert-decision-log.js';
 import { isoFromEpochMs, type Clock, type EpochMs } from '../../core/ports/clock.js';
 import {
   ZoneRequestError,
@@ -43,6 +45,7 @@ import {
 import { readSessionCookie } from './session-cookie.js';
 
 export const ZONES_PATH = '/api/v1/zones';
+export const EXPLANATION_PATH = '/api/zones/:zoneId/events/:publicId/explanation';
 export const ZONE_PATH = '/api/v1/zones/:id';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -63,6 +66,7 @@ export interface ZonesRouteDeps {
    * transaction (ADR-004 A1.9); false when the account owns no live zone by that id.
    */
   readonly remove: (accountId: string, zoneId: string, atIso: string) => Promise<boolean>;
+  readonly readDecision: ReadOwnedDecision;
   readonly allowedOrigins: readonly string[];
   readonly clock: Clock;
   readonly onProblem?: ProblemObserver | undefined;
@@ -92,6 +96,35 @@ export function registerZonesRoutes(app: FastifyInstance, deps: ZonesRouteDeps):
       const zones = await deps.list(accountId);
       return reply.send({ zones: zones.map(toDocument) });
     });
+
+    scope.get<{ Params: { zoneId: string; publicId: string } }>(
+      EXPLANATION_PATH,
+      async (request, reply) => {
+        reply.header('cache-control', 'private, no-store');
+        const { accountId } = await requireSession(request, reply, deps);
+        const { zoneId, publicId } = request.params;
+        if (!UUID_RE.test(zoneId) || !PUBLIC_ID_RE.test(publicId))
+          throw new ProblemError(ZONE_NOT_FOUND);
+        const decision = await deps.readDecision(accountId, zoneId, publicId);
+        if (decision === null) throw new ProblemError(ZONE_NOT_FOUND);
+        if (decision === 'not_evaluated') {
+          return reply.send({
+            code: decision,
+            reason: null,
+            ruleVersion: null,
+            decidedAt: null,
+            pass: null,
+          });
+        }
+        return reply.send({
+          code: decision.code,
+          reason: decision.reason,
+          ruleVersion: decision.ruleVersion,
+          decidedAt: decision.decidedAtIso,
+          pass: decision.pass,
+        });
+      },
+    );
 
     scope.post(ZONES_PATH, async (request, reply) => {
       const { accountId, at } = await requireSession(request, reply, deps);

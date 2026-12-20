@@ -106,6 +106,7 @@ function channelsFor(calls: Calls): ChannelOptInFlows {
 
 function zonesFor(calls: Calls, overrides: Partial<ZoneSurface> = {}): ZoneSurface {
   return {
+    readDecision: () => Promise.resolve('not_evaluated' as const),
     create: () => (calls.push('zones.create'), notUnderTest()),
     list: () => (calls.push('zones.list'), Promise.resolve([])),
     remove: () => (calls.push('zones.remove'), Promise.resolve(true)),
@@ -296,6 +297,7 @@ describe('wireAuthRoutes (I1)', () => {
 });
 
 const ZONE_ID = '00000000-0000-4000-8000-0000000000aa';
+const EXPLANATION_URL = `/api/zones/${ZONE_ID}/events/fw-2026-abcde/explanation`;
 const CHANNEL_ID = '00000000-0000-4000-8000-0000000000bb';
 const CONFIRM_TOKEN = 'Cf7_Cf7-Cf7_Cf7-Cf7_Cf7-Cf7_Cf7-Cf7_Cf7-Cf7';
 const ZONE_BODY = { name: ZONE_NAME, lat: ZONE_LAT, lon: ZONE_LON };
@@ -306,6 +308,7 @@ const ACCOUNT_ROUTES = [
   { method: 'DELETE', url: ACCOUNT_PATH },
   { method: 'POST', url: AUTH_LOGOUT_PATH },
   { method: 'GET', url: ZONES_PATH },
+  { method: 'GET', url: EXPLANATION_URL },
   { method: 'POST', url: ZONES_PATH, payload: ZONE_BODY },
   { method: 'DELETE', url: `${ZONES_PATH}/${ZONE_ID}` },
   { method: 'GET', url: ACCOUNT_EXPORT_PATH },
@@ -359,6 +362,7 @@ describe('wireAuthRoutes — the account routes (I2, I3, I4, I6)', () => {
       const status = async (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string) =>
         (await server.inject({ method, url, headers: { origin: ORIGIN } })).statusCode;
       expect(await status('GET', ZONES_PATH)).toBe(404);
+      expect(await status('GET', EXPLANATION_URL)).toBe(404);
       expect(await status('POST', ZONES_PATH)).toBe(404);
       expect(await status('GET', ACCOUNT_EXPORT_PATH)).toBe(404);
       expect(await status('GET', ACCOUNT_PATH)).toBe(401);
@@ -382,7 +386,7 @@ describe('wireAuthRoutes — the account routes (I2, I3, I4, I6)', () => {
     });
     try {
       expect(wiring.zonesEnabled).toBe(true);
-      for (const url of [ZONES_PATH, ACCOUNT_EXPORT_PATH]) {
+      for (const url of [ZONES_PATH, EXPLANATION_URL, ACCOUNT_EXPORT_PATH]) {
         const response = await server.inject({ method: 'GET', url });
         expect(response.statusCode).toBe(401);
       }

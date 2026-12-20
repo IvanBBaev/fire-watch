@@ -86,7 +86,7 @@ GATES §3 launch gates with no TASKS item yet.
 | G6 | G6 remainder: usage.json writer, tile endpoint — imagery provider key; owner sets the ceiling env (rule decided 2026-10-30) | TASKS.md:2111 | `blocked-external` | 1.3 |
 | H4 | H4 remainder: fixtures, rehearsal — staging; approval surface (floor armed 2026-10-30) | TASKS.md:2263 | `blocked-external` | 2.3 |
 | H5 | H5 remainder: L-5 physical-device test — VAPID keys + device (human act) | TASKS.md:2300 | `blocked-external` | 0.3 |
-| H7 | H7 remainder: build `GET /api/zones/:zoneId/events/:publicId/explanation` — shape ruled 2026-10-30 (data-policy H7) | TASKS.md:2353 | `todo` | 2.4 |
+| H7 | H7 owner explanation route (FD-1) | TASKS.md §H7 | `done` | 2.4 |
 | H8 | H8 remainder: nightly shadow report in staging — staging host | TASKS.md:2363 | `blocked-external` | 1 |
 | I1 | I1 remainder: OAuth, staff accounts, audit (mail sender/domain still founder; staff pure rules, staff storage, audit log and incident log (migration 026) WebAuthn (migration 027) and staff sessions, key removal and member changes (migration 029), TOTP sign-in, TOTP removal, wrong-code cap and off-boarding (migration 030), TOTP enrollment and the TOTP keyring env (migration 031) built 2026-10-22; re-admission of an off-boarded member built 2026-10-27) | TASKS.md:2382 | `open` | 6.3 |
 | I2 | I2 remainder: polygon edit, matcher — ЕООД before first stored zone (L-10) | TASKS.md:2395 | `blocked-owner` | 1.4 |
@@ -2494,6 +2494,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   *2026-09-25 — decision log built, still unticked: migration **014** `alert_decision_log` (append-only for `fire_watch_app`, zone ON DELETE CASCADE, backup class personal, unique per zone/event/trigger seq/pass, code + reason + `rule_version`, no score or copy), written in the evaluation loop's D1 transaction; `explainPersisted` rebuilds all 13 defer/suppress branches from it. Erasure plan v3, account export and an unarmed purge (`purge_alert_decision_log`) cover it. Not yet: HTTP route (founder), seed-pass logging, retention, migration 014 on Postgres.*
   *2026-09-25 — seed-pass logging done: `createWatchZone` writes one `alert_decision_log` row per seed candidate (seed/suppress, reason, rule version, `fire_event_id`, seq, `pass='zone_creation'`) in the zone-creation transaction; nothing is logged if the upsert fails; entries carry no coordinate or distance.*
   *2026-10-30 — ship, not descope; shape ruled (data-policy H7). The route is FD-1.*
+  *2026-12-21 — FD-1 serves the latest logged decision for a live zone owned by the session. Web presentation remains open.*
 - [ ] **H8 — Shadow-diff machinery as code.** Spec: A8. Needs: H1–H4.
   `events_shadow`/`alerts_shadow`, nightly diff report, fixture-refresh policy,
   "what you would have received" beta UI hook. **Done when:** one nightly report
@@ -2870,7 +2871,7 @@ The open programming work across this track and Group FD is ordered in Group ENG
 
 Rows the `docs/decisions/founder-2026-10-30/` records left as work. Each cites its row.
 
-- [ ] **FD-1 — H7 explanation route.** Spec: data-policy H7. Writes: `server/src/adapters/http/`, `server/src/core/alerts/`. Done when: authenticated `GET /api/zones/:zoneId/events/:publicId/explanation` returns the ruled shape for "why this alert" and "why no alert", scoped to the account's own zones, with route and integration tests. Est: 6 h. Status: todo.
+- [x] **FD-1 — H7 explanation route.** Spec: data-policy H7. Writes: `server/src/adapters/http/`, `server/src/core/alerts/`. Done when: authenticated `GET /api/zones/:zoneId/events/:publicId/explanation` returns the ruled shape for "why this alert" and "why no alert", scoped to the account's own zones, with route and integration tests. Est: 6 h. Done 2026-12-21. The latest decision is ordered by decision time, trigger sequence and log id. No matching decision returns `not_evaluated` with null metadata. Missing, foreign and deleted zones all return 404.
 - [ ] **FD-2 — D5 recut to the picked candidates.** Spec: data-policy D5 (S1 = 239071, S2 = 41712 + 41713, S6 = 233724). Writes: `server/fixtures/S1`, `S2`, `S6`, the D5 harness. Done when: the three fixtures are cut from the picked EFFIS candidates and FIRMS archive, and the replay gates pass. Est: 6 h. Status: blocked-external (FIRMS archive, MAP_KEY).
 - [ ] **FD-3 — R5-DATA-5 power report.** Spec: data-policy R5-DATA-5. Writes: `server/src/core/fit/` (power report). Done when: `pnpm fit` prints n per stratum per fit season and the Wilson half-width, and applies the ruled gate rule before any label is seen. Est: 4 h. Status: todo (the code); the run needs DS-3.
 - [ ] **FD-4 — Cluster retention: season + 30 days.** Spec: data-policy D1-e. Writes: retention job, OPERATIONS §6.2. Done when: clusters are pruned only after season end + 30 days and once the ADR-002 D7 replay floor is met, by a tested job, and the erasure plan is unchanged. Est: 3 h. Status: todo.
@@ -2902,7 +2903,7 @@ of this list until their blocker clears.
    - R5-UX-10: skip link and `<h1>`.
    - R5-ARCH-2, R5-ARCH-5: no `scripts/reachability.mjs`, no `docs/DARK-CODE.md`.
    - ENG-1 below.
-3. **Founder rulings awaiting code:** FD-1, FD-7, FD-3, FD-4, FD-6.
+3. **Founder rulings awaiting code:** FD-7, FD-3, FD-4, FD-6.
 4. **Security and quality:**
    - R5-SEC-5, 6, 9, 10.
    - R5-QA-3, 4, 5, 6.

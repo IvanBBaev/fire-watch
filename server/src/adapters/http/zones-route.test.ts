@@ -46,6 +46,7 @@ function build(overrides: Partial<ZonesRouteDeps> = {}) {
           ? { sessionId: 'sid', accountId: ACCOUNT, expiresAt: at + THIRTY_DAYS }
           : null,
       ),
+    readDecision: () => Promise.resolve('not_evaluated' as const),
     create: (request) => {
       created.push(request);
       const zone: CreatedWatchZone = {
@@ -283,5 +284,56 @@ describe('DELETE /api/v1/zones/:id', () => {
     });
     expect(response.statusCode).toBe(403);
     expect(response.json()).toMatchObject({ code: 'origin_refused' });
+  });
+});
+
+describe('owner alert explanations', () => {
+  const url = `/api/zones/${ZONE}/events/fw-2026-abcde/explanation`;
+
+  it('authenticates before parsing identifiers or reading decisions', async () => {
+    const { app } = build({
+      readDecision: () => {
+        throw new Error('unexpected read');
+      },
+    });
+    expect((await app.inject({ url })).statusCode).toBe(401);
+    for (const invalid of [url.replace(ZONE, 'bad'), url.replace('fw-2026-abcde', 'bad')]) {
+      expect((await app.inject({ url: invalid })).statusCode).toBe(401);
+      const response = await app.inject({ url: invalid, headers: { cookie: COOKIE } });
+      expect(response.statusCode).toBe(404);
+      expect(response.json()).toMatchObject({ code: 'zone_not_found' });
+    }
+  });
+
+  it('uses the cookie account and projects only the five owner fields', async () => {
+    const { app } = build({
+      readDecision: (accountId, zoneId, publicId) => {
+        expect([accountId, zoneId, publicId]).toEqual([ACCOUNT, ZONE, 'fw-2026-abcde']);
+        return Promise.resolve({
+          code: 'seeded_pre_existing_event' as const,
+          reason: 'pre_existing_event' as const,
+          ruleVersion: 'alert_gating_v1',
+          decidedAtIso: OWNED.createdAtIso,
+          pass: 'zone_creation' as const,
+          score: 0.91,
+          copy: 'internal',
+          centre: OWNED.storedCentre,
+        });
+      },
+    });
+    const response = await app.inject({
+      url: url + '?accountId=ignored',
+      headers: { cookie: COOKIE },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['cache-control']).toContain('no-store');
+    expect(response.headers['set-cookie']).toBeDefined();
+    expect(response.json()).toEqual({
+      code: 'seeded_pre_existing_event',
+      reason: 'pre_existing_event',
+      ruleVersion: 'alert_gating_v1',
+      decidedAt: OWNED.createdAtIso,
+      pass: 'zone_creation',
+    });
   });
 });

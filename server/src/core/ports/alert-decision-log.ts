@@ -52,3 +52,15 @@ export interface AlertDecisionLogReader {
   /** One (zone, event) pair's history, oldest decision first. */
   loadForPair(zoneId: string, fireEventId: string): Promise<readonly DecisionLogEntry[]>;
 }
+
+/** Only the fields the owner may read. No matching decision is distinct from
+ * a missing, deleted or foreign zone, which always returns null. */
+export type ReadOwnedDecision = (
+  accountId: string,
+  zoneId: string,
+  publicId: string,
+) => Promise<
+  | Pick<DecisionLogEntry, 'code' | 'reason' | 'ruleVersion' | 'decidedAtIso' | 'pass'>
+  | 'not_evaluated'
+  | null
+>;

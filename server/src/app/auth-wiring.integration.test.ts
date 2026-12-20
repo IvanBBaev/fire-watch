@@ -23,6 +23,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { createPgAlertDecisionLog } from '../adapters/db/pg-alert-decision-log.js';
 import { ACCOUNT_EXPORT_PATH } from '../adapters/http/account-export-route.js';
 import { ACCOUNT_PATH } from '../adapters/http/account-route.js';
 import { SESSION_COOKIE_NAME } from '../adapters/http/session-cookie.js';
@@ -127,6 +128,101 @@ describe.skipIf(!hasDocker)('account routes through the production wiring', () =
     expect(me.json()).toMatchObject({ signed_in: true });
     const anonymous = await server.inject({ method: 'GET', url: ACCOUNT_PATH });
     expect(anonymous.statusCode).toBe(401);
+  });
+
+  it('reveals only the latest evaluation for a live zone owned by the session', async () => {
+    const owner = await signedInAccount();
+    const other = await signedInAccount();
+    const created = await server.inject({
+      method: 'POST',
+      url: ZONES_PATH,
+      headers: { origin: ORIGIN, cookie: owner.cookie },
+      payload: { name: 'Home', lat: 42.58, lon: 23.28 },
+    });
+    expect(created.statusCode).toBe(201);
+    const zoneId = created.json<{ zone: { id: string } }>().zone.id;
+    const read = (cookie: string, id = zoneId, publicId = 'fw-2026-h7abc') =>
+      server.inject({
+        method: 'GET',
+        url: `/api/zones/${id}/events/${publicId}/explanation`,
+        headers: { cookie },
+      });
+    const { rows } = await db.query<{
+      id: string;
+    }>(`INSERT INTO fire_events(public_id,status,status_changed_at,started_at,last_detection_at,centroid,config_version,source_registry_version)
+      VALUES ('fw-2026-h7abc','active',now(),now(),now(),ST_SetSRID(ST_MakePoint(23.28,42.58),4326),'clustering_v1','source_registry_v1')
+      RETURNING id::text`);
+    const none = {
+      code: 'not_evaluated',
+      reason: null,
+      ruleVersion: null,
+      decidedAt: null,
+      pass: null,
+    };
+    const initial = await read(owner.cookie);
+    expect(initial.statusCode).toBe(200);
+    expect(initial.json()).toStrictEqual(none);
+
+    const log = createPgAlertDecisionLog(db);
+    const first = {
+      zoneId,
+      fireEventId: rows[0]?.id ?? '',
+      triggerRefSeq: '1',
+      pass: 'evaluation',
+      outcome: 'send',
+      reason: 'first_alert',
+      code: 'sent_first_alert',
+      alertType: 'new_fire',
+      ladderStep: 1,
+      inQuietHours: false,
+      ruleVersion: 'alert_gating_v1',
+      decidedAtIso: '2026-08-20T05:20:00Z',
+    } as const;
+    await log.append([first]);
+    expect((await read(owner.cookie)).json()).toStrictEqual({
+      code: 'sent_first_alert',
+      reason: 'first_alert',
+      ruleVersion: 'alert_gating_v1',
+      decidedAt: first.decidedAtIso,
+      pass: 'evaluation',
+    });
+
+    const later = '2026-08-20T05:30:00Z';
+    await log.append([
+      {
+        ...first,
+        triggerRefSeq: '3',
+        outcome: 'suppress',
+        reason: 'cooldown',
+        code: 'suppressed_cooldown',
+        alertType: null,
+        decidedAtIso: later,
+      },
+      { ...first, triggerRefSeq: '2', decidedAtIso: later },
+      { ...first, triggerRefSeq: '4' },
+    ]);
+    expect((await read(owner.cookie)).json()).toStrictEqual({
+      code: 'suppressed_cooldown',
+      reason: 'cooldown',
+      ruleVersion: 'alert_gating_v1',
+      decidedAt: later,
+      pass: 'evaluation',
+    });
+    expect((await read(owner.cookie, zoneId, 'fw-2026-zzzzz')).json()).toStrictEqual(none);
+    const missing = await read(owner.cookie, randomUUID());
+    const foreign = await read(other.cookie);
+    expect(missing.statusCode).toBe(404);
+    expect(foreign.statusCode).toBe(404);
+    for (const result of [missing, foreign])
+      expect(result.json()).toMatchObject({ code: 'zone_not_found' });
+
+    const removed = await server.inject({
+      method: 'DELETE',
+      url: `${ZONES_PATH}/${zoneId}`,
+      headers: { cookie: owner.cookie, origin: ORIGIN },
+    });
+    expect(removed.statusCode).toBe(204);
+    expect((await read(owner.cookie)).statusCode).toBe(404);
   });
 
   it('creates a zone, lists it and exports it, decrypted, for its owner only', async () => {

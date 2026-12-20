@@ -59,6 +59,7 @@ import {
 import { createPgAccountEraser } from '../adapters/db/pg-account-erasure.js';
 import { createPgAccountExporter } from '../adapters/db/pg-account-export.js';
 import { createPgAccountPreferencesStore } from '../adapters/db/pg-account-preferences.js';
+import { createPgOwnedDecisionReader } from '../adapters/db/pg-alert-decision-log.js';
 import { createPgSignInFlows } from '../adapters/db/pg-auth.js';
 import { createPgChannelOptInFlows } from '../adapters/db/pg-channel-opt-in.js';
 import { createPgPool } from '../adapters/db/pg-pool.js';
@@ -147,6 +148,7 @@ export interface AuthWiring {
 
 /** The zone-centre routes' dependencies, present only when there is a cipher. */
 export interface ZoneSurface {
+  readonly readDecision: ZonesRouteDeps['readDecision'];
   readonly create: ZonesRouteDeps['create'];
   readonly list: ZonesRouteDeps['list'];
   readonly remove: ZonesRouteDeps['remove'];
@@ -306,6 +308,7 @@ export function wireAuthRoutes(
   if (zones !== null) {
     registerZonesRoutes(app, {
       ...common,
+      readDecision: zones.readDecision,
       create: zones.create,
       list: zones.list,
       remove: zones.remove,
@@ -369,6 +372,7 @@ function pgAccountSurface(options: {
       cipher === null
         ? null
         : {
+            readDecision: createPgOwnedDecisionReader(accountPool),
             create: createPgZoneCreator(accountPool, { cipher, newZoneId: randomUUID }),
             list: (accountId) => listOwnedWatchZones(accountId, { cipher, zones: zoneStore }),
             // A1.9: the soft-delete and the cancellation of the zone's queued alerts commit
