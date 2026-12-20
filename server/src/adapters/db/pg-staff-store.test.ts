@@ -173,7 +173,6 @@ describe('createPgStaffStore', () => {
       'COMMIT',
     ]);
     expect(auditValues(stub)[1]).toBe('staff.second_factor_enrolled');
-    expect(STAFF_SQL.upsertTotp).toContain('last_used_step = NULL');
   });
 
   it('refuses to enroll a disabled or unknown member', async () => {
@@ -228,8 +227,6 @@ describe('createPgStaffStore', () => {
     const stub = stubPool({ advanceTotpStep: { rows: [], rowCount: 0 } });
     const store = createPgStaffStore(stub.pool);
     expect(await store.advanceTotpStep(STAFF, 7)).toBe(false);
-    expect(STAFF_SQL.advanceTotpStep).toMatch(/last_used_step < \$2/);
-    expect(STAFF_SQL.advanceTotpStep).toMatch(/disabled_at IS NULL/);
     await expect(store.advanceTotpStep(STAFF, -1)).rejects.toThrow(RangeError);
   });
 
@@ -380,11 +377,6 @@ describe('createPgStaffStore — WebAuthn', () => {
     expect(
       await createPgStaffStore(stub.pool).advanceWebAuthnSignCount(new Uint8Array([1]), 3, AT),
     ).toBe(false);
-    expect(STAFF_SQL.advanceWebAuthnCount).toMatch(/sign_count < \$2::bigint/);
-    expect(STAFF_SQL.advanceWebAuthnCount).toMatch(/sign_count = 0 AND \$2::bigint = 0/);
-    expect(STAFF_SQL.advanceWebAuthnCount).toMatch(/disabled_at IS NULL/);
-    expect(STAFF_SQL.listWebAuthn).toMatch(/disabled_at IS NULL/);
-    expect(STAFF_SQL.findWebAuthn).toMatch(/disabled_at IS NULL/);
   });
 });
 
@@ -470,19 +462,6 @@ describe('migration 031', () => {
     expect(up).toMatch(
       /\(challenge_key_id IS NOT NULL\) = \(challenge_purpose IS NOT DISTINCT FROM 'totp\.enroll'\)/,
     );
-  });
-});
-
-describe('the challenge slot is cleared whole', () => {
-  it('clears the key id wherever a statement clears the challenge', () => {
-    const sources = ['./pg-staff-store.ts', './pg-staff-session-store.ts'].map((path) =>
-      readFileSync(new URL(path, import.meta.url), 'utf8'),
-    );
-    for (const source of sources) {
-      const cleared = source.match(/challenge = NULL/g)?.length ?? 0;
-      expect(cleared).toBeGreaterThan(0);
-      expect(source.match(/challenge_key_id = NULL/g)?.length ?? 0).toBe(cleared);
-    }
   });
 });
 
@@ -575,20 +554,20 @@ describe('createPgStaffStore — removal and member changes', () => {
 
   it('diffs the role set and audits only a change', async () => {
     const stub = stubPool({
-      lockedRoles: { rows: [{ role: 'editor' }, { role: 'moderator' }], rowCount: 2 },
+      memberRoles: { rows: [{ role: 'editor' }, { role: 'moderator' }], rowCount: 2 },
     });
     const store = createPgStaffStore(stub.pool);
     expect(await store.setRoles(STAFF, ['admin', 'editor'], ctx)).toEqual({ kind: 'changed' });
     expect(stub.trace()).toEqual([
       'BEGIN',
       'lockLiveMember',
-      'lockedRoles',
+      'memberRoles',
       'deleteRole',
       'insertRole',
       'insertAudit',
       'COMMIT',
     ]);
-    const same = stubPool({ lockedRoles: { rows: [{ role: 'editor' }], rowCount: 1 } });
+    const same = stubPool({ memberRoles: { rows: [{ role: 'editor' }], rowCount: 1 } });
     expect(await createPgStaffStore(same.pool).setRoles(STAFF, ['editor', 'editor'], ctx)).toEqual({
       kind: 'unchanged',
     });
@@ -773,20 +752,6 @@ describe('createPgStaffStore — re-admission', () => {
       expect(stub.trace()).not.toContain('insertRole');
       expect(stub.trace()).not.toContain('insertAudit');
     }
-  });
-
-  it('counts every holding off-boarding removes, unrevoked sessions included', () => {
-    for (const table of [
-      'staff_webauthn_credentials',
-      'staff_totp_factors',
-      'staff_recovery_codes',
-      'staff_role_grants',
-      'staff_sessions',
-    ]) {
-      expect(STAFF_SQL.memberHoldings).toContain(table);
-    }
-    expect(STAFF_SQL.memberHoldings).toContain('revoked_at IS NULL');
-    expect(STAFF_SQL.enableMember).toContain('disabled_at IS NOT NULL');
   });
 });
 

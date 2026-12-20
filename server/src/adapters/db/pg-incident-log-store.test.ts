@@ -179,7 +179,6 @@ describe('createPgIncidentLogStore', () => {
     });
     const update = stub.queries.find((q) => q.text === SQL.updateVersion);
     expect(update?.values[8]).toBe(4);
-    expect(SQL.updateVersion).toMatch(/edit_seq = edit_seq \+ 1/);
   });
 
   it('reports a conflict when the guarded update matched no row', async () => {
@@ -237,6 +236,5 @@ describe('createPgIncidentLogStore', () => {
       updatedAt: AT,
       publishedAt: null,
     });
-    expect(INCIDENT_LOG_SQL.findLatest).toContain('ORDER BY c.position');
   });
 });

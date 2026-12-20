@@ -1,7 +1,7 @@
 /**
  * The curated-statement workflow and its rehearsal over the in-memory incident-log store
  * (TASKS L15). The Postgres store runs the same rehearsal in
- * `pg-staff-plane.integration.test.ts`.
+ * `pg-incident-log-store.integration.test.ts`.
  */
 
 import { describe, expect, it } from 'vitest';

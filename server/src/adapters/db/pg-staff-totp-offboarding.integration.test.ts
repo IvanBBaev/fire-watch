@@ -12,13 +12,10 @@
  * `FIRE_WATCH_REQUIRE_DOCKER=1` in CI turns that skip into a failure.
  */
 
-import { execFile, execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { Pool } from 'pg';
+import type { Client, Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { epochMsFromIso } from '../../core/ports/clock.js';
@@ -36,31 +33,10 @@ import { createAuthTokens } from '../crypto/auth-tokens.js';
 import { createStaffRecoveryCodes, createStaffTotpCodes } from '../crypto/staff-ceremonies.js';
 import { base32Decode, hotp, totpStep } from '../crypto/totp.js';
 import { createPgStaffSessionStore } from './pg-staff-session-store.js';
-import { createPgStaffStore, sha256Hex } from './pg-staff-store.js';
+import { sha256Hex } from './pg-staff-store.js';
 
-const execFileAsync = promisify(execFile);
-
-const POSTGIS_IMAGE = 'postgis/postgis:16-3.4';
-
-const serverDir = fileURLToPath(new URL('../../../', import.meta.url));
-const dbmateBin = fileURLToPath(new URL('../../../node_modules/.bin/dbmate', import.meta.url));
-
-function dockerAvailable(): boolean {
-  try {
-    execFileSync('docker', ['info'], { stdio: 'ignore', timeout: 15_000 });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-const hasDocker = dockerAvailable();
-if (!hasDocker && process.env['FIRE_WATCH_REQUIRE_DOCKER'] === '1') {
-  throw new Error(
-    'FIRE_WATCH_REQUIRE_DOCKER=1 but no Docker daemon is reachable. The TOTP replay guard, ' +
-      'the wrong-code cap and off-boarding only run against Postgres here; skipping is a false green.',
-  );
-}
+import { dockerAvailable, migratePostgis, postgisImage } from './postgis-fixture.js';
+import { staffFixture } from './staff-postgis-fixture.js';
 
 const AT = epochMsFromIso('2026-10-22T08:00:00Z');
 const sealer = createAesGcmTotpSealer({
@@ -68,24 +44,24 @@ const sealer = createAesGcmTotpSealer({
   retired: [],
 });
 
-describe.skipIf(!hasDocker)('staff TOTP sign-in, removal and off-boarding', () => {
+describe.skipIf(!dockerAvailable())('staff TOTP sign-in, removal and off-boarding', () => {
   let container: StartedPostgreSqlContainer;
+  let db: Client;
   let pool: Pool;
-  let staff: StaffStore;
+  let fixture: ReturnType<typeof staffFixture>;
+  beforeAll(async () => {
+    container = await new PostgreSqlContainer(postgisImage).start();
+    ({ db, pool } = await migratePostgis(container.getConnectionUri()));
+    fixture = staffFixture(pool, AT);
+  }, 300_000);
+  afterAll(async () => {
+    await pool?.end();
+    await db?.end();
+    await container?.stop();
+  });
   let sessions: StaffSessionStore;
+  let staff: StaffStore;
   let deps: Parameters<typeof useTotpCode>[0];
-  let emailCounter = 0;
-
-  async function newMember(roles: Parameters<StaffStore['createMember']>[0]['roles'] = ['editor']) {
-    emailCounter += 1;
-    const created = await staff.createMember(
-      { email: `totp${String(emailCounter)}@example.org`, displayName: 'Staff', roles },
-      { actorId: null, at: AT },
-    );
-    if (created.kind !== 'created') throw new Error('member not created');
-    return created.staffId;
-  }
-
   /** Enrolls a fresh TOTP secret and returns it, so the test can compute codes. */
   async function enrollTotp(staffId: string, codeFill = 1): Promise<Uint8Array> {
     const secret = new Uint8Array(randomBytes(20));
@@ -108,23 +84,8 @@ describe.skipIf(!hasDocker)('staff TOTP sign-in, removal and off-boarding', () =
     return session;
   }
 
-  async function auditActions(entityId: string): Promise<string[]> {
-    const { rows } = await pool.query<{ action: string }>(
-      'SELECT action FROM staff_audit_log WHERE entity_id = $1 ORDER BY id',
-      [entityId],
-    );
-    return rows.map((r) => r.action);
-  }
-
-  beforeAll(async () => {
-    container = await new PostgreSqlContainer(POSTGIS_IMAGE).start();
-    const databaseUrl = `${container.getConnectionUri()}?sslmode=disable`;
-    await execFileAsync(dbmateBin, ['--no-dump-schema', 'up'], {
-      cwd: serverDir,
-      env: { ...process.env, DATABASE_URL: databaseUrl },
-    });
-    pool = new Pool({ connectionString: databaseUrl, max: 4 });
-    staff = createPgStaffStore(pool);
+  beforeAll(() => {
+    staff = fixture.staff;
     sessions = createPgStaffSessionStore(pool);
     deps = {
       staff,
@@ -134,13 +95,8 @@ describe.skipIf(!hasDocker)('staff TOTP sign-in, removal and off-boarding', () =
     };
   }, 300_000);
 
-  afterAll(async () => {
-    await pool?.end();
-    await container?.stop();
-  });
-
   it('elevates with a TOTP code once, audits the sign-in, and refuses the replay', async () => {
-    const id = await newMember();
+    const id = await fixture.newMember();
     const secret = await enrollTotp(id);
     const code = hotp(secret, totpStep(AT));
     const first = await pendingSession(id);
@@ -151,7 +107,7 @@ describe.skipIf(!hasDocker)('staff TOTP sign-in, removal and off-boarding', () =
       deps.tokens.hash(result.token) ?? new Uint8Array(),
     );
     expect(elevated).toMatchObject({ secondFactorMethod: 'totp', secondFactorCredentialId: null });
-    expect(await auditActions(first.id)).toEqual(['staff.sign_in']);
+    expect(await fixture.auditActions(first.id)).toEqual(['staff.sign_in']);
     expect((await staff.findTotpFactor(id))?.lastUsedStep).toBe(totpStep(AT));
 
     const second = await pendingSession(id);
@@ -167,7 +123,7 @@ describe.skipIf(!hasDocker)('staff TOTP sign-in, removal and off-boarding', () =
   });
 
   it('lets exactly one of two sessions racing with one code elevate', async () => {
-    const id = await newMember();
+    const id = await fixture.newMember();
     const secret = await enrollTotp(id);
     const code = hotp(secret, totpStep(AT));
     const [a, b] = [await pendingSession(id), await pendingSession(id)];
@@ -179,7 +135,7 @@ describe.skipIf(!hasDocker)('staff TOTP sign-in, removal and off-boarding', () =
   });
 
   it('ends the session on the last allowed wrong code and audits why', async () => {
-    const id = await newMember();
+    const id = await fixture.newMember();
     await enrollTotp(id);
     const session = await pendingSession(id);
     const max = STAFF_SESSION_POLICY.maxSecondFactorFailures;
@@ -203,7 +159,7 @@ describe.skipIf(!hasDocker)('staff TOTP sign-in, removal and off-boarding', () =
     );
     if (reasons.includes('verified')) return; // a 1-in-10^6 hit: the cap was not exercised.
     expect(rows[0]).toEqual({ revoked: true, failures: max });
-    expect(await auditActions(session.id)).toEqual(['staff.sign_out']);
+    expect(await fixture.auditActions(session.id)).toEqual(['staff.sign_out']);
     const { rows: after } = await pool.query<{ after_hash: string }>(
       "SELECT after_hash FROM staff_audit_log WHERE entity_id = $1 AND action = 'staff.sign_out'",
       [session.id],
@@ -216,7 +172,7 @@ describe.skipIf(!hasDocker)('staff TOTP sign-in, removal and off-boarding', () =
   });
 
   it('removes TOTP only beside another factor, ending the sessions it signed', async () => {
-    const id = await newMember();
+    const id = await fixture.newMember();
     const secret = await enrollTotp(id);
     expect(await staff.removeTotpFactor(id, { actorId: id, at: AT })).toEqual({
       kind: 'last_second_factor',
@@ -247,12 +203,12 @@ describe.skipIf(!hasDocker)('staff TOTP sign-in, removal and off-boarding', () =
     expect(await staff.removeTotpFactor(id, { actorId: id, at: AT + 2 })).toEqual({
       kind: 'not_found',
     });
-    expect(await auditActions(id)).toContain('staff.second_factor_removed');
+    expect(await fixture.auditActions(id)).toContain('staff.second_factor_removed');
   });
 
   it('off-boards a member: nothing left to sign in with, and a repeat is a no-op', async () => {
-    const admin = await newMember(['admin']);
-    const id = await newMember(['editor', 'moderator']);
+    const admin = await fixture.newMember(['admin']);
+    const id = await fixture.newMember(['editor', 'moderator']);
     await enrollTotp(id, 9);
     const live = await pendingSession(id);
     const done = await staff.offboardMember(id, { actorId: admin, at: AT, ip: '192.0.2.8' });
@@ -275,7 +231,7 @@ describe.skipIf(!hasDocker)('staff TOTP sign-in, removal and off-boarding', () =
     expect(await staff.offboardMember(id, { actorId: admin, at: AT + 1 })).toEqual({
       kind: 'already_offboarded',
     });
-    const manage = (await auditActions(id)).filter((a) => a === 'staff.manage');
+    const manage = (await fixture.auditActions(id)).filter((a) => a === 'staff.manage');
     // createMember's row plus exactly one off-boarding row.
     expect(manage).toHaveLength(2);
     expect(
@@ -287,8 +243,8 @@ describe.skipIf(!hasDocker)('staff TOTP sign-in, removal and off-boarding', () =
   });
 
   it('re-admits an off-boarded member with fresh roles and no old factor', async () => {
-    const admin = await newMember(['admin']);
-    const id = await newMember(['editor']);
+    const admin = await fixture.newMember(['admin']);
+    const id = await fixture.newMember(['editor']);
     await enrollTotp(id, 7);
     expect(await staff.readmitMember(id, ['moderator'], { actorId: admin, at: AT })).toEqual({
       kind: 'already_live',
@@ -321,7 +277,7 @@ describe.skipIf(!hasDocker)('staff TOTP sign-in, removal and off-boarding', () =
     expect(await staff.readmitMember(id, ['editor'], { actorId: admin, at: AT })).toEqual({
       kind: 'already_live',
     });
-    const manage = (await auditActions(id)).filter((a) => a === 'staff.manage');
+    const manage = (await fixture.auditActions(id)).filter((a) => a === 'staff.manage');
     // create, disable, off-board, re-admit.
     expect(manage).toHaveLength(4);
     expect(
@@ -333,7 +289,7 @@ describe.skipIf(!hasDocker)('staff TOTP sign-in, removal and off-boarding', () =
   });
 
   it('enrolls TOTP through the challenge slot and signs in with it afterwards', async () => {
-    const id = await newMember();
+    const id = await fixture.newMember();
     const enrollDeps = { ...deps, recoveryCodes: createStaffRecoveryCodes() };
     const session = await pendingSession(id);
     const begun = await beginTotpEnrollment(enrollDeps, session, AT);
@@ -366,7 +322,7 @@ describe.skipIf(!hasDocker)('staff TOTP sign-in, removal and off-boarding', () =
       [session.id],
     );
     expect(cleared).toEqual([{ challenge: null, challenge_purpose: null, challenge_key_id: null }]);
-    expect(await auditActions(id)).toContain('staff.second_factor_enrolled');
+    expect(await fixture.auditActions(id)).toContain('staff.second_factor_enrolled');
     // The confirming code is burnt; the next step's code signs in.
     const next = await pendingSession(id);
     expect(
@@ -380,7 +336,7 @@ describe.skipIf(!hasDocker)('staff TOTP sign-in, removal and off-boarding', () =
   });
 
   it('refuses a TOTP key id on a WebAuthn challenge, and a TOTP challenge without one', async () => {
-    const id = await newMember();
+    const id = await fixture.newMember();
     const session = await pendingSession(id);
     await expect(
       pool.query(

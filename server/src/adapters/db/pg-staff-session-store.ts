@@ -130,19 +130,6 @@ WHERE id = $1::uuid AND revoked_at IS NULL AND second_factor_at IS NULL
 RETURNING staff_id::text AS staff_id, second_factor_failures AS failures,
           (revoked_at IS NOT NULL) AS revoked`;
 
-/** Exported for the tests that assert the statements' shape rather than their effect. */
-export const STAFF_SESSION_SQL = {
-  insert: INSERT_SESSION,
-  findByToken: FIND_BY_TOKEN,
-  touch: TOUCH,
-  putChallenge: PUT_CHALLENGE,
-  takeChallenge: TAKE_CHALLENGE,
-  shareCredential: SHARE_CREDENTIAL,
-  markSecondFactor: MARK_SECOND_FACTOR,
-  recordFailure: RECORD_FAILURE,
-  revoke: REVOKE,
-} as const;
-
 function checkTokenHash(hash: Uint8Array): void {
   if (hash.length !== 32) throw new TypeError('a staff session token hash is 32 bytes');
 }

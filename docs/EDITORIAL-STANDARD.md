@@ -184,7 +184,7 @@ and exits 0 only when every step behaves as described above. It covers:
 6. A second person approves the correction.
 7. The audit trail is printed.
 
-The same script runs against Postgres 16 in `pg-staff-plane.integration.test.ts`.
+The same script runs against Postgres 16 in `pg-incident-log-store.integration.test.ts`.
 
 Not yet rehearsed: the GATES L-15 requirement for a rehearsal on staging with two real
 people. That needs:

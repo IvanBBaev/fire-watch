@@ -225,8 +225,10 @@ const ENABLE_MEMBER = `
 UPDATE staff_members SET disabled_at = NULL
 WHERE id = $1::uuid AND disabled_at IS NOT NULL`;
 
-const LOCKED_ROLES = `
-SELECT role FROM staff_role_grants WHERE staff_id = $1::uuid ORDER BY role FOR UPDATE`;
+// setRoles holds the member row lock, shared by every role-changing path.
+// The grant rows are insert/delete only and cannot be locked FOR UPDATE.
+const MEMBER_ROLES = `
+SELECT role FROM staff_role_grants WHERE staff_id = $1::uuid ORDER BY role`;
 
 const DELETE_ROLE = `DELETE FROM staff_role_grants WHERE staff_id = $1::uuid AND role = $2::text`;
 
@@ -265,7 +267,7 @@ export const STAFF_SQL = {
   deleteMemberRoles: DELETE_MEMBER_ROLES,
   memberHoldings: MEMBER_HOLDINGS,
   enableMember: ENABLE_MEMBER,
-  lockedRoles: LOCKED_ROLES,
+  memberRoles: MEMBER_ROLES,
   deleteRole: DELETE_ROLE,
   insertAudit: INSERT_AUDIT,
 } as const;
@@ -703,7 +705,7 @@ export function createPgStaffStore(
         const live = await client.query(LOCK_LIVE_MEMBER, [staffId]);
         if (live.rowCount !== 1) return { kind: 'not_found' } as const;
         const wanted = [...new Set(roles)].sort();
-        const held = (await client.query(LOCKED_ROLES, [staffId])).rows.map((row) =>
+        const held = (await client.query(MEMBER_ROLES, [staffId])).rows.map((row) =>
           string(field(row, 'role'), 'role'),
         );
         const toAdd = wanted.filter((role) => !held.includes(role));

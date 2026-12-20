@@ -3,7 +3,7 @@
  *
  * The workflow (`core/staff/incident-log-workflow.ts`) decides; this store persists the
  * decision as a compare-and-set. A write names the latest version the caller decided from
- * (`expected`); the entry row is locked, the latest version re-read, and if it is not the
+ * (`expected`); the first version is locked, the latest version re-read, and if it is not the
  * one the caller saw — number, status or edit counter (028) — nothing is written and the result is `conflict`. Two editors racing on
  * the same draft therefore cannot both win, and a review cannot publish text that changed
  * after the reviewer read it.
@@ -62,7 +62,11 @@ FROM incident_log_versions v
 WHERE v.entry_id = $1::uuid AND v.status = 'published'
 ORDER BY v.version`;
 
-const LOCK_ENTRY = `SELECT 1 FROM incident_log_entries WHERE id = $1::uuid FOR UPDATE`;
+// Every entry starts with version 1 and retains it across revisions. Lock that
+// stable row before reading the latest version in a fresh statement. The runtime
+// role can lock versions but has no UPDATE privilege on incident_log_entries.
+const LOCK_ENTRY = `
+SELECT 1 FROM incident_log_versions WHERE entry_id = $1::uuid AND version = 1 FOR UPDATE`;
 
 const INSERT_ENTRY = `
 INSERT INTO incident_log_entries (id, created_at)
