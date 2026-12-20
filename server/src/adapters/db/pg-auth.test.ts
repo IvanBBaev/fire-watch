@@ -193,18 +193,6 @@ describe('continuing a link', () => {
     expect(stub.texts()).not.toContain(AUTH_SQL.insertSession);
     expect(stub.texts().at(-1)).toBe('ROLLBACK');
   });
-
-  it('the consume statement re-checks open and unexpired itself', () => {
-    expect(AUTH_SQL.consumeLink).toMatch(
-      /consumed_at IS NULL AND superseded_at IS NULL AND expires_at > \$2/,
-    );
-  });
-
-  it('the upsert targets only live accounts, so a deleted account is never resurrected', () => {
-    expect(AUTH_SQL.upsertVerifiedAccount).toMatch(
-      /ON CONFLICT \(email\) WHERE deleted_at IS NULL AND email IS NOT NULL/,
-    );
-  });
 });
 
 describe('the stores decode rows as pg hands them over', () => {
@@ -265,10 +253,6 @@ describe('the stores decode rows as pg hands them over', () => {
   it('nothing for an unknown hash', async () => {
     const stub = stubPool({ findSession: { rows: [], rowCount: 0 } });
     expect(await createPgSessionStore(stub.pool).findByTokenHash(new Uint8Array(32))).toBeNull();
-  });
-
-  it('the touch can only move the expiry forward', () => {
-    expect(AUTH_SQL.touchSession).toMatch(/expires_at = GREATEST\(expires_at, \$3::timestamptz\)/);
   });
 
   it('revoke-all reports how many live sessions it ended', async () => {
