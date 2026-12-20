@@ -30,7 +30,12 @@
  *   says so — there is no "least bad" fallback.
  */
 
-import type { GridCell, GridSlice } from './fit-grid.js';
+/** Geometry only. Plateau selection is independent of the parameters on each axis. */
+interface PlateauCell {
+  readonly id: string;
+  readonly slice: string;
+  readonly index: readonly number[];
+}
 
 export interface PlateauTolerances {
   readonly eventCountTolerance: number;
@@ -38,7 +43,7 @@ export interface PlateauTolerances {
 }
 
 export interface CellScore {
-  readonly cell: GridCell;
+  readonly cell: PlateauCell;
   readonly eventCount: number;
   readonly f1: number | null;
   /** Meets every gate target (pooled and bottom stratum). */
@@ -57,14 +62,14 @@ export interface CellJudgement {
 }
 
 export interface PlateauRegion {
-  readonly slice: GridSlice;
+  readonly slice: string;
   readonly cellIds: readonly string[];
   readonly width: number;
 }
 
 export interface PlateauSelection {
   readonly cellId: string;
-  readonly slice: GridSlice;
+  readonly slice: string;
   readonly index: readonly number[];
   readonly regionCells: number;
   readonly width: number;
@@ -85,7 +90,7 @@ const EPS = 1e-9;
  */
 export function selectPlateau(
   scores: readonly CellScore[],
-  shapes: Readonly<Partial<Record<GridSlice, readonly number[]>>>,
+  shapes: Readonly<Partial<Record<string, readonly number[]>>>,
   tolerances: PlateauTolerances,
 ): PlateauResult {
   const key = (slice: string, index: readonly number[]): string => `${slice}@${index.join(',')}`;

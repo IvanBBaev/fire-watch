@@ -1,23 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
-import type { GridCell, GridSlice } from './fit-grid.js';
 import { selectPlateau, type CellScore, type PlateauTolerances } from './plateau.js';
 
 const TOL: PlateauTolerances = { eventCountTolerance: 0.1, f1Tolerance: 0.01 };
 
-function cell(slice: GridSlice, index: readonly number[]): GridCell {
+function cell(slice: string, index: readonly number[]): CellScore['cell'] {
   return {
     id: `${slice}/${index.join('.')}`,
     slice,
     index,
-    epsViirsKm: 1,
-    epsModisKm: slice === 'modis_fixed' ? 3 : null,
-    tLinkHours: 48,
   };
 }
 
 function score(
-  slice: GridSlice,
+  slice: string,
   index: readonly number[],
   meetsTargets: boolean,
   over: Partial<Pick<CellScore, 'eventCount' | 'f1'>> = {},
@@ -31,7 +27,7 @@ function score(
 }
 
 /** A 1-D slice of `n` cells, acceptable exactly at `good` (all equally stable). */
-function line(n: number, good: readonly number[], slice: GridSlice = 'modis_footprint') {
+function line(n: number, good: readonly number[], slice: string = 'modis_footprint') {
   return Array.from({ length: n }, (_, i) => score(slice, [i], good.includes(i)));
 }
 

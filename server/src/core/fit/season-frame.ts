@@ -2,7 +2,7 @@
  * One season's evaluation frame: everything about the metric population that does not
  * depend on the clustering config being scored (TASKS D7).
  *
- * A grid sweep scores ~150 configs over the same rows. The label join, the per-fire
+ * A grid sweep scores 105 configs over the same rows. The label join, the per-fire
  * bookkeeping and the hard-negative pair list are functions of the data and of the fit
  * rules only, so they are built once per season here and every config is scored against
  * the same frame — which is also what makes "the labelled population is identical across

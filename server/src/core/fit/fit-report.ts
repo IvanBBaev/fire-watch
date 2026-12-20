@@ -48,7 +48,7 @@ export const FIT_DECISIONS: readonly string[] = [
   'A detection in no event (GEO that attached nowhere) is separated from every other detection and is a singleton for ARI.',
   'Per-source scopes: a pair counts under source:<id> only when both ends are from that source; mixed pairs count under cross_source; attach_only is the GEO sources together.',
   'Gate verdict = all|pooled and the pre-fit R5-DATA-5 bottom stratum both meet every threshold; an unmeasured value fails; per-source views are reported, not gated.',
-  'Grid: ε_viirs × ε_modis × T_LINK swept jointly (150 configs × 4 fit seasons = 600 runs) instead of 11 §4.3’s staged sweep; MODIS has a fixed-ε slice and a footprint-rule slice; the active window is max(72 h, T_LINK).',
+  'Grid v2 (review 30 E-4): VIIRS ε × T_LINK × active window (7 × 5 × 3 = 105 configs per season). MODIS retains the baseline footprint rule. The window is independent of T_LINK and can evict a cluster earlier.',
   'Plateau: acceptable = meets targets and every ±1 neighbour is within 10 % event count (relative to the cell) and 0.01 pooled F1; region = ±1-connected acceptable cells in one slice; width = largest all-acceptable L∞ box radius fully inside the grid; widest region by width, then size, then slice name, then smallest index; centre = max-inradius cell nearest the region’s index centroid, ties by smallest index; no acceptable cell = no candidate.',
   'Calibration (2024) runs the selected config once and reports its verdict; it never re-selects.',
   'The test season is clustered only with --touch-test-season and only once per DS-1/DS-3 identity (ledger); it runs DS-1 rows only.',

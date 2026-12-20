@@ -4,21 +4,10 @@
  * Config-as-data: the axes are a versioned value, and the report cites its digest, so
  * "the fit swept the usual grid" is a checkable statement.
  *
- * Shape. 11 §4.3 stages the sweep (ε_viirs × T_LINK first, then ε_modis with VIIRS held)
- * and counts "~600 runs". This grid sweeps ε_viirs × ε_modis × T_LINK *jointly* instead —
- * the staging was a compute economy, and a joint grid lets the plateau rule see MODIS and
- * VIIRS interact (a wide MODIS ε can bridge two VIIRS clusters a narrow VIIRS ε kept
- * apart). The count lands on the same number: 150 configurations × the 4 fit seasons is
- * 600 season-runs.
- *
- * ε_modis has two slices that cannot share an axis. The fixed slice sweeps a constant ε;
- * the footprint slice keeps v1's rule `max(3, 1.5·√(scan·track))`, which is not a point
- * on the fixed axis (it varies per row with off-nadir scan growth). Each slice is its own
- * index space and the plateau rule finds regions within a slice, never across.
- *
- * Active window. The engine evicts a cluster `activeWindowHours` after its last
- * detection, so with T_LINK > window the T_LINK axis would be silently truncated. Each
- * cell therefore runs at `max(activeWindowFloorHours, T_LINK)`.
+ * Review 30 E-4 (founder D7): MODIS is historical only. Keep the baseline
+ * footprint rule and sweep VIIRS radius, link horizon and eviction window.
+ * A short window can evict a cluster before its link horizon. That is part of
+ * the experiment: clamping the window would silently duplicate grid cells.
  *
  * ε_geo is not on the grid: it is fitted separately on 2025 under the exemption in 11
  * §9.1 (the SEVIRI/FCI record before 2025 is not the instrument in service), with the
@@ -32,42 +21,32 @@ import { defineConfig, type VersionedConfig } from '../config/versioned-config.j
 
 export interface FitGridAxes {
   readonly epsViirsKm: readonly number[];
-  readonly epsModisFixedKm: readonly number[];
   readonly tLinkHours: readonly number[];
-  readonly activeWindowFloorHours: number;
+  readonly activeWindowHours: readonly number[];
   readonly epsGeoKm: readonly number[];
 }
 
 export const FIT_GRID: VersionedConfig<FitGridAxes> = defineConfig(
   'clustering_fit_grid',
-  'clustering_fit_grid_v1',
+  'clustering_fit_grid_v2',
   {
-    // ADR-002 D2 states 1.0–1.5 km; the axis brackets it by a step on each side so the
-    // band's edges are interior points a plateau can be centred on.
-    epsViirsKm: [0.75, 1, 1.25, 1.5, 2, 2.5],
-    epsModisFixedKm: [2, 3, 4, 5],
-    // ADR-002 D2 expects 36–60 h; 24 and 120 are the outer probes 11 §4.3 asks for.
-    tLinkHours: [24, 36, 48, 72, 120],
-    activeWindowFloorHours: 72,
+    epsViirsKm: [0.75, 0.875, 1, 1.125, 1.25, 1.375, 1.5],
+    tLinkHours: [24, 36, 48, 60, 72],
+    activeWindowHours: [48, 72, 96],
     epsGeoKm: [3, 4, 5, 6, 8],
   } as const,
 );
 
-export type GridSlice = 'modis_fixed' | 'modis_footprint';
-
 export interface GridCell {
-  /** `modis_fixed/v1.25/m3/t48`, `modis_footprint/v1.25/t48` — stable, human-readable. */
   readonly id: string;
-  readonly slice: GridSlice;
-  /**
-   * Position along each swept axis of the slice: `[viirs, modis, tLink]` for the fixed
-   * slice, `[viirs, tLink]` for the footprint slice. Neighbourhood is ±1 on one index.
-   */
-  readonly index: readonly number[];
+  readonly slice: 'modis_footprint';
+  /** [VIIRS, T_LINK, active window]. Neighbours differ by one step on one axis. */
+  readonly index: readonly [number, number, number];
   readonly epsViirsKm: number;
-  /** `null` in the footprint slice: the baseline footprint rule applies. */
-  readonly epsModisKm: number | null;
+  /** Retain the report's null marker for footprint-based MODIS. */
+  readonly epsModisKm: null;
   readonly tLinkHours: number;
+  readonly activeWindowHours: number;
 }
 
 const VIIRS_SOURCES: readonly LiveSourceId[] = [
@@ -78,61 +57,41 @@ const VIIRS_SOURCES: readonly LiveSourceId[] = [
 
 const GEO_SOURCES: readonly LiveSourceId[] = ['lsasaf:seviri:frp-pixel', 'lsasaf:fci:frp-pixel'];
 
-/** Every cell, fixed slice first, each slice in index order. */
 export function gridCells(axes: FitGridAxes = FIT_GRID.values): readonly GridCell[] {
   const cells: GridCell[] = [];
   axes.epsViirsKm.forEach((viirs, iv) => {
-    axes.epsModisFixedKm.forEach((modis, im) => {
-      axes.tLinkHours.forEach((tLink, it) => {
+    axes.tLinkHours.forEach((link, it) => {
+      axes.activeWindowHours.forEach((window, iw) => {
         cells.push({
-          id: `modis_fixed/v${String(viirs)}/m${String(modis)}/t${String(tLink)}`,
-          slice: 'modis_fixed',
-          index: [iv, im, it],
+          id: `modis_footprint/v${String(viirs)}/t${String(link)}/w${String(window)}`,
+          slice: 'modis_footprint',
+          index: [iv, it, iw],
           epsViirsKm: viirs,
-          epsModisKm: modis,
-          tLinkHours: tLink,
+          epsModisKm: null,
+          tLinkHours: link,
+          activeWindowHours: window,
         });
-      });
-    });
-  });
-  axes.epsViirsKm.forEach((viirs, iv) => {
-    axes.tLinkHours.forEach((tLink, it) => {
-      cells.push({
-        id: `modis_footprint/v${String(viirs)}/t${String(tLink)}`,
-        slice: 'modis_footprint',
-        index: [iv, it],
-        epsViirsKm: viirs,
-        epsModisKm: null,
-        tLinkHours: tLink,
       });
     });
   });
   return cells;
 }
 
-/** The dimension sizes of a slice, in index order. */
-export function sliceShape(slice: GridSlice, axes: FitGridAxes = FIT_GRID.values): number[] {
-  return slice === 'modis_fixed'
-    ? [axes.epsViirsKm.length, axes.epsModisFixedKm.length, axes.tLinkHours.length]
-    : [axes.epsViirsKm.length, axes.tLinkHours.length];
+export function sliceShape(axes: FitGridAxes = FIT_GRID.values): number[] {
+  return [axes.epsViirsKm.length, axes.tLinkHours.length, axes.activeWindowHours.length];
 }
 
-/** The clustering parameters a cell runs under: the base with the swept values replaced. */
-export function cellParams(
-  cell: GridCell,
-  base: ClusteringParams,
-  axes: FitGridAxes = FIT_GRID.values,
-): ClusteringParams {
+/** Replace only the swept values. The baseline digest pins the MODIS rule. */
+export function cellParams(cell: GridCell, base: ClusteringParams): ClusteringParams {
+  if (base.epsBySource['firms:modis'].kind !== 'footprint')
+    throw new Error('D7 requires the MODIS footprint rule');
   const epsBySource: Record<LiveSourceId, EpsRule> = { ...base.epsBySource };
   for (const source of VIIRS_SOURCES) epsBySource[source] = { kind: 'fixed', km: cell.epsViirsKm };
-  if (cell.epsModisKm !== null) {
-    epsBySource['firms:modis'] = { kind: 'fixed', km: cell.epsModisKm };
-  }
   return {
     ...base,
     epsBySource,
     tLinkHours: cell.tLinkHours,
-    activeWindowHours: Math.max(axes.activeWindowFloorHours, cell.tLinkHours),
+    activeWindowHours: cell.activeWindowHours,
   };
 }
 

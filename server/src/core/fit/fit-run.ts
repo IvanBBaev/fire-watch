@@ -206,7 +206,7 @@ export function runFit(input: FitRunInput): FitRunResult {
   const cells = gridCells(input.grid.values);
   const cellResults: CellResult[] = cells.map((cell, n) => {
     note({ stage: 'grid', detail: `${String(n + 1)}/${String(cells.length)} ${cell.id}` });
-    const config = cellConfig(cellParams(cell, base, input.grid.values));
+    const config = cellConfig(cellParams(cell, base));
     const pooled = poolEvaluations(
       fitSeasons.map((s) => evaluate(frames.get(s) as SeasonFrame, config)),
     );
@@ -240,8 +240,7 @@ export function runFit(input: FitRunInput): FitRunResult {
       meetsTargets: r.verdict.pass,
     })),
     {
-      modis_fixed: sliceShape('modis_fixed', input.grid.values),
-      modis_footprint: sliceShape('modis_footprint', input.grid.values),
+      modis_footprint: sliceShape(input.grid.values),
     },
     params.plateau,
   );
@@ -253,7 +252,7 @@ export function runFit(input: FitRunInput): FitRunResult {
   let seasonSpread: FitRunResult['seasonSpread'] = null;
   let selectedConfig: VersionedConfig<ClusteringParams> | null = null;
   if (chosen !== undefined) {
-    const chosenParams = cellParams(chosen, base, input.grid.values);
+    const chosenParams = cellParams(chosen, base);
     selectedConfig = cellConfig(chosenParams);
     const fit = splitOver(fitSeasons, selectedConfig, frames);
     selected = {

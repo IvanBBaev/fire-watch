@@ -179,10 +179,9 @@ describe('fit CLI — end-to-end synthetic fit', () => {
 
     expect(summary(out)).toEqual({
       mode: 'synthetic',
-      cells: 150,
-      // Every cell passes and is stable: the footprint slice (width 2) beats the fixed
-      // slice (width 1, its MODIS axis has four values), and (2, 2) is the centre.
-      selected: 'modis_footprint/v1.25/t48',
+      cells: 105,
+      // All cells pass and are stable. The 7 × 5 × 3 box centres on [3, 2, 1].
+      selected: 'modis_footprint/v1.125/t48/w72',
       fit_pass: true,
       calibrate_pass: true,
       test_touched: false,
@@ -198,6 +197,10 @@ describe('fit CLI — end-to-end synthetic fit', () => {
     >;
     expect(report).toMatchObject({
       mode: 'synthetic',
+      configs: { grid: { version: 'clustering_fit_grid_v2' } },
+      result: {
+        selected: { cell: { index: [3, 2, 1] }, params: { activeWindowHours: 72, tLinkHours: 48 } },
+      },
       intake: {
         ds1_files: 6,
         ds1_files_unknown_product: 1,
@@ -208,7 +211,7 @@ describe('fit CLI — end-to-end synthetic fit', () => {
       },
     });
     const markdown = await readFile(join(outDir, REPORT_MD), 'utf8');
-    expect(markdown).toContain('modis_footprint/v1.25/t48');
+    expect(markdown).toContain('modis_footprint/v1.125/t48/w72');
     expect(markdown).toContain('synthetic');
     expect(markdown).toContain('| 10_50_ha | pooled | 4 |');
     expect(markdown).toContain('Bottom gate: 30_100_ha');
@@ -238,7 +241,7 @@ describe('fit CLI — end-to-end synthetic fit', () => {
     };
     expect(ledger.touches).toEqual([
       expect.objectContaining({
-        selectedCellId: 'modis_footprint/v1.25/t48',
+        selectedCellId: 'modis_footprint/v1.125/t48/w72',
         touchedAt: '2026-10-11T00:00:00.000Z',
       }),
     ]);
