@@ -13,7 +13,7 @@
 import {
   SOURCE_IDS,
   SOURCE_REGISTRY,
-  SOURCE_REGISTRY_VERSION,
+  DETECTION_SOURCE_VERSION,
   type SourceId,
 } from '@fire-watch/contracts';
 
@@ -126,7 +126,7 @@ export async function pollFirmsSource(
     query,
     pollingBboxVersion: bbox.version,
     pollingBboxDigest: bbox.digest,
-    sourceRegistryVersion: SOURCE_REGISTRY_VERSION,
+    sourceRegistryVersion: DETECTION_SOURCE_VERSION[source],
   } as const;
 
   let response: FirmsAreaResponse;

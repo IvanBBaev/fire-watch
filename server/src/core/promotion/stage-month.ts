@@ -18,7 +18,7 @@
  * Byte integrity is `backfill-cli --check`'s job, run before promoting.
  */
 
-import { SOURCE_REGISTRY_VERSION } from '@fire-watch/contracts';
+import { DETECTION_SOURCE_VERSION } from '@fire-watch/contracts';
 
 import type { BackfillManifest } from '../backfill/backfill-manifest.js';
 import { completedEntry } from '../backfill/backfill-manifest.js';
@@ -172,7 +172,7 @@ function toSpRecord(row: StagedIntermediate, job: BackfillJob): DetectionRecord 
     confidence: row.confidence,
     dayNight: row.dayNight,
     collectionVersion: row.versionRaw === '' ? null : row.versionRaw,
-    sourceRegistryVersion: SOURCE_REGISTRY_VERSION,
+    sourceRegistryVersion: DETECTION_SOURCE_VERSION[row.source],
     ingestConfigVersion: job.pollingBboxVersion,
     ingestConfigDigest: job.pollingBboxDigest,
     quarantined: false,

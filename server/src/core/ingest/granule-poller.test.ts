@@ -76,6 +76,7 @@ describe('a slot that decodes', () => {
     const run = await pollGranuleSlot(SOURCE, SLOT, deps());
 
     expect(run.outcome).toBe('ok');
+    expect(run.sourceRegistryVersion).toBe('source_registry_v1');
     expect(run.availableAt).toBe(AVAILABLE_AT);
     expect(run.detections).toHaveLength(1);
     expect(run.detections[0]?.detectionUid).toBe(

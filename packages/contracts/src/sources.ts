@@ -74,7 +74,27 @@ export interface SourceRegistryEntry {
   readonly attachOnly: boolean;
 }
 
+/** Full catalogue identity, including reserved ids. Used by clustering and replay. */
 export const SOURCE_REGISTRY_VERSION = 'source_registry_v2';
+
+/**
+ * Per-source parsing and normalisation revision for detection and ingest-batch
+ * source_registry_version. Only bump the affected entry when its row semantics
+ * change. A reservation cannot restamp other sources. A stamp does not enable
+ * polling: reserved adapters can exercise their mapping against fixtures only.
+ */
+export const DETECTION_SOURCE_VERSION = {
+  'firms:viirs:snpp': 'source_registry_v1',
+  'firms:viirs:noaa20': 'source_registry_v1',
+  'firms:viirs:noaa21': 'source_registry_v1',
+  'firms:modis': 'source_registry_v1',
+  'eumetsat:slstr:frp': 'source_registry_v1',
+  'lsasaf:seviri:frp-pixel': 'source_registry_v1',
+  'lsasaf:fci:frp-pixel': 'source_registry_v1',
+  'efa:firesat': 'source_registry_v2',
+  'firms:landsat': 'source_registry_v2',
+  'ororatech:frp': 'source_registry_v2',
+} as const satisfies Record<SourceId, `source_registry_v${number}`>;
 
 export const SOURCE_REGISTRY: Readonly<Record<SourceId, SourceRegistryEntry>> = {
   'firms:viirs:snpp': {

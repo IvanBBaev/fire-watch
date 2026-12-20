@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { MONITORED_SOURCE_IDS } from './freshness.js';
 import {
+  DETECTION_SOURCE_VERSION,
   LIVE_SOURCE_IDS,
   RESERVED_SOURCE_IDS,
   SOURCE_IDS,
@@ -15,6 +16,14 @@ import {
 describe('source_registry_v2 reserved ids (V3-P4)', () => {
   it('bumps the registry version for the appended rows', () => {
     expect(SOURCE_REGISTRY_VERSION).toBe('source_registry_v2');
+  });
+
+  it('keeps the original source stamps independent of reservations', () => {
+    expect(Object.keys(DETECTION_SOURCE_VERSION).toSorted()).toEqual([...SOURCE_IDS].toSorted());
+    for (const id of SOURCE_IDS.slice(0, 7)) {
+      expect(DETECTION_SOURCE_VERSION[id], id).toBe('source_registry_v1');
+    }
+    expect(DETECTION_SOURCE_VERSION['efa:firesat']).toBe('source_registry_v2');
   });
 
   it('appends the three v3 ids after the frozen v1 rows', () => {

@@ -16,7 +16,7 @@
  * reserved pass platforms moved into the live list (`pass-platforms.ts`).
  */
 
-import { SOURCE_REGISTRY, SOURCE_REGISTRY_VERSION } from '@fire-watch/contracts';
+import { SOURCE_REGISTRY, DETECTION_SOURCE_VERSION } from '@fire-watch/contracts';
 
 import { POLLING_BBOX, firmsAreaArgument } from '../../core/config/polling-bbox.js';
 import { assertTotalOrder, orderBatch } from '../../core/determinism/batch-order.js';
@@ -63,7 +63,7 @@ export async function pollFiresat(deps: PollFiresatDeps): Promise<FirmsPollRun> 
     query,
     pollingBboxVersion: bbox.version,
     pollingBboxDigest: bbox.digest,
-    sourceRegistryVersion: SOURCE_REGISTRY_VERSION,
+    sourceRegistryVersion: DETECTION_SOURCE_VERSION[FIRESAT_SOURCE],
   } as const;
   const failed = (error: unknown, availableAt: number | null): FirmsPollRun => ({
     ...base,

@@ -133,6 +133,7 @@ describe('stageMonth', () => {
     expect(record).toMatchObject({
       source: 'firms:viirs:snpp',
       productTier: 'SP',
+      sourceRegistryVersion: 'source_registry_v1',
       acqTsIso: '2020-07-05T11:24:00Z',
       lat: '41.85012',
       lon: '26.14003',

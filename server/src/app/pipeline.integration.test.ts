@@ -36,7 +36,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { scoreBucket } from '@fire-watch/contracts';
+import { SOURCE_REGISTRY_VERSION, scoreBucket } from '@fire-watch/contracts';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { Client, type Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -66,7 +66,7 @@ import { wireIngest, type IngestWiring } from './ingest-wiring.js';
 
 const execFileAsync = promisify(execFile);
 
-const POSTGIS_IMAGE = 'postgis/postgis:16-3.4';
+const POSTGIS_IMAGE = process.env['FIRE_WATCH_PG_IMAGE'] ?? 'postgis/postgis:16-3.4';
 
 const serverDir = fileURLToPath(new URL('../../', import.meta.url));
 const dbmateBin = fileURLToPath(new URL('../../node_modules/.bin/dbmate', import.meta.url));
@@ -315,6 +315,19 @@ describe.skipIf(!hasDocker)('the worker pipeline, ingest to snapshot, against Po
 
     firstSeq = doc.max_seq;
     firstIds = doc.features.map((f) => f.id).sort();
+  });
+
+  it('preserves FIRMS parsing provenance independently of the event catalogue', async () => {
+    const { rows } = await db.query(`
+ SELECT DISTINCT 'batch' AS kind, source_registry_version AS stamp FROM ingest_batches
+ UNION SELECT 'detection', source_registry_version FROM detections
+ UNION SELECT 'event', source_registry_version FROM fire_events
+ ORDER BY kind`);
+    expect(rows).toEqual([
+      { kind: 'batch', stamp: 'source_registry_v1' },
+      { kind: 'detection', stamp: 'source_registry_v1' },
+      { kind: 'event', stamp: SOURCE_REGISTRY_VERSION },
+    ]);
   });
 
   it('re-running the identity cycle changes nothing', async () => {

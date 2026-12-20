@@ -19,7 +19,6 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { Client } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { SOURCE_REGISTRY_VERSION } from '@fire-watch/contracts';
 import { detectionUid } from '@fire-watch/contracts/node';
 
 import { POLLING_BBOX } from '../../core/config/polling-bbox.js';
@@ -31,7 +30,7 @@ import { createPgDetectionStore, type PgQueryable } from './pg-detection-store.j
 
 const execFileAsync = promisify(execFile);
 
-const POSTGIS_IMAGE = 'postgis/postgis:16-3.4';
+const POSTGIS_IMAGE = process.env['FIRE_WATCH_PG_IMAGE'] ?? 'postgis/postgis:16-3.4';
 
 const serverDir = fileURLToPath(new URL('../../../', import.meta.url));
 const dbmateBin = fileURLToPath(new URL('../../../node_modules/.bin/dbmate', import.meta.url));
@@ -181,7 +180,7 @@ describe.skipIf(!hasDocker)('the ingest write path', () => {
         confidence_raw: 'n',
         day_night: 'D',
         collection_version: '2.0NRT',
-        source_registry_version: SOURCE_REGISTRY_VERSION,
+        source_registry_version: 'source_registry_v1',
         ingest_config_version: 'polling_bbox_v1',
         ingest_config_digest: POLLING_BBOX.digest,
       });

@@ -20,7 +20,7 @@
  * fires per slot, all of them permanent.
  */
 
-import { SOURCE_REGISTRY, SOURCE_REGISTRY_VERSION, type SourceId } from '@fire-watch/contracts';
+import { SOURCE_REGISTRY, DETECTION_SOURCE_VERSION, type SourceId } from '@fire-watch/contracts';
 
 import { POLLING_BBOX, type BoundingBox } from '../config/polling-bbox.js';
 import { assertTotalOrder, orderBatch } from '../determinism/batch-order.js';
@@ -99,7 +99,7 @@ export async function pollGranuleSlot(
   const base = {
     source,
     slotIso,
-    sourceRegistryVersion: SOURCE_REGISTRY_VERSION,
+    sourceRegistryVersion: DETECTION_SOURCE_VERSION[source],
     pollingBboxVersion: bbox.version,
     pollingBboxDigest: bbox.digest,
   } as const;
