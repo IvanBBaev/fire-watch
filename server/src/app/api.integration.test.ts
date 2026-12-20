@@ -506,6 +506,26 @@ describe.skipIf(!hasDocker)('the API process against real PostGIS', () => {
       await on?.api.close();
     });
 
+    it.each([
+      ['GET', '/api/v1/staff/session'],
+      ['POST', '/api/v1/staff/members/1/disable'],
+      ['POST', '/api/v1/staff/curated-statements'],
+    ])('keeps %s %s off the public API regardless of account sign-in', async (method, path) => {
+      for (const { base } of [off, on]) {
+        const response = await fetch(`${base}${path}`, {
+          method,
+          headers: {
+            ...client('staff-isolation'),
+            origin: ORIGIN,
+            'content-type': 'application/json',
+          },
+          ...(method === 'POST' ? { body: '{}' } : {}),
+        });
+        expect(response.status).toBe(404);
+        await response.body?.cancel();
+      }
+    });
+
     async function expectCoded(response: Response, status: number, code: string): Promise<void> {
       expect(response.status).toBe(status);
       expect(response.headers.get('content-type')).toMatch(/^application\/problem\+json/);

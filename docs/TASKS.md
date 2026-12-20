@@ -2911,7 +2911,7 @@ of this list until their blocker clears.
    - R5-DATA-9.
    - R5-UX-1, 2, 4, 5, 8, 12.
 
-- [ ] **ENG-1 — Register or ledger the staff and curation routes.** Spec: I1 status note 2026-10-27, L15. Writes: `server/src/app/api-composition.ts` or `docs/DARK-CODE.md`. Done when: `staff-session-route.ts`, `staff-members-route.ts` and `staff-curation-route.ts` are each either registered behind explicit config with a test, or listed as deliberately dark with the condition that arms them. Today no file under `server/src/app` calls them. Est: 2 h. Status: todo.
+- [x] **ENG-1 — Register or ledger the staff and curation routes.** 2026-12-20 — [Registration conditions](DARK-CODE.md#staff-access) recorded for all three adapters. The public API integration suite checks isolation with account sign-in both off and on. Staff activation remains under I1 and L15.
 
 ## Coverage note
 
