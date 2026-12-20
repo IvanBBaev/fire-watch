@@ -23,6 +23,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { assertPollingOrigin } from '../../../packages/contracts/src/polling-origin.js';
 import { ACCOUNT_PATH } from '../adapters/http/account-route.js';
 import { AUTH_LINK_PATH } from '../adapters/http/auth-route.js';
 import { SNAPSHOT_CACHE_CONTROL, SNAPSHOT_PATH } from '../adapters/http/snapshot-route.js';
@@ -294,6 +295,19 @@ describe.skipIf(!hasDocker)('the API process against real PostGIS', () => {
       const publicMetrics = await fetch(`${off.base}/metrics`, { headers: client('metrics') });
       expect(publicMetrics.status).toBe(404);
     });
+  });
+
+  it('runs the polling-only journey behind the web origin contract', async () => {
+    const polling = await boot({
+      ...baseEnv(databaseUrl, await freePort()),
+      FIRE_WATCH_SSE_ENABLED: 'false',
+      FIRE_WATCH_CLIENT_POLL_INTERVAL_MS: '5000',
+    });
+    try {
+      await assertPollingOrigin(polling.base, SNAPSHOT_PATH);
+    } finally {
+      await polling.api.close();
+    }
   });
 
   describe('snapshot', () => {

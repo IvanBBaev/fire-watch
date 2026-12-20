@@ -56,14 +56,20 @@
  * GLOSSARY §3b never fires while the origin is answering.
  */
 
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 
-import { MONITORED_SOURCE_IDS, SNAPSHOT_PUSH_WARN_SECONDS } from '@fire-watch/contracts';
+import {
+  creditSource,
+  creditsFor,
+  renderCredit,
+  MONITORED_SOURCE_IDS,
+  SNAPSHOT_PUSH_WARN_SECONDS,
+} from '@fire-watch/contracts';
 import type { ClientConfigDocument, FreshnessReport } from '@fire-watch/contracts';
 
 import { DEFAULT_CONFIG } from '../../src/core/config.js';
@@ -201,6 +207,28 @@ export async function startOrigin(options: OriginOptions): Promise<HarnessOrigin
   const generatedAtMs = (nowMs: number): number =>
     scenario === 'stale' ? (publishingStoppedAtMs ?? nowMs - options.staleByMs) : nowMs;
 
+  function snapshotAt(base: WireSnapshot, nowMs: number) {
+    const instant = generatedAtMs(nowMs);
+    const doc = anchoredAt(base, instant);
+    const context = { year: new Date(instant).getUTCFullYear(), productName: 'Fire Watch' };
+    return {
+      ...doc,
+      attribution: creditsFor('api', []).map((credit) => ({
+        id: credit.id,
+        source: creditSource(credit.id),
+        text: renderCredit(credit, context),
+        ...(credit.href === undefined ? {} : { href: credit.href }),
+      })),
+      features: doc.features.map((feature) => ({
+        ...feature,
+        properties: {
+          static_source_verdict: null,
+          ...feature.properties,
+        },
+      })),
+    };
+  }
+
   const clientConfig = (): ClientConfigDocument => ({
     transport: 'poll',
     poll_interval_ms: HARNESS_POLL_INTERVAL_MS,
@@ -334,8 +362,9 @@ export async function startOrigin(options: OriginOptions): Promise<HarnessOrigin
       }
       const after = query[CURSOR_QUERY_PARAM];
       const cursor = after === undefined ? null : Number.parseInt(after, 10);
-      const base = cursor === null ? snapshot.current() : snapshot.changesAfter(cursor);
-      sendSnapshot(anchoredAt(base, generatedAtMs(now)));
+      const base =
+        cursor === null || cursor === 0 ? snapshot.current() : snapshot.changesAfter(cursor);
+      sendSnapshot(snapshotAt(base, now));
       return;
     }
 
@@ -346,20 +375,42 @@ export async function startOrigin(options: OriginOptions): Promise<HarnessOrigin
         await snapshotHold;
         now = clock();
       }
-      sendSnapshot(anchoredAt(snapshot.current(), generatedAtMs(now)));
+      sendSnapshot(snapshotAt(snapshot.current(), now));
       return;
     }
 
     if (url.pathname === DEFAULT_CONFIG.freshnessUrl) {
-      sendJson(200, { 'cache-control': 'no-store' }, freshnessReport(now));
+      sendJson(
+        200,
+        {
+          'cache-control': 'no-store, max-age=0',
+          'cdn-cache-control': 'no-store',
+          'cloudflare-cdn-cache-control': 'no-store',
+        },
+        freshnessReport(now),
+      );
       return;
     }
 
     if (url.pathname === DEFAULT_CONFIG.streamUrl) {
-      send(
+      sendJson(
         503,
-        { 'retry-after': String(STREAM_RETRY_AFTER_SECONDS), 'cache-control': 'no-store' },
-        'stream not offered',
+        {
+          'retry-after': String(STREAM_RETRY_AFTER_SECONDS),
+          'cache-control': 'no-store',
+          'cdn-cache-control': 'no-store',
+          'cloudflare-cdn-cache-control': 'no-store',
+          'access-control-allow-origin': '*',
+          'content-type': 'application/problem+json; charset=utf-8',
+        },
+        {
+          type: 'about:blank',
+          status: 503,
+          title: 'Stream not offered',
+          detail: 'The stream is not offered at the moment; poll the snapshot and retry later.',
+          instance: url.pathname,
+          correlation_id: randomUUID(),
+        },
       );
       return;
     }
@@ -374,6 +425,11 @@ export async function startOrigin(options: OriginOptions): Promise<HarnessOrigin
       };
       if (ifNoneMatch !== null && weakMatch(ifNoneMatch, file.etag)) send(304, headers, null);
       else send(200, headers, file.body);
+      return;
+    }
+    // Full Chrome probes for an icon even when the shell declares none.
+    if (url.pathname === '/favicon.ico') {
+      send(204, {}, null);
       return;
     }
     if (extname(url.pathname) === '') {
@@ -405,7 +461,7 @@ export async function startOrigin(options: OriginOptions): Promise<HarnessOrigin
     staticSnapshotUrl: `${baseUrl}${STATIC_COPY_PATH}`,
     requests,
     snapshot,
-    servedSnapshot: (nowMs) => anchoredAt(snapshot.current(), generatedAtMs(nowMs)),
+    servedSnapshot: (nowMs) => snapshotAt(snapshot.current(), nowMs),
     setScenario: (next) => {
       scenario = next;
       if (next === 'stale' && publishingStoppedAtMs === null) {

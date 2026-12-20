@@ -621,6 +621,14 @@ describe('CI-7 polling-only', () => {
       readySelector: `${EVENT_PAGE_SELECTOR} h1`,
     });
 
+    // The heading can paint before the route effect updates the document head.
+    await until(
+      async () =>
+        (await metaContent(page.page, 'meta[property="og:url"]')) ===
+        origin.baseUrl + eventPath(target.id),
+      { timeoutMs: 5000, what: 'the event share metadata' },
+    );
+
     // The served clock moves with the harness's, so the stamp the app holds is the one
     // anchored somewhere between boot and now: at most a minute boundary apart.
     const readAt = Date.now();
@@ -691,6 +699,10 @@ describe('CI-7 polling-only', () => {
     await page.page.click(`${EVENT_PAGE_SELECTOR} a.back-link`);
     await page.page.waitForSelector(ROW_SELECTOR, { timeout: 5_000 });
     expect(await pathname(page.page)).toBe('/');
+    await until(
+      async () => (await metaContent(page.page, 'meta[property="og:description"]')) === null,
+      { timeoutMs: 5000, what: 'the shell share metadata' },
+    );
     expect(await metaContent(page.page, 'meta[property="og:title"]')).toBe('Fire Watch');
     expect(await metaContent(page.page, 'meta[property="og:description"]')).toBeNull();
 

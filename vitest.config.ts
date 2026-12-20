@@ -63,6 +63,7 @@ export default defineConfig({
             // CI-12's timing half: the gate's statistics, its budget data against
             // puppeteer's presets, and the stand-in tile encoder — no browser.
             'web/e2e/timing/**/*.test.ts',
+            'web/e2e/harness/origin.contract.test.ts',
           ],
           // Integration tests are the same kind of file in the same tree, so they are
           // excluded by name rather than by directory — that keeps them inside the
