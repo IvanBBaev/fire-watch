@@ -2,6 +2,8 @@ import { fileURLToPath } from 'node:url';
 
 import { defineConfig, type Plugin } from 'vitest/config';
 
+import { unitDeadline } from './packages/contracts/src/unit-deadline.js';
+
 const contractsSrc = (file: string): string =>
   fileURLToPath(new URL(`./packages/contracts/src/${file}`, import.meta.url));
 
@@ -70,8 +72,9 @@ export default defineConfig({
           // build tsconfig and so under typecheck like everything else.
           exclude: ['**/*.integration.test.ts'],
           environment: 'node',
-          // A test that needs more than this is waiting on something it should have faked.
-          testTimeout: 10_000,
+          testTimeout: unitDeadline(10_000),
+          hookTimeout: unitDeadline(10_000),
+          retry: 0,
         },
       },
       {

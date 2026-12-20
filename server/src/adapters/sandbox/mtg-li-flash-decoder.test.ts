@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { unitDeadline } from '../../../../packages/contracts/src/unit-deadline.js';
 import { POLLING_BBOX } from '../../core/config/polling-bbox.js';
 import {
   LIGHTNING_PAYLOAD_FORMAT,
@@ -35,6 +36,8 @@ import {
   type Payload,
 } from './mtg-li-flash-decoder.js';
 import { buildLflBody, type SyntheticFlash } from './mtg-li-synthetic.js';
+
+const DECODE_TIMEOUT = unitDeadline(30_000);
 
 /** The real child, run from its TypeScript source (no relative runtime imports). */
 const ENTRY = fileURLToPath(new URL('./mtg-li-flash-decoder.ts', import.meta.url));
@@ -302,24 +305,39 @@ describe('the MTG LI decoder, across the wall', () => {
     clip: POLLING_BBOX.values,
   });
 
-  it('turns a synthetic LFL BODY into a clipped payload the core parser accepts', async () => {
-    const result = await decoder.decode(REF, await buildLflBody(FLASHES));
-    expect(result.error).toBeNull();
-    expect(result.outcome).toBe('ok');
-    const read = parseLightningPayload(REF, result.payload ?? '');
-    expect(read.ok && read.flashes).toHaveLength(3);
-    expect(read.ok && read.counts).toMatchObject({ flashes: 4, clippedOut: 1 });
-  }, 30_000);
+  it(
+    'turns a synthetic LFL BODY into a clipped payload the core parser accepts',
+    async () => {
+      const result = await decoder.decode(REF, await buildLflBody(FLASHES));
+      expect(result.error).toBeNull();
+      expect(result.outcome).toBe('ok');
+      const read = parseLightningPayload(REF, result.payload ?? '');
+      expect(read.ok && read.flashes).toHaveLength(3);
+      expect(read.ok && read.counts).toMatchObject({ flashes: 4, clippedOut: 1 });
+    },
+    DECODE_TIMEOUT,
+  );
 
-  it('reports a layout refusal as refused, with the named reason', async () => {
-    const result = await decoder.decode(REF, await buildLflBody(FLASHES, { omit: ['flash_time'] }));
-    expect(result.outcome).toBe('refused');
-    expect(result.error).toMatch(/required variable flash_time is absent/);
-  }, 30_000);
+  it(
+    'reports a layout refusal as refused, with the named reason',
+    async () => {
+      const result = await decoder.decode(
+        REF,
+        await buildLflBody(FLASHES, { omit: ['flash_time'] }),
+      );
+      expect(result.outcome).toBe('refused');
+      expect(result.error).toMatch(/required variable flash_time is absent/);
+    },
+    DECODE_TIMEOUT,
+  );
 
-  it('refuses bytes that are not a file', async () => {
-    const result = await decoder.decode(REF, new TextEncoder().encode('<html>login</html>'));
-    expect(result.outcome).toBe('refused');
-    expect(result.error).toMatch(/HDF5 signature/);
-  }, 30_000);
+  it(
+    'refuses bytes that are not a file',
+    async () => {
+      const result = await decoder.decode(REF, new TextEncoder().encode('<html>login</html>'));
+      expect(result.outcome).toBe('refused');
+      expect(result.error).toMatch(/HDF5 signature/);
+    },
+    DECODE_TIMEOUT,
+  );
 });

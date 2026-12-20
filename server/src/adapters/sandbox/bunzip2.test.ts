@@ -3,8 +3,12 @@ import { createHash } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 
+import { unitDeadline } from '../../../../packages/contracts/src/unit-deadline.js';
 import { Bunzip2Error, bunzip2, isBzip2, outputCeiling, type Bunzip2Limits } from './bunzip2.js';
 import { buildFullDiskGrid, buildListGranule } from './lsa-502-synthetic.js';
+
+const DECODE_TIMEOUT = unitDeadline(30_000);
+const LARGE_INPUT_TIMEOUT = unitDeadline(60_000);
 
 /** Limits wide enough that only the stream itself can fail. */
 const OPEN: Bunzip2Limits = { maxOutputBytes: 1 << 30, maxRatio: 1e9, ratioFloorBytes: 0 };
@@ -76,23 +80,31 @@ describe('bunzip2 against the reference bzip2', () => {
   };
 
   for (const [name, build] of Object.entries(inputs)) {
-    it(`round-trips ${name} at levels 1, 5 and 9`, async () => {
-      const data = await build();
-      for (const level of [1, 5, 9]) {
-        const out = bunzip2(bzip2(data, level), OPEN);
-        expect(out.length).toBe(data.length);
-        expect(sha(out)).toBe(sha(data));
-      }
-    }, 30_000);
+    it(
+      `round-trips ${name} at levels 1, 5 and 9`,
+      async () => {
+        const data = await build();
+        for (const level of [1, 5, 9]) {
+          const out = bunzip2(bzip2(data, level), OPEN);
+          expect(out.length).toBe(data.length);
+          expect(sha(out)).toBe(sha(data));
+        }
+      },
+      DECODE_TIMEOUT,
+    );
   }
 
-  it('round-trips data spanning several blocks, block size by block size', () => {
-    // 330 kB is four blocks at level 1, two at level 2 and one at level 4.
-    const data = concat(noise(180_000, 7), new Uint8Array(100_000), noise(50_000, 9));
-    for (const level of [1, 2, 4]) {
-      expect(sha(bunzip2(bzip2(data, level), OPEN))).toBe(sha(data));
-    }
-  }, 60_000);
+  it(
+    'round-trips data spanning several blocks, block size by block size',
+    () => {
+      // 330 kB is four blocks at level 1, two at level 2 and one at level 4.
+      const data = concat(noise(180_000, 7), new Uint8Array(100_000), noise(50_000, 9));
+      for (const level of [1, 2, 4]) {
+        expect(sha(bunzip2(bzip2(data, level), OPEN))).toBe(sha(data));
+      }
+    },
+    LARGE_INPUT_TIMEOUT,
+  );
 
   it('decodes an inline stream without needing the bzip2 binary', () => {
     const fixture = Buffer.from(
@@ -175,27 +187,31 @@ describe('bunzip2 on damaged input', () => {
     expect(codeOf(() => bunzip2(stream, OPEN))).toBe('corrupt');
   });
 
-  it('never decodes a bit-flipped stream as anything but what bzip2 itself says', () => {
-    // Every single-bit flip across a small stream: the decoder either refuses with its
-    // own error, or agrees byte-for-byte with the reference (a flip bzip2 also accepts).
-    const data = new TextEncoder().encode('lat 42.71 lon 23.32 frp 55.3 conf 0.91\n'.repeat(30));
-    const stream = bzip2(data);
-    let refused = 0;
-    for (let byte = 4; byte < stream.length; byte += 1) {
-      for (let bit = 0; bit < 8; bit += 1) {
-        const flipped = Uint8Array.from(stream);
-        flipped[byte] = (flipped[byte] ?? 0) ^ (1 << bit);
-        const code = codeOf(() => bunzip2(flipped, OPEN));
-        if (code === 'decoded') {
-          expect(sha(bunzip2(flipped, OPEN))).toBe(sha(referenceDecode(flipped)));
-        } else {
-          refused += 1;
-          expect(['corrupt', 'truncated', 'unsupported']).toContain(code);
+  it(
+    'never decodes a bit-flipped stream as anything but what bzip2 itself says',
+    () => {
+      // Every single-bit flip across a small stream: the decoder either refuses with its
+      // own error, or agrees byte-for-byte with the reference (a flip bzip2 also accepts).
+      const data = new TextEncoder().encode('lat 42.71 lon 23.32 frp 55.3 conf 0.91\n'.repeat(30));
+      const stream = bzip2(data);
+      let refused = 0;
+      for (let byte = 4; byte < stream.length; byte += 1) {
+        for (let bit = 0; bit < 8; bit += 1) {
+          const flipped = Uint8Array.from(stream);
+          flipped[byte] = (flipped[byte] ?? 0) ^ (1 << bit);
+          const code = codeOf(() => bunzip2(flipped, OPEN));
+          if (code === 'decoded') {
+            expect(sha(bunzip2(flipped, OPEN))).toBe(sha(referenceDecode(flipped)));
+          } else {
+            refused += 1;
+            expect(['corrupt', 'truncated', 'unsupported']).toContain(code);
+          }
         }
       }
-    }
-    expect(refused).toBeGreaterThan((stream.length - 4) * 8 * 0.9);
-  }, 60_000);
+      expect(refused).toBeGreaterThan((stream.length - 4) * 8 * 0.9);
+    },
+    LARGE_INPUT_TIMEOUT,
+  );
 
   it('only ever fails with its own error on random garbage after a valid header', () => {
     for (let seed = 1; seed <= 300; seed += 1) {
@@ -211,18 +227,22 @@ describe('bunzip2 caps', () => {
   // 64 MiB of zeros packs to about 50 bytes at level 9: a ratio over a million.
   const bomb = bzip2(new Uint8Array(64 * 1024 * 1024));
 
-  it('stops a bomb at the absolute cap', () => {
-    let error: unknown;
-    try {
-      bunzip2(bomb, { maxOutputBytes: 8 * 1024 * 1024, maxRatio: 1e9, ratioFloorBytes: 0 });
-    } catch (caught) {
-      error = caught;
-    }
+  it(
+    'stops a bomb at the absolute cap',
+    () => {
+      let error: unknown;
+      try {
+        bunzip2(bomb, { maxOutputBytes: 8 * 1024 * 1024, maxRatio: 1e9, ratioFloorBytes: 0 });
+      } catch (caught) {
+        error = caught;
+      }
 
-    expect(error).toBeInstanceOf(Bunzip2Error);
-    expect((error as Bunzip2Error).code).toBe('too-large');
-    expect((error as Bunzip2Error).message).toContain('8388608-byte cap');
-  }, 30_000);
+      expect(error).toBeInstanceOf(Bunzip2Error);
+      expect((error as Bunzip2Error).code).toBe('too-large');
+      expect((error as Bunzip2Error).message).toContain('8388608-byte cap');
+    },
+    DECODE_TIMEOUT,
+  );
 
   it('stops a bomb at the ratio cap', () => {
     let error: unknown;

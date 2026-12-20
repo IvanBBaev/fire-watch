@@ -15,6 +15,7 @@
 import fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { unitDeadline } from '../../../../packages/contracts/src/unit-deadline.js';
 import { DEFAULT_CONFIG, type ClientConfig } from '../config.js';
 import type { Clock, PageLifecycle, Rng } from '../ports.js';
 import { createFireEventStore } from '../store/index.js';
@@ -22,6 +23,8 @@ import { createFeedCoordinator } from './feed-coordinator.js';
 import { createPollingFeed } from './polling-feed.js';
 import { createServerTimeTracker } from './server-time.js';
 import { createTransportSupervisor } from './supervisor.js';
+
+const PROPERTY_TIMEOUT = unitDeadline(120_000);
 
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
@@ -327,88 +330,92 @@ function pickActive(server: SimServer, pick: number): string | null {
 }
 
 describe('S15 — property', () => {
-  it('converges to the server set within one full cycle of every removal and never resurrects', async () => {
-    await fc.assert(
-      fc.asyncProperty(fc.array(opArb, { minLength: 10, maxLength: 60 }), async (ops) => {
-        vi.clearAllTimers();
-        vi.setSystemTime(new Date(BASE_EPOCH));
+  it(
+    'converges to the server set within one full cycle of every removal and never resurrects',
+    async () => {
+      await fc.assert(
+        fc.asyncProperty(fc.array(opArb, { minLength: 10, maxLength: 60 }), async (ops) => {
+          vi.clearAllTimers();
+          vi.setSystemTime(new Date(BASE_EPOCH));
 
-        const server = simServer();
-        server.create();
-        server.create();
-        const { store, coordinator, activeIds } = client(server);
-        coordinator.start();
-        await flush();
+          const server = simServer();
+          server.create();
+          server.create();
+          const { store, coordinator, activeIds } = client(server);
+          coordinator.start();
+          await flush();
 
-        const removedAt = new Map<string, number>();
-        const everRemoved = new Set<string>();
+          const removedAt = new Map<string, number>();
+          const everRemoved = new Set<string>();
 
-        const check = (): void => {
-          const now = Date.now();
+          const check = (): void => {
+            const now = Date.now();
+            const clientSet = activeIds();
+            const serverSet = new Set(server.active().keys());
+            for (const id of clientSet) {
+              // Anything the client holds is either live on the server or was removed less
+              // than one full cycle ago.
+              if (serverSet.has(id)) continue;
+              const at = removedAt.get(id);
+              expect(at, `client holds ${id} the server never had`).toBeDefined();
+              expect(now - (at ?? now), `removal of ${id} not converged`).toBeLessThanOrEqual(
+                CONVERGENCE_BOUND_MS,
+              );
+            }
+            // Versions never regress: a held event's seq is at most the server's.
+            for (const event of store.state().events.values()) {
+              const live = server.active().get(event.id);
+              if (live !== undefined) expect(event.seq).toBeLessThanOrEqual(live.seq);
+            }
+          };
+
+          for (const op of ops) {
+            switch (op.type) {
+              case 'create':
+                server.create();
+                break;
+              case 'update': {
+                const id = pickActive(server, op.pick);
+                if (id !== null) server.update(id);
+                break;
+              }
+              case 'remove': {
+                const id = pickActive(server, op.pick);
+                if (id !== null) {
+                  server.remove(id);
+                  removedAt.set(id, Date.now());
+                  everRemoved.add(id);
+                }
+                break;
+              }
+              case 'advance':
+                await advance(op.ms);
+                break;
+            }
+            check();
+            // No zombies: once the client has dropped a removed id it stays dropped.
+            for (const id of everRemoved) {
+              if (!activeIds().has(id)) removedAt.delete(id);
+              else expect(removedAt.has(id), `${id} came back`).toBe(true);
+            }
+          }
+
+          // Settle for one full cycle: the sets are now identical, version for version.
+          await advance(CONVERGENCE_BOUND_MS);
+          check();
           const clientSet = activeIds();
           const serverSet = new Set(server.active().keys());
-          for (const id of clientSet) {
-            // Anything the client holds is either live on the server or was removed less
-            // than one full cycle ago.
-            if (serverSet.has(id)) continue;
-            const at = removedAt.get(id);
-            expect(at, `client holds ${id} the server never had`).toBeDefined();
-            expect(now - (at ?? now), `removal of ${id} not converged`).toBeLessThanOrEqual(
-              CONVERGENCE_BOUND_MS,
-            );
+          expect(sameSet(clientSet, serverSet)).toBe(true);
+          for (const [id, live] of server.active()) {
+            expect(store.state().events.get(id)?.seq).toBe(live.seq);
           }
-          // Versions never regress: a held event's seq is at most the server's.
-          for (const event of store.state().events.values()) {
-            const live = server.active().get(event.id);
-            if (live !== undefined) expect(event.seq).toBeLessThanOrEqual(live.seq);
-          }
-        };
+          expect(store.state().maxSeq).toBe(server.maxSeq());
 
-        for (const op of ops) {
-          switch (op.type) {
-            case 'create':
-              server.create();
-              break;
-            case 'update': {
-              const id = pickActive(server, op.pick);
-              if (id !== null) server.update(id);
-              break;
-            }
-            case 'remove': {
-              const id = pickActive(server, op.pick);
-              if (id !== null) {
-                server.remove(id);
-                removedAt.set(id, Date.now());
-                everRemoved.add(id);
-              }
-              break;
-            }
-            case 'advance':
-              await advance(op.ms);
-              break;
-          }
-          check();
-          // No zombies: once the client has dropped a removed id it stays dropped.
-          for (const id of everRemoved) {
-            if (!activeIds().has(id)) removedAt.delete(id);
-            else expect(removedAt.has(id), `${id} came back`).toBe(true);
-          }
-        }
-
-        // Settle for one full cycle: the sets are now identical, version for version.
-        await advance(CONVERGENCE_BOUND_MS);
-        check();
-        const clientSet = activeIds();
-        const serverSet = new Set(server.active().keys());
-        expect(sameSet(clientSet, serverSet)).toBe(true);
-        for (const [id, live] of server.active()) {
-          expect(store.state().events.get(id)?.seq).toBe(live.seq);
-        }
-        expect(store.state().maxSeq).toBe(server.maxSeq());
-
-        coordinator.stop();
-      }),
-      { numRuns: 80 },
-    );
-  }, 120_000);
+          coordinator.stop();
+        }),
+        { numRuns: 80 },
+      );
+    },
+    PROPERTY_TIMEOUT,
+  );
 });

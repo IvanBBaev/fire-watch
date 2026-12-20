@@ -32,6 +32,7 @@ import type { AddressInfo } from 'node:net';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { unitDeadline } from '../../../packages/contracts/src/unit-deadline.js';
 import { systemClock } from '../../../server/src/adapters/clock/system-clock.js';
 import { CLIENT_CONFIG_PATH } from '../../../server/src/adapters/http/client-config-route.js';
 import { createHealthServer } from '../../../server/src/adapters/http/health-server.js';
@@ -52,6 +53,8 @@ import { evaluate } from '../evaluate.js';
 import type { MetricsData } from '../metrics.js';
 import { buildReport, renderMarkdown } from '../report.js';
 import { buildScenario, type Scenario } from '../scenario.js';
+
+const SMOKE_TIMEOUT = unitDeadline(30_000);
 
 const CAP = 5;
 const EDGE_CONFIG_TTL_MS = 100;
@@ -323,7 +326,7 @@ describe.skipIf(!loopback)('smoke: the driver against the in-process read path',
         originClosed = true;
       },
     });
-  }, 30_000);
+  }, SMOKE_TIMEOUT);
 
   afterAll(async () => {
     stopWatch();

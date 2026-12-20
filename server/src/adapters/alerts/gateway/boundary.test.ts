@@ -24,6 +24,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { unitDeadline } from '../../../../../packages/contracts/src/unit-deadline.js';
 const repoRoot = fileURLToPath(new URL('../../../../../', import.meta.url));
 const depcruiseBin = fileURLToPath(
   new URL('../../../../../node_modules/.bin/depcruise', import.meta.url),
@@ -44,7 +45,7 @@ function directSendSource(relativeImport: string): string {
  * project. That takes about a second alone and more than vitest's 10 s default when the
  * unit suite saturates every core, so the suite carries this budget instead.
  */
-const CRUISE_TIMEOUT_MS = 60_000;
+const CRUISE_TIMEOUT_MS = unitDeadline(60_000);
 
 const seeded: string[] = [];
 

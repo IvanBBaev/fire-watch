@@ -780,3 +780,58 @@ lands, the scripts stay in `user_data` (22,184 bytes gzip+base64, TASKS B9).
    (certificate fetch, database) is. Each delivery logs one `ses_feedback` event with
    SNS/SES ids, types and counts only, never an address; a run of `refused` events is
    either probing or a topic misconfiguration.
+
+## 12. Intermittent test failures
+
+Record the first failure before investigating it. Keep the failing command, commit,
+environment, error and any property-test seed. A diagnostic rerun must preserve
+the first result. Never retry a failing gate silently.
+
+Quarantine requires a named owner, a linked issue, a start date and an expiry no
+more than 14 days later. Isolate only the failing case and keep its results visible.
+Restore it to the blocking suite when fixed or when the deadline expires, whichever
+comes first. A quarantined check supplies no evidence for a launch gate. There are
+currently no quarantined cases.
+
+### Failure register
+
+The register starts on 2026-09-01. Where the original date or rate is unavailable,
+the table gives the earliest documented upper bound or marks the rate unknown.
+The historical entries come from [review 29, R-7](reviews/29-qa-test-engineering.md)
+and the dated implementation entries in [TASKS](TASKS.md).
+
+| Test or step | Symptom | First seen | Frequency | Owner | Status |
+|---|---|---|---|---|---|
+| EFFIS overlay | Exceeded 10 s under load | By 2026-10-30 | Unknown | Ingest | Monitor with unit margin |
+| s3-sigv4 | Exceeded 10 s under load | By 2026-10-30 | Unknown | Storage | Monitor with unit margin |
+| Gateway boundary | Dependency scan exceeded 10 s | By 2026-10-30 | Unknown | Alerts | 60 s base deadline for the full scan |
+| event-loop-lag | No sample in a fixed timer window | 2026-09-26 | Unknown | Monitoring | Fixed with a scripted histogram and a sample-count wait |
+| effis-refresh | Deep raster comparison timed out | 2026-09-26 | Unknown | Ingest | Fixed with byte comparisons |
+| Incident log | Racing updates accepted a stale edit | By 2026-10-22 | About 1 in 4 | Staff | Fixed with the edit counter |
+| pass-compute | Swath inclusion disagreed with the displayed distance | By 2026-10-22 | Unknown | Pass prediction | Fixed, seed -202569486 retained |
+| Load smoke | Cold cursor cache lowered the steady-state hit ratio | By 2026-10-30 | Unknown | Load testing | Both cache keys warmed before measurement |
+| T2 failover | Mirror read missed its deadline under load | 2026-09-25 | Unknown | Web | E2E load margin applied |
+| Map style | Timed out waiting 20 s for style | By 2026-10-30 | Run 40567935292 | Web | Monitor |
+| Map timing | Browser denied local storage | By 2026-10-30 | Run 40591069990 | Web | Monitor |
+| Polling share metadata | Heading rendered before the event title updated | 2026-12-20 | Unknown | Web | Wait for the event URL and shell cleanup |
+| Verify | Process killed with exit 137 | By 2026-10-30 | Unknown | Build | Heap budget set, monitor host memory |
+| Colima test VM | Disk full | By 2026-10-30 | Unknown | Build | Check capacity before integration runs |
+
+### Local resource limits
+
+The unit runner uses a 10 s base for tests and hooks. On a loaded host, run
+`FIRE_WATCH_UNIT_LOAD_MARGIN=2 pnpm run verify` to double runner deadlines,
+including the longer decoder, dependency scan, load smoke and property tests.
+The default multiplier is 1. The margin must be finite and at least 1. It leaves
+application timeouts, simulated clocks and performance thresholds unchanged.
+Use `FIRE_WATCH_E2E_LOAD_MARGIN` separately for browser scenarios.
+
+Verify sets a 6144 MiB V8 old-space limit per process. If memory is tight, avoid
+overlapping verification runs. The heap limit cannot reserve physical memory.
+
+For the dedicated Colima test VM, inspect `docker --context colima-fwtest system df`
+before a large integration run. If space is low, confirm that the context belongs
+to the disposable test VM and that no test is running. Review the unused build cache
+and, with the VM owner's approval, prune only that cache with
+`docker --context colima-fwtest builder prune --reserved-space 5GB`. Check free space
+again before starting containers. Leave shared Docker contexts and volumes alone.
