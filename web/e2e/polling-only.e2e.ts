@@ -499,6 +499,10 @@ describe('CI-7 polling-only', () => {
     const stoppedIso = stale.origin.servedSnapshot(Date.now()).generated_at;
     expect(await bannerText(stale.page.page)).toContain(sofiaHourMinute(stoppedIso));
 
+    // A header or viewport resize can fire MapLibre moveend even when the style
+    // never loaded. Without a real map the list must remain unscoped.
+    await stale.page.page.setViewport({ width: 800, height: 520 });
+
     // And it stays up. The origin keeps answering — `304` on every revalidation — and the
     // client treats a full `304` as the set being confirmed *now*; the banner must survive
     // that, or an outage would banner for one frame and then go quiet.

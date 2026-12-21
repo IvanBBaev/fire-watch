@@ -555,7 +555,9 @@ export function createMapController(deps: MapControllerDeps): MapController {
   // Before 'load' the map has no real size, so its bounds are meaningless; the first
   // honest frame is this one, and the list waits for it rather than guessing. The detection
   // layers wait for it too — until now every frame test they ran was against a guess.
+  let firstFrameLoaded = false;
   map.on('load', () => {
+    firstFrameLoaded = true;
     const viewport = readViewport();
     // No frame means the shell's viewport signal stays null — exactly the state it holds
     // before the first honest frame, where the list shows everything rather than nothing.
@@ -568,6 +570,9 @@ export function createMapController(deps: MapControllerDeps): MapController {
   // Viewport → fragment only; the route path and search stay untouched. `moveend` is the
   // settled-frame event, so the list re-sorts once per gesture rather than once per frame.
   map.on('moveend', () => {
+    // Resize can emit moveend before the first frame, even for an unreachable
+    // style. Only load establishes bounds the list and permalink can use.
+    if (!firstFrameLoaded) return;
     const viewport = readViewport();
     // Same rule as 'load': no frame, no fragment and no viewport handed on. A map that
     // cannot be measured also cannot be panned, so in practice this arm never runs.
