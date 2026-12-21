@@ -83,6 +83,7 @@ async function boot(): Promise<void> {
           import.meta.env['VITE_FIRE_WATCH_LOCAL_DEM_BOUNDS'] as string | undefined,
         ),
       ),
+      () => console.warn('Client config unavailable. Using built-in defaults.'),
     ),
     loadMessages(locale),
   ]);

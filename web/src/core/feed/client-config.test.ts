@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_CONFIG } from '../config.js';
 import { applyClientConfig, fetchClientConfig, parseClientConfig } from './client-config.js';
@@ -88,9 +88,33 @@ describe('fetchClientConfig', () => {
     const config = await fetchClientConfig(fetchFn, DEFAULT_CONFIG);
     expect(calls).toHaveLength(1);
     expect(calls[0]?.[0]).toBe(DEFAULT_CONFIG.clientConfigUrl);
-    expect(calls[0]?.[1]).toEqual({ headers: { accept: 'application/json' } });
+    expect(calls[0]?.[1]?.headers).toEqual({ accept: 'application/json' });
+    expect(calls[0]?.[1]?.signal?.aborted).toBe(false);
     expect(config.sseEnabled).toBe(true);
     expect(config.pollIntervalMs).toBe(90_000);
+  });
+
+  it('aborts a stalled read after 1.5 s and reports the fallback once', async () => {
+    vi.useFakeTimers();
+    try {
+      const fallback = vi.fn();
+      const pending = fetchClientConfig(
+        (_input, init) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+          }),
+        DEFAULT_CONFIG,
+        fallback,
+      );
+      await vi.advanceTimersByTimeAsync(1_499);
+      expect(fallback).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await pending).toBe(DEFAULT_CONFIG);
+      expect(fallback).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('returns the defaults untouched on a network failure', async () => {

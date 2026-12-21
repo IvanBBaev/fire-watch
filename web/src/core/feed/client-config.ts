@@ -78,15 +78,25 @@ export function applyClientConfig(
 export async function fetchClientConfig(
   fetchFn: typeof fetch,
   defaults: ClientConfig,
+  onFallback?: () => void,
 ): Promise<ClientConfig> {
+  // Bound both the response and its body, including browsers without AbortSignal.timeout.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 1_500);
   try {
     const response = await fetchFn(defaults.clientConfigUrl, {
       headers: { accept: 'application/json' },
+      signal: controller.signal,
     });
-    if (!response.ok) return defaults;
-    const body: unknown = await response.json();
-    return applyClientConfig(defaults, parseClientConfig(body));
+    if (response.ok) {
+      const body: unknown = await response.json();
+      return applyClientConfig(defaults, parseClientConfig(body));
+    }
   } catch {
-    return defaults;
+    // Network errors, invalid JSON and timeouts all use the same fallback.
+  } finally {
+    clearTimeout(timer);
   }
+  onFallback?.();
+  return defaults;
 }

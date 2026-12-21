@@ -121,6 +121,8 @@ export interface OriginOptions {
   readonly fixture: WireSnapshot;
   /** Whether `/api/v1/client-config` advertises the harness's own T2 copy. */
   readonly advertiseStaticCopy: boolean;
+  /** Send headers but never finish the JSON body. */
+  readonly stallClientConfig?: boolean;
   /** How long ago publishing stopped, in the `stale` scenario. */
   readonly staleByMs: number;
   /**
@@ -339,6 +341,11 @@ export async function startOrigin(options: OriginOptions): Promise<HarnessOrigin
     }
 
     if (url.pathname === DEFAULT_CONFIG.clientConfigUrl) {
+      if (options.stallClientConfig === true) {
+        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+        res.write('{');
+        return;
+      }
       sendJson(
         200,
         { 'cache-control': CLIENT_CONFIG_CACHE_CONTROL, 'access-control-allow-origin': '*' },

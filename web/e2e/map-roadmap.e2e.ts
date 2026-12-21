@@ -63,6 +63,8 @@ import {
 import { openInstrumentedPage, until } from './harness/page.js';
 import type { InstrumentedPage, InstrumentedPageOptions } from './harness/page.js';
 
+import { MAP_READY_BUDGETS } from './timing/map-ready-budget.js';
+
 const DIST_DIR = fileURLToPath(new URL('../dist/', import.meta.url));
 const OBLASTS_ASSET = new URL('../src/assets/geodata/oblasts.json', import.meta.url);
 const SETTLEMENTS_ASSET = new URL('../src/assets/geodata/settlements.json', import.meta.url);
@@ -99,12 +101,13 @@ interface Booted {
 }
 
 interface BootOptions {
+  readonly stallClientConfig?: boolean;
   readonly path?: string;
   readonly page?: (origin: HarnessOrigin) => InstrumentedPageOptions;
   /** Fixture events the origin does not serve until a scenario adds them back. */
   readonly withhold?: readonly string[];
   /** Runs on the opened page before the first navigation (e.g. an opt-in hook). */
-  readonly beforeGoto?: (page: Page) => Promise<void>;
+  readonly beforeGoto?: (page: Page) => void | Promise<void>;
 }
 
 async function boot(options: BootOptions = {}): Promise<Booted> {
@@ -112,6 +115,7 @@ async function boot(options: BootOptions = {}): Promise<Booted> {
     distDir: DIST_DIR,
     fixture,
     advertiseStaticCopy: false,
+    stallClientConfig: options.stallClientConfig ?? false,
     staleByMs: 0,
   });
   cleanups.push(() => origin.close());
@@ -263,6 +267,34 @@ afterEach(async () => {
 });
 
 describe('CI-7 map roadmap (F10–F13)', () => {
+  it('renders within the 4G budget when the client-config body stalls', async () => {
+    const loadable = await startLoadableBasemap();
+    cleanups.push(() => loadable.basemap.close());
+    const warnings: string[] = [];
+    const { page } = await boot({
+      stallClientConfig: true,
+      page: () => loadable.pageOptions,
+      beforeGoto: (tab) => {
+        tab.on('console', (message) => {
+          if (message.type() === 'warn' && message.text().includes('Client config unavailable')) {
+            warnings.push(message.text());
+          }
+        });
+      },
+    });
+    const budget = MAP_READY_BUDGETS.find((entry) => entry.id === '4g');
+    if (!budget) throw new Error('Missing 4G map-ready budget');
+    await page.page.waitForFunction(() => performance.getEntriesByName('fw:map-ready').length > 0, {
+      timeout: budget.budgetMs,
+    });
+    const ready = await page.page.evaluate(
+      () => performance.getEntriesByName('fw:map-ready')[0]?.startTime,
+    );
+    expect(ready).toBeLessThanOrEqual(budget.budgetMs);
+    expect(warnings).toHaveLength(1);
+    await expectQuietPage(page);
+  });
+
   it('counts new signals in the side panel, badges the hidden tab, shows and clears', async () => {
     // The first arrival is opened, so it is a real fixture event, withheld until then.
     const opened = 'fw-2026-b2n5c';
