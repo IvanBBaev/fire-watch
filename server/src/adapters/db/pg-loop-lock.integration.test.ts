@@ -17,7 +17,13 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { createPgLoopLocks, LOOP_LOCK_KEYS, WORKER_LOOP_LOCK_CLASS } from './pg-loop-lock.js';
+import {
+  acquireWorkerLock,
+  WORKER_START_KEY,
+  createPgLoopLocks,
+  LOOP_LOCK_KEYS,
+  WORKER_LOOP_LOCK_CLASS,
+} from './pg-loop-lock.js';
 import { createPgPool } from './pg-pool.js';
 import type { LoopLocks } from '../../core/ports/loop-lock.js';
 
@@ -82,6 +88,65 @@ describe.skipIf(!hasDocker)('worker loop locks', () => {
   afterAll(async () => {
     await Promise.all([first?.close(), second?.close(), admin?.end()]);
     await container?.stop();
+  });
+
+  it('rejects a second worker process before starting any loop', async () => {
+    // The integration job starts from a clean checkout without a server build.
+    await execFileAsync(
+      process.execPath,
+      [fileURLToPath(import.meta.resolve('typescript/bin/tsc')), '-b'],
+      { cwd: serverDir },
+    );
+    const pool = createPgPool({
+      databaseUrl,
+      role: 'fire_watch_app',
+      applicationName: 'start-lock',
+    });
+    const release = await acquireWorkerLock(pool, () => {
+      throw new Error('unexpected lock loss');
+    });
+    try {
+      expect(release).not.toBeNull();
+      const contender = execFileAsync(process.execPath, ['dist/app/worker.js'], {
+        cwd: serverDir,
+        env: { DATABASE_URL: databaseUrl, FIRE_WATCH_FIRMS_MODE: 'keyless' },
+        timeout: 15_000,
+      });
+      await expect(contender).rejects.toMatchObject({ code: 1 });
+      await expect(contender).rejects.toHaveProperty(
+        'stderr',
+        expect.stringContaining('worker start lock already held'),
+      );
+    } finally {
+      release?.();
+      await pool.end();
+    }
+  });
+
+  it('signals a lost process lock and lets the replacement acquire it', async () => {
+    const pool = createPgPool({
+      databaseUrl,
+      role: 'fire_watch_app',
+      applicationName: 'lost-start-lock',
+    });
+    const lost = gate();
+    const release = await acquireWorkerLock(pool, lost.open);
+    try {
+      expect(release).not.toBeNull();
+      const { rowCount } = await admin.query(
+        `SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory'
+         AND classid = $1 AND objid = $2 AND granted`,
+        [WORKER_LOOP_LOCK_CLASS, WORKER_START_KEY],
+      );
+      expect(rowCount).toBe(1);
+      await lost.promise;
+      const next = await acquireWorkerLock(pool, lost.open);
+      expect(next).not.toBeNull();
+      next?.();
+    } finally {
+      release?.();
+      await pool.end();
+    }
   });
 
   it('never runs two workers’ cycles of one loop at the same time', async () => {

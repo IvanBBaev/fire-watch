@@ -38,6 +38,8 @@
  * cadence) are gone; until then each writes one `…_disabled` line naming them.
  */
 
+import { createPgPool } from '../adapters/db/pg-pool.js';
+import { acquireWorkerLock } from '../adapters/db/pg-loop-lock.js';
 import { systemClock } from '../adapters/clock/system-clock.js';
 import { createHealthchecksHeartbeat } from '../adapters/monitoring/healthchecks-heartbeat.js';
 import { systemSleeper } from '../adapters/scheduler/system-sleeper.js';
@@ -58,7 +60,7 @@ import {
   reportAlertEvaluationDisabled,
 } from './alert-evaluation-reporter.js';
 import { wireAlertEvaluation } from './alert-evaluation-wiring.js';
-import { ConfigError, describeConfig, loadConfig } from './config.js';
+import { ConfigError, describeConfig, loadConfig, type ServerConfig } from './config.js';
 import { reportCycle } from './cycle-reporter.js';
 import {
   FIRE_OUTLINE_INTERVAL_MS,
@@ -134,6 +136,31 @@ async function main(): Promise<number> {
   const config = loadConfig(process.env, APPLICATION_NAME);
   log.note({ starting: describeConfig(config) });
 
+  const pool = createPgPool({
+    databaseUrl: config.databaseUrl,
+    role: config.databaseRole,
+    applicationName: `${config.applicationName}-start-lock`,
+    max: 1,
+  });
+  try {
+    const release = await acquireWorkerLock(pool, () => {
+      // The database may already have admitted a successor. Do not drain
+      // unguarded loops concurrently with it.
+      log.fatal(new Error('worker start lock lost'));
+      process.exit(1);
+    });
+    if (release === null) throw new Error('worker start lock already held');
+    try {
+      return await runWorker(config);
+    } finally {
+      release();
+    }
+  } finally {
+    await pool.end();
+  }
+}
+
+async function runWorker(config: ServerConfig): Promise<number> {
   const controller = new AbortController();
   const stop = (signal: NodeJS.Signals): void => {
     // The first signal of either kind starts the drain and stands down BOTH handlers, so

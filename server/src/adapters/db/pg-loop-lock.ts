@@ -123,3 +123,57 @@ export function createPgLoopLock(pool: PgLoopLockPool, loop: LockedLoop): LoopLo
     },
   };
 }
+
+// Reserve zero for the process. Positive keys remain per-cycle locks, including
+// during a rolling upgrade from a release that only takes per-cycle locks.
+export const WORKER_START_KEY = 0;
+
+/** Hold one dedicated session through startup, all worker loops and shutdown. */
+export async function acquireWorkerLock(
+  pool: PgLoopLockPool,
+  onLost: () => void,
+): Promise<(() => void) | null> {
+  const client = await pool.connect();
+  let active = false;
+  let probe: NodeJS.Timeout | undefined;
+  const release = (): void => {
+    clearTimeout(probe);
+    active = false;
+    client.removeListener('error', lost);
+    // Never return a session holding this lock to the pool.
+    client.release(true);
+  };
+  function lost(): void {
+    if (!active) return;
+    release();
+    onLost();
+  }
+  client.on('error', lost);
+  try {
+    const result = await client.query<{ acquired: boolean }>(
+      'SELECT pg_try_advisory_lock($1::int, $2::int) AS acquired',
+      [WORKER_LOOP_LOCK_CLASS, WORKER_START_KEY],
+    );
+    if (result.rows[0]?.acquired !== true) {
+      release();
+      return null;
+    }
+  } catch (error) {
+    release();
+    throw error;
+  }
+  active = true;
+  // Detect a silent partition via the pool's client-side query timeout. Never
+  // retry on a new session: it would not own the original lock.
+  const schedule = (): void => {
+    if (!active) return;
+    probe = setTimeout(() => {
+      void client.query('SELECT 1').then(schedule, lost);
+    }, 10_000);
+    probe.unref();
+  };
+  schedule();
+  return () => {
+    if (active) release();
+  };
+}

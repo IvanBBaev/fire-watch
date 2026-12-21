@@ -708,11 +708,12 @@ lands, the scripts stay in `user_data` (22,184 bytes gzip+base64, TASKS B9).
 
 1. Deploy is `deploy.sh <git-sha>` (`infra/deploy.sh`, shipped inside the image and started
    on the host by `fw-deploy <sha>`; R5-SRE-5): pull the image, run the `migrate`
-   one-shot, restart `worker` (the per-loop advisory
-   locks make an overlap safe: while the old worker drains, the new one skips its ingest,
-   alert-evaluation and dispatch cycles — `fw_loop_skipped_total`, never paged on — and
-   takes each loop over within one interval; `server/src/core/ports/loop-lock.ts`),
-   restart `api`, then smoke-test `/healthz` and the canonical
+   one-shot, restart `worker` (exactly one worker per database). The worker holds
+   session advisory lock (7020, 0) on one dedicated connection through shutdown.
+   A contender exits 1 before scheduling work. Compose retries after the previous
+   holder drains. Loss of that connection terminates the worker immediately on
+   detection. Per-cycle locks still protect ingest, evaluation and dispatch.
+   Then restart `api`, then smoke-test `/healthz` and the canonical
    freshness endpoint in a loop; on failure, redeploy the tag in `last_good`. The only
    caller is `.github/workflows/deploy.yml` (jobs `image` → `host` → `web`); rehearsed on
    a local Debian 12 VM, transcript in `infra/rehearsal/`.
