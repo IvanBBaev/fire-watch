@@ -115,8 +115,8 @@ export type BudgetedJobId = (typeof BUDGETED_JOB_IDS)[number];
 export const SNAPSHOT_PUSH_WARN_SECONDS = 5 * 60;
 
 /**
- * Every job that pings a dead-man's switch after success (§3, leg 2). Wider than the
- * budgeted set by two:
+ * Every job that pings a dead-man's switch after success (§3, leg 2). WAL retains its
+ * freshness budget but has no producer until R5-SRE-11. Two other jobs ping:
  *
  * - `ingest-cycle` is the WP1 scheduled job. It has no row of its own because the sources
  *   it polls each have one — a cycle that runs and fails is already visible there — but it
@@ -124,7 +124,11 @@ export const SNAPSHOT_PUSH_WARN_SECONDS = 5 * 60;
  *   in-process left to notice (§3 independence rule 2).
  * - `deploy-smoke` is a per-deploy ping with no cadence and therefore no budget (§1.3).
  */
-export const HEARTBEAT_JOB_IDS = [...BUDGETED_JOB_IDS, 'ingest-cycle', 'deploy-smoke'] as const;
+export const HEARTBEAT_JOB_IDS = [
+  ...BUDGETED_JOB_IDS.filter((job) => job !== 'wal-archive'),
+  'ingest-cycle',
+  'deploy-smoke',
+] as const;
 
 export type HeartbeatJobId = (typeof HEARTBEAT_JOB_IDS)[number];
 

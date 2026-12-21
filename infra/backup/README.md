@@ -6,8 +6,8 @@ hand; runbook 02 has the procedure.
 
 | File | What it is |
 |---|---|
-| `fire-watch-backup.service` | Oneshot, root, `node server/dist/app/backup-cli.js` from `/srv/fire-watch`. |
-| `fire-watch-backup.timer` | 02:20 UTC ± 15 min, `Persistent=true`. |
+| `fire-watch-backup.service` | Oneshot, root, `node /opt/fire-watch/backup/server/dist/app/backup-cli.js` from `/srv/fire-watch`. |
+| `fire-watch-backup.timer` | 02:20 UTC + up to 15 min, `Persistent=true`. |
 
 ## What a night produces
 
@@ -50,7 +50,7 @@ Check the configuration without dumping anything:
 
 ```sh
 cd /srv/fire-watch && set -a && . /etc/fire-watch/backup.env && . /etc/fire-watch/secrets.env && set +a \
-  && node server/dist/app/backup-cli.js --dry-run
+  && node /opt/fire-watch/backup/server/dist/app/backup-cli.js --dry-run
 ```
 
 ## Paging
@@ -62,25 +62,20 @@ cd /srv/fire-watch && set -a && . /etc/fire-watch/backup.env && . /etc/fire-watc
   period.
 - A dry run never pings.
 
-## Installing (the cloud-init swap)
+## Deployment
 
-`infra/cloud-init.yaml` still installs the older shell job
-(`/usr/local/sbin/fw-backup`, rclone, one artifact, no personal split). It is
-not edited here: the file is at its size cap, and the swap belongs to the
-"slim the contract" decision in `infra/README.md`. On a host the swap is:
+Before the first production deploy, set the secrets above in the deployment
+bundle and configure the R2 lifecycle rules for all three prefixes. Existing
+hosts need Node 22, age and Docker Compose. Check the settings above when
+upgrading from a single-artifact backup. The old upload settings are unused.
+
+After smoke succeeds, `infra/deploy.sh` installs the runtime from the same
+image under `/opt/fire-watch/backup`, replaces both systemd units and enables
+the timer. The CLI runs on the host with the Compose directory as its working
+directory. Rehearsals skip timer installation. Check the dry run above, then
+inspect the timer and the journal after the first scheduled run.
 
 ```sh
-install -m 0644 infra/backup/fire-watch-backup.service infra/backup/fire-watch-backup.timer /etc/systemd/system/
-systemctl daemon-reload && systemctl restart fire-watch-backup.timer
-systemctl start fire-watch-backup.service && journalctl -u fire-watch-backup.service -n 50
+systemctl list-timers fire-watch-backup.timer
+journalctl -u fire-watch-backup.service -n 50
 ```
-
-Before the swap:
-
-1. `server/dist/` (built) must be at `/srv/fire-watch/server/dist/`. At runtime
-   the CLI imports only Node built-ins, so `node_modules` is not needed. The
-   path is a placeholder until the deploy pipeline fixes where the build
-   lives.
-2. `secrets.env` must carry the `FIRE_WATCH_BACKUP_R2_*` group. The shell job's
-   rclone remote is not read.
-3. `age` must be installed on the host (`apt install age`).

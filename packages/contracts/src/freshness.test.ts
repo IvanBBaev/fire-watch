@@ -58,8 +58,11 @@ describe('what is monitored', () => {
 });
 
 describe('what pings', () => {
-  it('includes every budgeted job, because a budget nobody reports against is decoration', () => {
-    for (const job of BUDGETED_JOB_IDS) expect(HEARTBEAT_JOB_IDS).toContain(job);
+  it('excludes WAL until its archiver is deployed', () => {
+    expect(HEARTBEAT_JOB_IDS).not.toContain('wal-archive');
+    for (const job of BUDGETED_JOB_IDS) {
+      if (job !== 'wal-archive') expect(HEARTBEAT_JOB_IDS).toContain(job);
+    }
   });
 
   it('adds the two jobs that ping without having a row of their own', () => {
@@ -67,6 +70,6 @@ describe('what pings', () => {
     // case the endpoint cannot cover — the box being gone. The deploy smoke has no cadence.
     expect(HEARTBEAT_JOB_IDS).toContain('ingest-cycle');
     expect(HEARTBEAT_JOB_IDS).toContain('deploy-smoke');
-    expect(HEARTBEAT_JOB_IDS).toHaveLength(BUDGETED_JOB_IDS.length + 2);
+    expect(HEARTBEAT_JOB_IDS).toHaveLength(BUDGETED_JOB_IDS.length - 1 + 2);
   });
 });

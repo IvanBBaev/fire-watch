@@ -118,7 +118,7 @@ describe('createHealthchecksHeartbeat', () => {
       onError: (_job, reason) => reasons.push(reason),
     });
 
-    await heartbeat.succeeded('wal-archive');
+    await heartbeat.succeeded('nightly-backup');
 
     // `AbortError` would send whoever reads the log looking for a cancelled request.
     expect(reasons).toEqual(['heartbeat timed out']);

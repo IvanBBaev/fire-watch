@@ -8,7 +8,7 @@
 # SCOPE — what this file owns:
 #   the host: users, SSH, firewall, time, kernel/limit tuning, container
 #   runtime, log rotation, disk guard, host-level scheduled maintenance
-#   (backup, Cloudflare-IP refresh) and the systemd unit that boots the stack.
+#   (Cloudflare-IP refresh) and the systemd unit that boots the stack.
 #
 # SCOPE — what this file deliberately does NOT own:
 #   * `compose.yaml` (proxy, api, worker, postgres, Grafana Alloy) and
@@ -110,7 +110,6 @@ packages:
   - needrestart # restart services onto new libs after a security upgrade
   - chrony # NTP; see the time-sync note under `timezone` above
   - age # backup encryption (§6.2 rule 1)
-  - rclone # backup upload to R2 (§6.2 rule 1)
   - logrotate
   - htop
   - ncdu # disk forensics; disk exhaustion is a named failure mode (§9.2)
@@ -484,7 +483,7 @@ write_files:
     owner: root:root
     permissions: '0644'
     content: |
-      # Host-side ops scripts (backup, disk guard, CF refresh) log here.
+      # Host-side ops scripts (disk guard, CF refresh) log here.
       # Container logs are rotated by the json-file driver, not by logrotate.
       /var/log/fire-watch/*.log {
           daily
@@ -618,62 +617,13 @@ write_files:
     owner: root:root
     permissions: '0640'
     content: |
-      # ---- compose wiring -------------------------------------------------
-      COMPOSE_DIR=/srv/fire-watch
-      # The Postgres service in infra/compose.yaml.
-      PG_SERVICE=postgres
-
-      # ---- backup artifact layout -----------------------------------------
-      # TODO(OPERATIONS §6.2): no object-key layout is specified. This split is
-      # not cosmetic — see the retention note below.
-      R2_REMOTE=r2
-      # TODO(OPERATIONS §6.2): bucket name not stated (§6.2 rule 3 states only
-      # that the jurisdiction is EU).
-      R2_BUCKET=REPLACE_ME
-      R2_PREFIX_DAILY=backups/postgres/daily
-      R2_PREFIX_WEEKLY=backups/postgres/weekly
-
-      # Local staging dir. Bounded on purpose (§7 U-3: the disk is a named
-      # failure mode); only the newest dump is kept locally.
+      # The release installs the Node job and its timer after smoke passes.
+      # See infra/backup/README.md for the write-only R2 settings, recipient
+      # and heartbeat in secrets.env and the separate lifecycle rules for
+      # fw-main and fw-personal. Only the main artifact is kept locally.
       BACKUP_STAGING=/var/backups/fire-watch
       BACKUP_KEEP_LOCAL=1
-
-      # ---- RETENTION — READ THIS ------------------------------------------
-      # OPERATIONS §6.2 rule 4: retain 14 daily + 8 weekly while the database
-      # holds no tier-0 personal data; from the first stored watch zone, no
-      # artifact that can contain personal data may outlive 30 days
-      # (ADR-004 D8 erasure propagation).
-      #
-      # This job DOES NOT and CANNOT delete anything: §6.2 rule 2 makes the R2
-      # backup token WRITE-ONLY precisely so a compromised VM cannot destroy
-      # history. Retention is therefore enforced by R2 bucket lifecycle rules,
-      # configured out-of-band, not by cloud-init:
-      #     .../daily   -> expire after 14 days
-      #     .../weekly  -> expire after 56 days   (pre-personal-data regime)
-      #     .../weekly  -> expire after 28 days   (from the first watch zone;
-      #                                            56 > the 30-day D8 ceiling)
-      # The daily/weekly prefix split above exists so those two lifecycle rules
-      # are expressible at all.
-      #
-      # TODO(OPERATIONS §6.2 rule 5): the precise reconciliation of erasure,
-      # backup retention and outbox pseudonymization is owed to an ADR-004 D8
-      # amendment. The flip from the 56-day to the 28-day weekly rule must
-      # happen in the same change that lands WP7 storage — it is not automatic
-      # and nothing here can enforce it.
-
-      # ---- required from /etc/fire-watch/secrets.env ----------------------
-      # TODO(OPERATIONS §8.2): canonical env-var names are owned by the app and
-      # by deploy; these are this file's assumption and must be reconciled.
-      #   BACKUP_AGE_RECIPIENT          age public key (a recipient, not a secret,
-      #                                 but kept with the rest for one source)
-      #   RCLONE_CONFIG_R2_TYPE=s3
-      #   RCLONE_CONFIG_R2_PROVIDER=Cloudflare
-      #   RCLONE_CONFIG_R2_ENDPOINT     https://<account>.r2.cloudflarestorage.com
-      #   RCLONE_CONFIG_R2_ACCESS_KEY_ID
-      #   RCLONE_CONFIG_R2_SECRET_ACCESS_KEY
-      #   HEALTHCHECKS_BACKUP_URL       pinged AFTER upload (§3 rule 5, §6.2 rule 1)
-      #   HEALTHCHECKS_HOST_URL         host-maintenance failure pings
-      #   PGUSER / PGDATABASE
+      FIRE_WATCH_METRICS_TEXTFILE_DIR=/var/lib/fire-watch/metrics
 
   # ===========================================================================
   # Cloudflare prefix refresher
@@ -825,100 +775,7 @@ write_files:
       # Never `set -e` around this: the notifier must not itself fail loudly.
       curl -fsS --max-time 15 --retry 3 --data-raw "$body" "${url}/fail" >/dev/null 2>&1 || true
 
-  # ===========================================================================
-  # Nightly backup — OPERATIONS §6.2
-  # ===========================================================================
-  - path: /usr/local/sbin/fw-backup
-    owner: root:root
-    permissions: '0750'
-    content: |
-      #!/usr/bin/env bash
-      # Nightly encrypted logical backup to R2.
-      #
-      # OPERATIONS §6.2 rule 1: nightly `pg_dump -Fc`, encrypted with age,
-      # pushed to R2 via rclone with bucket versioning on; the job pings
-      # healthchecks.io AFTER the upload completes, so silence is an alert
-      # (§1.3). §3 rule 5: the ping happens on the success path, never in a
-      # `finally` — a job that pings on failure is worse than no check.
-      #
-      # §6.2 rule 3: bucket jurisdiction is EU and the artifact is encrypted at
-      # rest because it will contain home locations once watch zones exist
-      # (ADR-004 D8) — a GDPR requirement, not a nicety.
-      set -euo pipefail
-
-      LOG=/var/log/fire-watch/backup.log
-      mkdir -p "$(dirname "$LOG")"
-      exec >>"$LOG" 2>&1
-      echo "=== $(date -Is) fw-backup ==="
-
-      set -a
-      . /etc/fire-watch/backup.env
-      # Secrets are root:root 0600 (§8.2 rule 1). No value from this file is
-      # ever echoed: §8.3's redaction discipline applies to ops scripts too.
-      . /etc/fire-watch/secrets.env
-      set +a
-
-      : "${BACKUP_AGE_RECIPIENT:?age recipient missing from secrets.env}"
-      : "${R2_BUCKET:?bucket missing from backup.env}"
-
-      ts="$(date -u +%Y%m%dT%H%M%SZ)"
-      dow="$(date -u +%u)"   # 7 = Sunday
-      name="fire-watch-${ts}.dump.age"
-      mkdir -p "$BACKUP_STAGING"
-      chmod 0700 "$BACKUP_STAGING"
-      artifact="${BACKUP_STAGING}/${name}"
-
-      # pg_dump runs INSIDE the postgres container: Postgres is bound to the
-      # compose network with no published port (§9.2), and running the dump in
-      # the container guarantees pg_dump matches the server version — a
-      # host-side client one major behind refuses to dump at all.
-      cd "$COMPOSE_DIR"
-      umask 077
-      docker compose exec -T "$PG_SERVICE" \
-        pg_dump -Fc -Z 3 --no-password -U "${PGUSER:-postgres}" "${PGDATABASE:-fire_watch}" \
-        | age -r "$BACKUP_AGE_RECIPIENT" > "$artifact"
-
-      bytes="$(stat -c %s "$artifact")"
-      # A dump that is suspiciously small is a failure that would otherwise
-      # upload happily and be discovered only at the quarterly drill (§6.3).
-      if (( bytes < 4096 )); then
-        echo "ERROR dump is ${bytes} bytes — refusing to upload"
-        exit 1
-      fi
-      sha="$(sha256sum "$artifact" | cut -d' ' -f1)"
-      echo "artifact=${name} bytes=${bytes} sha256=${sha}"
-
-      # --s3-no-check-bucket: the R2 backup token is WRITE-ONLY (§8.2 rule 2 /
-      # §8.1), so rclone must not try to list or HEAD the bucket first.
-      upload() {
-        rclone --s3-no-check-bucket --retries 3 --low-level-retries 5 \
-          copyto "$artifact" "${R2_REMOTE}:${R2_BUCKET}/$1/${name}"
-      }
-
-      upload "$R2_PREFIX_DAILY"
-      # Sunday dumps are additionally written under the weekly prefix so the
-      # "14 daily + 8 weekly" schedule (§6.2 rule 4) is expressible as two R2
-      # lifecycle rules — this job can never delete anything itself.
-      if [[ "$dow" == "7" ]]; then upload "$R2_PREFIX_WEEKLY"; fi
-
-      # Bound the local staging copy (§7 U-3).
-      ls -1t "${BACKUP_STAGING}"/fire-watch-*.dump.age 2>/dev/null \
-        | tail -n +$(( ${BACKUP_KEEP_LOCAL:-1} + 1 )) \
-        | xargs -r rm -f
-
-      # ---- success path only ----------------------------------------------
-      if [[ -n "${HEALTHCHECKS_BACKUP_URL:-}" ]]; then
-        curl -fsS --max-time 15 --retry 3 \
-          --data-raw "ok ${name} ${bytes}B sha256=${sha}" \
-          "$HEALTHCHECKS_BACKUP_URL" >/dev/null
-      else
-        # §1.3 makes healthchecks.io the PRIMARY detector for this job. Without
-        # the URL the backup is unmonitored, which §6.3 rule 5 treats as
-        # "backups presumed broken".
-        echo "WARN HEALTHCHECKS_BACKUP_URL unset — this backup is unmonitored"
-      fi
-      echo "done $(date -Is)"
-
+  # Restore drill helper
   - path: /usr/local/sbin/fw-restore-drill
     owner: root:root
     permissions: '0750'
@@ -1099,55 +956,6 @@ write_files:
       [Service]
       Type=oneshot
       ExecStart=/usr/local/sbin/fw-notify-failure %i
-
-  # --- nightly backup --------------------------------------------------------
-  - path: /etc/systemd/system/fire-watch-backup.service
-    owner: root:root
-    permissions: '0644'
-    content: |
-      [Unit]
-      Description=Fire Watch nightly encrypted pg_dump to R2 (OPERATIONS 6.2)
-      Requires=docker.service
-      After=docker.service fire-watch.service
-      # ConditionPathExists keeps a not-yet-deployed box from generating
-      # failures (and pages) every night before the first deploy.
-      ConditionPathExists=/srv/fire-watch/compose.yaml
-      ConditionPathExists=/etc/fire-watch/secrets.env
-
-      [Service]
-      Type=oneshot
-      # Runs as root: reads secrets.env (root:root 0600, §8.2 rule 1) and drives
-      # the docker socket.
-      User=root
-      ExecStart=/usr/local/sbin/fw-backup
-      # Nice/IOSchedulingClass: the backup must never be the reason an ingest
-      # cycle misses its freshness budget (§1.2).
-      Nice=10
-      IOSchedulingClass=idle
-      TimeoutStartSec=3600
-      OnFailure=fw-notify-failure@%n.service
-
-  - path: /etc/systemd/system/fire-watch-backup.timer
-    owner: root:root
-    permissions: '0644'
-    content: |
-      [Unit]
-      Description=Nightly Fire Watch backup
-
-      [Timer]
-      # TODO(OPERATIONS §6.2): "nightly" is stated, the hour is not. 02:20 UTC
-      # (05:20 EEST) is a placeholder chosen to sit away from the FIRMS
-      # overpass clusters; confirm or pin it in §6.2.
-      OnCalendar=*-*-* 02:20:00
-      RandomizedDelaySec=900
-      # A VM that was down at 02:20 runs the backup when it comes back rather
-      # than skipping a night — the RPO is 24 h (§5) and a skipped night
-      # silently doubles it.
-      Persistent=true
-      AccuracySec=1min
-
-      [Install]
-      WantedBy=timers.target
 
   # --- disk guard ------------------------------------------------------------
   - path: /etc/systemd/system/fire-watch-diskguard.service
@@ -1371,7 +1179,6 @@ write_files:
 
       systemctl enable --now fw-cloudflare-ips.timer
       systemctl enable --now fire-watch-diskguard.timer
-      systemctl enable --now fire-watch-backup.timer
 
       # Tighten the firewall now rather than at the next timer tick.
       /usr/local/sbin/fw-cloudflare-ips || \

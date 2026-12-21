@@ -23,7 +23,7 @@
 #           deploy path is how `last_good` stops being true (§9.3 rules 1–2).
 #   verify  "migrations applied" by reading dbmate's `schema_migrations`
 #           through the deployed stack itself: `docker exec` into the
-#           postgres container — the path fw-backup uses, without compose, because
+#           postgres container — the path the backup CLI uses, without compose, because
 #           Postgres has no published port (§9.2 "Postgres exposure") and
 #           migrations are applied by the migrate one-shot behind the advisory
 #           lock (§9.3 rule 3), so there is nothing to "run", only to observe.
@@ -92,7 +92,7 @@ DEFAULT_IMAGE='debian-12'  # cloud-init header: Debian 12/13 or Ubuntu 22.04+
 # TODO(OPERATIONS §9.1): the compose service name for Postgres is not stated.
 # TODO(OPERATIONS §8.2): canonical env-var names are owned by the app/deploy;
 # FW_PGUSER/FW_PGDATABASE here are overrides for the drill, defaulting to what
-# fw-backup assumes.
+# the backup CLI assumes.
 PG_SERVICE='postgres'
 PG_USER="${FW_PGUSER:-postgres}"
 PG_DB="${FW_PGDATABASE:-fire_watch}"
@@ -658,7 +658,7 @@ EOF
 # dbmate records applied migrations in `schema_migrations` (server/package.json
 # db:migrate). Postgres is bound to the compose network with no published port
 # (§9.2 "Postgres exposure"), so the query runs INSIDE the postgres container —
-# the same access path fw-backup uses — over SSH as the deploy user, who is in
+# the same access path the backup CLI uses — over SSH as the deploy user, who is in
 # the docker group. Success = every local migration version (server/db/
 # migrations/NNN_*.sql) is present remotely; without a local checkout of the
 # migrations, success degrades to "at least one row", loudly.

@@ -135,6 +135,36 @@ smoke() {
   done
 }
 
+# The host CLI needs age and Docker Compose. Keep the image's relative pnpm
+# links intact without mounting the Docker socket inside a container.
+install_backup() (
+  local root=/opt/fire-watch units=/etc/systemd/system runtime cid old
+  install -d -m 0755 "$root/backup-releases" || return 1
+  runtime="$(mktemp -d "$root/backup-releases/runtime.XXXXXXXX")" || return 1
+  trap 'if [[ ! "$root/backup" -ef "$runtime" ]]; then rm -rf "$runtime"; fi' EXIT
+  cid="$(docker create "$image")" || return 1
+  if ! docker cp "${cid}:/app/." "$runtime"; then
+    docker rm "$cid" >/dev/null
+    return 1
+  fi
+  docker rm "$cid" >/dev/null || return 1
+  [[ -f "$runtime/server/dist/app/backup-cli.js" ]] || return 1
+  install -m 0644 "$runtime/stack/backup/fire-watch-backup.service" \
+    "$runtime/stack/backup/fire-watch-backup.timer" "$units/" || return 1
+  ln -s "$runtime" "$runtime/next" || return 1
+  mv -Tf "$runtime/next" "$root/backup" || return 1
+  systemctl daemon-reload || return 1
+  systemctl enable --now fire-watch-backup.timer || return 1
+
+  # A running Node process may still resolve imports from the previous tree.
+  if ! systemctl is-active --quiet fire-watch-backup.service; then
+    for old in "$root/backup-releases"/runtime.????????; do
+      [[ -d "$old" && ! "$old" -ef "$root/backup" ]] || continue
+      rm -rf "$old" || return 1
+    done
+  fi
+)
+
 record_success() {
   printf '%s\n' "$sha" >"$COMPOSE_DIR/last_good.tmp"
   mv -f "$COMPOSE_DIR/last_good.tmp" "$COMPOSE_DIR/last_good"
@@ -177,6 +207,9 @@ main() {
   compose up -d --no-deps --remove-orphans proxy alloy || rollback "proxy/alloy did not start"
 
   smoke || rollback "smoke test failed"
+  if [[ "${FIRE_WATCH_ENVIRONMENT:-production}" == production && "$COMPOSE_DIR" == /srv/fire-watch ]]; then
+    install_backup || rollback "backup timer installation failed"
+  fi
   record_success
   log "deployed ${sha}"
 }

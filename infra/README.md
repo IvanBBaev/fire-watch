@@ -7,7 +7,7 @@ directory is its executable half.
 
 | File | What it is |
 | --- | --- |
-| `cloud-init.yaml` | The host contract (§9): users, SSH policy, firewall, Docker, backup timer, host tuning. Applied exactly once, at first boot. |
+| `cloud-init.yaml` | The host contract (§9): users, SSH policy, firewall, Docker, backup settings, host tuning. Applied exactly once, at first boot. |
 | `provision.sh` | The B9 driver: renders `cloud-init.yaml`, creates the server, waits for cloud-init, hands off to the deploy path, verifies migrations. |
 | `metrics/` | The Grafana Cloud leg (§3, C5): Alloy config and alert rules. See [`metrics/README.md`](metrics/README.md). |
 
@@ -125,7 +125,7 @@ still came to 33,761 bytes. Each file compresses alone, so the vocabulary the
 scripts share is never reused, and the YAML around them stays uncompressed.
 
 What compression does **not** settle: whether the large on-box scripts
-(`fw-backup`, `fw-restore-drill`, `fw-provision`) belong in first-boot
+(`fw-restore-drill`, `fw-provision`) belong in first-boot
 user_data at all, or should come with the deploy pipeline instead. That is a
 §9 ownership question for the founder (TASKS 21 E1/Q1). Compression only removes
 the size pressure that forced the question.
@@ -137,7 +137,7 @@ deploy's **`migrate` one-shot** applies them behind a Postgres advisory lock
 before the worker restarts (§9.3 rule 3), so verification is observation, not
 execution. Postgres publishes **no host
 port** (§9.2), so the check runs inside the container over SSH — the same
-access path the `fw-backup` script uses:
+access path the backup CLI uses:
 
 ```sh
 ssh deploy@<ip> "cd /srv/fire-watch && docker compose exec -T postgres \
@@ -156,7 +156,7 @@ provision: MIGRATIONS APPLIED — every local version present (TASKS B9 done-whe
 ```
 
 Service name `postgres` and identities `postgres`/`fire_watch` are the same
-assumptions `backup.env` in `cloud-init.yaml` documents
+defaults the backup CLI uses
 (TODO: OPERATIONS §9.1/§8.2 — canonical names owed by the deploy contract);
 override with `FW_PGUSER` / `FW_PGDATABASE` if the deploy decides otherwise.
 
@@ -166,7 +166,7 @@ override with `FW_PGUSER` / `FW_PGDATABASE` if the deploy decides otherwise.
 
 1. `deploy-gate` — the L-12 boxes (J4).
 2. `image` — builds `linux/amd64` and pushes `ghcr.io/<owner>/fire-watch:<sha>`. The
-   image carries the stack: `/app/stack/{compose.yaml,deploy.sh,proxy/,metrics/}`.
+   image carries the stack: `/app/stack/{compose.yaml,deploy.sh,proxy/,metrics/,backup/}`.
 3. `host` — renders the `production` Environment into a bundle (`app.env`,
    `secrets.env`, `secrets/*`) and pipes it to
    `ssh deploy@$DEPLOY_HOST sudo /usr/local/sbin/fw-deploy <sha> --secrets --registry-login <user>`.
@@ -178,7 +178,7 @@ override with `FW_PGUSER` / `FW_PGDATABASE` if the deploy decides otherwise.
 
 `deploy.sh <sha>` pulls the image, unpacks the stack into `/srv/fire-watch`, runs the
 `migrate` one-shot, restarts `worker` then `api`, smoke-tests (deploy-smoke CLI inside
-the worker, then `/healthz` through the proxy), and writes `last_good` plus the
+the worker, then `/healthz` through the proxy), installs the [production backup timer](backup/README.md), and writes `last_good` plus the
 `fire_watch_deploy_timestamp_seconds` textfile metric. A failed step redeploys the sha
 in `last_good` with *that* release's `deploy.sh` and exits 1; the very first deploy has
 no `last_good` and leaves the stack as it is. Rollback by hand is the same command:
@@ -203,9 +203,9 @@ automatic rollback, `fire-watch.service` restart: [`rehearsal/`](rehearsal/READM
   pipeline (§9.1, §9.3). This script only observes their effect.
 - **DNS / Cloudflare** — proxied-DNS setup, WAF, cache rules are out-of-band
   ops (§10; §11 rule 5). The origin IP is never published (§10 rule 4).
-- **R2 bucket lifecycle** — bucket creation and the 30-day retention rule live
-  in Cloudflare, applied out-of-band (§6.2 rules 1 and 9). `backup.env` on the
-  box still says `R2_BUCKET=REPLACE_ME` until that happens.
+- **R2 bucket lifecycle** — bucket creation and per-prefix retention rules live
+  in Cloudflare, applied out-of-band (§6.2 rules 1 and 9). The bucket name comes from
+  `FIRE_WATCH_BACKUP_R2_BUCKET` in `secrets.env`.
 - **Restore from backup** — `--restore-from <r2-path>` exists so the hook is
   visible on the §5 RTO path, but it **exits 64** ("not implemented") until
   TASKS C6 lands: the R2 backup token is write-only by design (§6.2 rule 2),

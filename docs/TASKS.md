@@ -2782,7 +2782,7 @@ The open programming work across this track and Group FD is ordered in Group ENG
 - [ ] **R5-SRE-8 — Every worker loop observable; meta-alerts armed.** Spec: review 27 E-8. Writes: `server/src/app/worker.ts`, `server/src/core/monitoring/meta-alert-params.ts`, `infra/metrics/rules/loops.yaml`. Done when: every `runRepeatedly` loop exports `fw_loop_last_success_timestamp`; one rule pages on the four critical loops; the worker refuses production start without a heartbeat URL (unit test); 8/8 meta-alert keys armed with founder-signed values. Est: 5 h (+1 founder-h). Status: blocked-owner
   *2026-10-30 — the eight keys are armed (thresholds-ops J1). Left: canary probe, loop gauge and four-loop stall rule, bad heartbeat URL refusal.*
 - [ ] **R5-SRE-9 — 4 GB memory budget and 24 h soak.** Spec: review 27 E-9. Writes: `docs/OPERATIONS.md` §9, `infra/cloud-init.yaml`, `infra/compose.yaml`, a pool-sum unit test. Done when: the budget table is in §9; a test fails if the summed pool maxima exceed `max_connections`; a dated 24 h soak table (RSS, loop-lag p99, pool wait) is committed. Est: 5 h. Status: open
-- [ ] **R5-SRE-10 — One backup implementation.** Spec: review 27 E-10. Writes: `infra/cloud-init.yaml`, `infra/backup/README.md`, `packages/contracts/src/freshness.ts`. Done when: cloud-init contains no `fw-backup` or rclone; the deploy path installs the Node timer; `wal-archive` is not in `HEARTBEAT_JOB_IDS`. Est: 3 h. Status: open
+- [x] **R5-SRE-10 — One backup implementation.** Spec: review 27 E-10. Writes: `infra/cloud-init.yaml`, `infra/backup/README.md`, `packages/contracts/src/freshness.ts`. Done when: cloud-init contains no `fw-backup` or rclone; the deploy path installs the Node timer; `wal-archive` is not in `HEARTBEAT_JOB_IDS`. Est: 3 h. Status: done
 - [ ] **R5-SRE-11 — WAL archiving to R2 before the first stored watch zone.** Spec: review 27 E-11. Writes: `infra/backup/`, `docs/OPERATIONS.md` §5. Done when: an integration test restores to a point in time within 15 min of a write. Est: 8 h. Status: blocked-owner
 - [ ] **R5-SRE-12 — Asset manifest, reproducible tiles, second copy.** Spec: review 27 E-12. Writes: `infra/tiles/manifest.json`, `infra/tiles/build.sh`, `infra/tiles/README.md`. Done when: a rebuild in a fresh directory matches the committed sha256 manifest; tiles, DEM and `data/` have a second copy on R2. Est: 3 h (+0.5 founder-h). Status: blocked-external
 - [ ] **R5-SRE-13 — Season on-call runbook for a solo operator.** Spec: review 27 E-13. Writes: `docs/runbooks/00-season-on-call.md`, `docs/GATES.md` L-12. Done when: the runbook names the paging hours, escalation, second person and degraded posture, and L-12 box 2 is satisfiable by one person. Est: 3 h (+4 founder-h). Status: blocked-owner
@@ -2908,7 +2908,7 @@ of this list until their blocker clears.
    - R5-SEC-5, 6.
    - R5-QA-3, 4, 5, 6.
    - R5-ARCH-6, 7, 8.
-   - R5-SRE-8, 10.
+   - R5-SRE-8.
    - R5-UX-8.
 
 - [x] **ENG-1 — Register or ledger the staff and curation routes.** 2026-12-20 — [Registration conditions](DARK-CODE.md#staff-access) recorded for all three adapters. The public API integration suite checks isolation with account sign-in both off and on. Staff activation remains under I1 and L15.
