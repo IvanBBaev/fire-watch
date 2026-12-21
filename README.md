@@ -18,22 +18,17 @@ must stay consistent with it.
 
 ## Status
 
-**In implementation** (since August 2026). The design phase closed in July 2026:
-founding analysis, twelve role reviews, five accepted ADRs, a verified data-source
-catalog, and the consolidated gates/risks/plan documents below. A third review round
-(August 2026) filled four senior seats the first two rounds never staffed. A fourth
-(September 2026) reviewed the implementation itself and filled the three seats it opened:
-platform/release, engineering practice, and data stewardship. A fifth (October 2026)
-read the build as it stands through eight seats — architecture, product delivery, SRE,
-security, QA, data science, frontend/UX and legal/business — and found no code flaw that
-blocks the launch, and the launch path waiting on founder acts.
+**Fire Watch v1 is built but has not been deployed.** The 2026 fire season ended
+without a live shadow recording. Historical replays can test the software, but
+they cannot show how the service performed in real time that season.
 
-The v1 system is built (ingestion, identity, lifecycle, read path, map, alerts, accounts,
-staff, ops CLIs) but has not yet run on a host: the VM, storage, domain, mail sender and
-FIRMS credentials are not provisioned, so live shadow recording has not started. Work is
-tracked task by task in [`docs/TASKS.md`](docs/TASKS.md); Track R5 holds the round-5
-actions. Public launch target:
-**May 2027**, pre-season. **Season 1 (2027) is fully free.**
+**The May 2027 launch window is under review.** Replanning depends on the
+[business checkpoints in GATES §4](docs/GATES.md#4-business-checkpoints-10-92).
+The host, storage, domain, mail sender and FIRMS credentials still need to be
+provisioned before live operations can begin.
+
+Track R5 in [TASKS.md](docs/TASKS.md) lists the follow-up work from the fifth
+review round. The first public season is planned to be free.
 
 ## Core invariants
 

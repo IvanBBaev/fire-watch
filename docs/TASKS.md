@@ -2769,7 +2769,7 @@ The open programming work across this track and Group FD is ordered in Group ENG
 - [ ] **R5-PROD-6 — K1 long poles: I2 zones, sign-up UI, PWA shell, mail sender on host.** Spec: review 26 E-6. Writes: per TASKS I2, I-track sign-up, F-track PWA rows. Done when: a test user on the host can store a zone and receive a test alert by mail, by 28 Feb 2027. Est: 60 h. Status: blocked-external.
 - [ ] **R5-PROD-7 — Beta recruitment plan.** Spec: review 26 E-6, §5.5. Writes: `docs/BETA-PLAN.md`. Done when: channels, consent text, a weekly target curve to 500 and the Q5 partial-miss rule are written and founder-signed. Est: 2 h + 4 fh. Status: blocked-owner.
 - [ ] **R5-PROD-8 — WP10 restart: funding target and outreach log.** Spec: review 26 E-7. Writes: `docs/TASKS.md` §1 (Eurostars outcome), WP10 log. Done when: the Eurostars outcome is recorded, a 2027 application is named with a date, and ≥ 3 interviews plus 2 partner calls are logged by 31 Jan 2027. Est: 1 h + 10 fh. Status: blocked-owner.
-- [ ] **R5-PROD-9 — README Status reflects reality.** Spec: review 26 E-8. Writes: `README.md`. Done when: Status says built / not deployed / season not recorded / May 2027 under re-plan and links GATES §4. Est: 0.3 h. Status: open.
+- [x] **R5-PROD-9 — README Status reflects reality.** Spec: review 26 E-8. Writes: `README.md`. Done when: Status says built / not deployed / season not recorded / May 2027 under re-plan and links GATES §4. Est: 0.3 h. Status: done.
 
 ### Group R5-SRE — SRE & platform (review 27)
 
