@@ -10,6 +10,7 @@ import {
   DEFAULT_POLL_INTERVAL_MS,
   describeConfig,
   loadConfig,
+  loadWorkerConfig,
   type Environment,
 } from './config.js';
 
@@ -19,6 +20,24 @@ const DATABASE_URL = 'postgres://fire_watch:hunter2@db.internal:5432/fire_watch'
 function env(overrides: Environment = {}): Environment {
   return { DATABASE_URL, FIRMS_MAP_KEY: MAP_KEY, ...overrides };
 }
+
+describe('loadWorkerConfig', () => {
+  it('requires a valid heartbeat only on a production worker', () => {
+    const production = env({ FIRE_WATCH_ENVIRONMENT: ' Production ' });
+    expect(() => loadWorkerConfig(production)).toThrow(/FIRE_WATCH_HEARTBEAT_URL/);
+    expect(() => loadWorkerConfig({ ...production, FIRE_WATCH_HEARTBEAT_URL: ' ' })).toThrow(
+      ConfigError,
+    );
+    expect(loadConfig(production).heartbeatPingBaseUrl).toBeNull();
+    expect(
+      loadWorkerConfig(env({ FIRE_WATCH_ENVIRONMENT: 'rehearsal' })).heartbeatPingBaseUrl,
+    ).toBeNull();
+    expect(
+      loadWorkerConfig({ ...production, FIRE_WATCH_HEARTBEAT_URL: 'https://hc.example/check' })
+        .applicationName,
+    ).toBe('fire-watch-worker');
+  });
+});
 
 describe('loadConfig', () => {
   it('parses webhook self addresses without including them in the config log', () => {

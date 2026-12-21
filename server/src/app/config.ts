@@ -251,6 +251,17 @@ export interface ServerConfig {
   readonly sesFeedbackTopicArn: string | null;
 }
 
+export function loadWorkerConfig(env: Environment): ServerConfig {
+  const config = loadConfig(env, 'fire-watch-worker');
+  if (
+    env['FIRE_WATCH_ENVIRONMENT']?.trim().toLowerCase() === 'production' &&
+    config.heartbeatPingBaseUrl === null
+  ) {
+    throw new ConfigError('FIRE_WATCH_HEARTBEAT_URL is required for the production worker');
+  }
+  return config;
+}
+
 export function loadConfig(env: Environment, applicationName = 'fire-watch'): ServerConfig {
   const missing: string[] = [];
 

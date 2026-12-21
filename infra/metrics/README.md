@@ -7,6 +7,7 @@ off-box and evaluated there, so a VM that is up but sick still pages. TASKS C5.
 | --- | --- |
 | `config.alloy` | Grafana Alloy: scrapes the `api` and `worker` metrics listeners and the host (backup textfile, filesystem), labels every series with `env`, remote-writes to Grafana Cloud. |
 | `rules/freshness.yaml` | Freshness budgets (§1): the API's own verdict per row, the collector's health, the snapshot-push lifeline. |
+| `rules/loops.yaml` | Pages when ingest, dispatch, alert evaluation or identity misses three configured intervals. Only scheduled loops produce series. |
 | `rules/queue.yaml` | L-8 queue age (600 s), the A1.12 approval deadline (1800 s), any A1.12 dropped send (> 0), the monitors loop that feeds the first two. |
 | `rules/auth.yaml` | The sign-in mail budget (review 28 E-3): half the hourly global budget spent (warning, pages), any link held back by the global cap (critical). |
 | `rules/backup.yaml` | The nightly backup heartbeat (26 h warn, 50 h critical), from the backup CLI's textfile. |
@@ -119,6 +120,13 @@ daily review.
   manual-broadcast path is not wired. No rule — A1.12 does not page on a deferral.
 - **WAL archive lag**: WAL archiving is v1 (§5) and unbuilt; there is no archive to read a
   lag from, with or without a migration.
-- **Dispatch and R2 mirror loop-stalled rules**: the loops are instrumented, but no
-  document defines a stall threshold for them, so none is written. The R2 mirror's
-  lateness is already paged through the `snapshot-push` budget row.
+- **R2 mirror**: lateness is paged through the `snapshot-push` freshness row.
+
+### Worker loop liveness
+
+The production worker requires `FIRE_WATCH_HEARTBEAT_URL` in its environment.
+Every scheduled loop exports its start and interval in seconds. Before the
+first success the alert measures age from startup. After that it uses
+`fw_loop_last_success_timestamp`. Skips, thrown runs and failed reports never
+refresh that timestamp. A successful cycle may still report a source outage,
+so keep the freshness rules and external heartbeat checks enabled.

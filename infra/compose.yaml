@@ -67,6 +67,9 @@ services:
 
   worker:
     <<: *app
+    environment:
+      <<: *app-env
+      FIRE_WATCH_ENVIRONMENT: ${FIRE_WATCH_ENVIRONMENT:-production}
     command: ['node', 'dist/app/worker.js']
     stop_grace_period: 60s
     depends_on:

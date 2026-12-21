@@ -69,6 +69,9 @@ import {
   JOB_LAST_SUCCESS,
   LOOP_LAST_DURATION,
   LOOP_LAST_FINISHED,
+  LOOP_STARTED,
+  LOOP_INTERVAL,
+  LOOP_LAST_SUCCESS,
   LOOP_RUNS,
   LOOP_SKIPPED,
   META_ALERT_METRICS,
@@ -82,7 +85,7 @@ import { formatExposition, type MetricSample } from '../core/observability/prome
 import type { Clock } from '../core/ports/clock.js';
 import type { FreshnessReader } from '../core/ports/freshness-reader.js';
 import type { Heartbeat } from '../core/ports/heartbeat.js';
-import type { JobRun, JobSkip } from '../core/scheduler/repeating-job.js';
+import type { JobReporter, JobRun, JobSkip } from '../core/scheduler/repeating-job.js';
 import type { DispatchJobReport } from './dispatch-wiring.js';
 import type { MetricsConfig } from './metrics-config.js';
 
@@ -145,8 +148,8 @@ export function observeLoop<T>(
   report: (run: JobRun<T>) => void | Promise<void>,
   onError: MetricsErrorSink,
   onRun?: (run: JobRun<T>) => void,
-): (run: JobRun<T>) => void | Promise<void> {
-  return (run) => {
+): JobReporter<T> {
+  const reporter: JobReporter<T> = (run) => {
     guard(onError, () => {
       const outcome = run.error === null ? 'ok' : 'error';
       registry.incCounter(LOOP_RUNS, { loop, outcome });
@@ -160,10 +163,20 @@ export function observeLoop<T>(
     });
     return report(run);
   };
+  reporter.scheduled = (at, intervalMs) =>
+    guard(onError, () => {
+      registry.setGauge(LOOP_STARTED, { loop }, at / 1000);
+      registry.setGauge(LOOP_INTERVAL, { loop }, intervalMs / 1000);
+    });
+  reporter.succeeded = (at) =>
+    guard(onError, () => {
+      registry.setGauge(LOOP_LAST_SUCCESS, { loop }, at / 1000);
+    });
+  return reporter;
 }
 
 /** A loop's report callback, as `runRepeatedly` takes it. */
-export type LoopReporter<T> = (run: JobRun<T>) => void | Promise<void>;
+export type LoopReporter<T> = JobReporter<T>;
 
 /**
  * {@link observeLoop} with the registry and error sink bound, for wiring modules that start

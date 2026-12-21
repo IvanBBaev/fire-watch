@@ -50,6 +50,15 @@ export interface JobSkip {
   readonly reason: 'lock_held';
 }
 
+/** Optional lifecycle observations travel with the reporter, including through wiring
+ * that supplies its own interval. Only the scheduler knows about skipped runs, thrown
+ * null and failed async reports. */
+export interface JobReporter<T> {
+  (run: JobRun<T>): void | Promise<void>;
+  scheduled?(at: EpochMs, intervalMs: number): void;
+  succeeded?(at: EpochMs): void;
+}
+
 export interface RepeatingJobOptions<T> {
   /** Nominal cadence, measured end-of-run to start-of-run. */
   readonly intervalMs: number;
@@ -67,7 +76,7 @@ export interface RepeatingJobOptions<T> {
    * process exit — so the dead-man's switch would go quiet on a clean shutdown, which is
    * the one time it must not.
    */
-  report?(run: JobRun<T>): void | Promise<void>;
+  readonly report?: JobReporter<T>;
   /**
    * The cross-process singleton guard (`core/ports/loop-lock.ts`). Each run happens inside
    * it; a cycle that finds it held elsewhere is skipped: `run` and `report` are not
@@ -113,6 +122,7 @@ export async function runRepeatedly<T>(options: RepeatingJobOptions<T>): Promise
 
   // The first run happens immediately. A worker that restarts at 12:07 has nothing to
   // gain from waiting until 12:10, and the freshness clock is already ticking.
+  if (!signal.aborted) options.report?.scheduled?.(clock.now(), intervalMs);
   while (!signal.aborted) {
     const startedAt = clock.now();
     let value: T | undefined;
@@ -154,6 +164,7 @@ export async function runRepeatedly<T>(options: RepeatingJobOptions<T>): Promise
     if (options.report) {
       try {
         await options.report({ startedAt, finishedAt, value, error: failed ? error : null });
+        if (!failed) options.report.succeeded?.(finishedAt);
       } catch {
         // A logger that throws must not be able to stop ingestion. It is still a fault,
         // so it counts — a rising failure count with healthy cycles points straight here.

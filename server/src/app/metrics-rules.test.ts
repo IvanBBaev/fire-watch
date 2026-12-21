@@ -98,6 +98,7 @@ describe('infra/metrics/rules', () => {
         'auth.yaml',
         'backup.yaml',
         'freshness.yaml',
+        'loops.yaml',
         'queue.yaml',
         'shrinkage.yaml',
         'targets.yaml',
@@ -128,6 +129,15 @@ describe('infra/metrics/rules', () => {
         }
       }
     }
+  });
+
+  it('pages on three missed intervals of just the four critical loops, measured at scrape time', () => {
+    const stall = rule('CriticalWorkerLoopStalled');
+    const selector = '{loop=~"ingest|dispatch|alert_evaluation|identity"}';
+    expect(stall.expr).toBe(
+      `timestamp(fw_loop_interval_seconds) - (fw_loop_last_success_timestamp${selector} or fw_loop_started_timestamp_seconds${selector}) > 3 * fw_loop_interval_seconds`,
+    );
+    expect(stall.labels).toEqual({ severity: 'critical', page: 'true' });
   });
 
   it('pages on the L-8 queue age at OUTBOX_QUEUE_PAGE_SECONDS', () => {

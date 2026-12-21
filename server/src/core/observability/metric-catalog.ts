@@ -139,6 +139,27 @@ export const LOOP_RUNS: MetricDescriptor = {
   labels: ['loop', 'outcome'],
 };
 
+export const LOOP_STARTED: MetricDescriptor = {
+  name: 'fw_loop_started_timestamp_seconds',
+  kind: 'gauge',
+  help: 'Unix time this loop was scheduled, including loops still waiting for their first result.',
+  labels: ['loop'],
+};
+
+export const LOOP_INTERVAL: MetricDescriptor = {
+  name: 'fw_loop_interval_seconds',
+  kind: 'gauge',
+  help: 'Configured nominal interval in seconds for this worker loop.',
+  labels: ['loop'],
+};
+
+export const LOOP_LAST_SUCCESS: MetricDescriptor = {
+  name: 'fw_loop_last_success_timestamp',
+  kind: 'gauge',
+  help: 'Unix seconds at completion of the last run whose work and report both succeeded.',
+  labels: ['loop'],
+};
+
 export const LOOP_LAST_FINISHED: MetricDescriptor = {
   name: 'fw_loop_last_finished_timestamp_seconds',
   kind: 'gauge',
@@ -170,6 +191,9 @@ export const JOB_METRICS: readonly MetricDescriptor[] = [
   JOB_LAST_SUCCESS,
   LOOP_RUNS,
   LOOP_LAST_FINISHED,
+  LOOP_STARTED,
+  LOOP_INTERVAL,
+  LOOP_LAST_SUCCESS,
   LOOP_LAST_DURATION,
   LOOP_SKIPPED,
 ];

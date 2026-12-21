@@ -1,0 +1,15 @@
+# Use start time until the first success. Optional loops with no schedule stay absent.
+# Measure at scrape time. Dispatch runs every 10 s but Alloy scrapes every 30 s,
+# so time() would count the delay to the next scrape as stalled work.
+groups:
+  - name: fire-watch-loops
+    interval: 15s
+    rules:
+      - alert: CriticalWorkerLoopStalled
+        expr: timestamp(fw_loop_interval_seconds) - (fw_loop_last_success_timestamp{loop=~"ingest|dispatch|alert_evaluation|identity"} or fw_loop_started_timestamp_seconds{loop=~"ingest|dispatch|alert_evaluation|identity"}) > 3 * fw_loop_interval_seconds
+        for: 0m
+        labels:
+          severity: critical
+          page: 'true'
+        annotations:
+          summary: 'Worker loop {{ $labels.loop }} has gone three intervals without a successful run'

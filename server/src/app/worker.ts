@@ -61,7 +61,7 @@ import {
   reportAlertEvaluationDisabled,
 } from './alert-evaluation-reporter.js';
 import { wireAlertEvaluation } from './alert-evaluation-wiring.js';
-import { ConfigError, describeConfig, loadConfig, type ServerConfig } from './config.js';
+import { ConfigError, describeConfig, loadWorkerConfig, type ServerConfig } from './config.js';
 import { reportCycle } from './cycle-reporter.js';
 import {
   FIRE_OUTLINE_INTERVAL_MS,
@@ -121,8 +121,6 @@ import {
   wireRefreshJobs,
 } from './refresh-wiring.js';
 
-const APPLICATION_NAME = 'fire-watch-worker';
-
 /** A misconfiguration is not a data problem, and the exit code says which one it was. */
 const EXIT_MISCONFIGURED = 2;
 
@@ -134,7 +132,7 @@ const EXIT_MISCONFIGURED = 2;
 const log = processLog();
 
 async function main(): Promise<number> {
-  const config = loadConfig(process.env, APPLICATION_NAME);
+  const config = loadWorkerConfig(process.env);
   log.note({ starting: describeConfig(config) });
 
   const pool = createPgPool({

@@ -11,7 +11,7 @@ import type { IngestCycleReport } from '../core/ingest/ingest-cycle.js';
 import { META_ALERT_KEYS, type MetaAlertKey } from '../core/monitoring/meta-alert-params.js';
 import type { MonitorCycleReport, MonitorReadingReport } from '../core/monitoring/monitor-cycle.js';
 import { VirtualClock } from '../core/ports/clock.js';
-import type { JobRun } from '../core/scheduler/repeating-job.js';
+import { runRepeatedly, type JobRun } from '../core/scheduler/repeating-job.js';
 import type { DispatchJobReport } from './dispatch-wiring.js';
 import {
   alertEvaluationObserver,
@@ -66,6 +66,55 @@ describe('observeSkip', () => {
 });
 
 describe('observeLoop', () => {
+  it('exports cadence before first completion and only advances success after a clean run and report', async () => {
+    const registry = createProcessMetrics();
+    const clock = new VirtualClock(AT);
+    const stop = new AbortController();
+    let cycle = 0;
+    const report = loopObserver(registry, () => {})('identity', async () => {
+      if (cycle === 3) await Promise.reject(new Error('report failed'));
+    });
+    const stats = await runRepeatedly({
+      clock,
+      intervalMs: 10000,
+      signal: stop.signal,
+      sleeper: {
+        sleep(ms) {
+          clock.advanceMs(ms);
+          return Promise.resolve();
+        },
+      },
+      lock: {
+        async runExclusive(body) {
+          cycle += 1;
+          if (cycle === 4) {
+            stop.abort();
+            return { acquired: false };
+          }
+          return { acquired: true, value: await body() };
+        },
+      },
+      run: async () => {
+        if (cycle === 1) {
+          const text = await registry.render();
+          expect(text).toContain(
+            `fw_loop_started_timestamp_seconds{loop="identity"} ${String(AT / 1000)}\n`,
+          );
+          expect(text).toContain('fw_loop_interval_seconds{loop="identity"} 10\n');
+          expect(text).not.toContain('fw_loop_last_success_timestamp{loop=');
+        }
+        if (cycle === 2) throw new Error('work failed');
+        clock.advanceMs(500);
+      },
+      report,
+    });
+    expect(stats).toMatchObject({ runs: 3, failures: 2, skipped: 1 });
+    const text = await registry.render();
+    expect(text).toContain(
+      `fw_loop_last_success_timestamp{loop="identity"} ${String(AT / 1000 + 0.5)}\n`,
+    );
+  });
+
   it('records runs, finish time and duration, then returns the reporter unchanged', async () => {
     const registry = createProcessMetrics();
     const report = vi.fn(() => Promise.resolve());
