@@ -2,6 +2,8 @@
  * Sign-in by email link (TASKS I1; review 05 §5.4.1 C1–C2): the request form at
  * `/sign-in`, and the landing page at `/sign-in/continue` that finishes signing in.
  *
+ * I3 uses the same landing path for a separate, explicit channel confirmation.
+ *
  * Lazy: both pages are one chunk (CI-12 lazy role `page`), loaded only when a reader opens
  * one of these routes.
  *
@@ -17,7 +19,7 @@
  */
 
 import type { ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 import type {
   ContinueOutcome,
@@ -25,6 +27,7 @@ import type {
   RequestLinkOutcome,
   TakenToken,
 } from '../../core/auth/sign-in.js';
+import { confirmEmail, type ConfirmationResult } from '../../core/auth/confirm-email.js';
 import { SIGN_IN_PATH } from '../../core/auth/entry.js';
 import type { Messages } from '../../core/i18n/messages.js';
 import { authClient, consumeSignInToken, noteSession, refreshSession } from '../auth.js';
@@ -219,6 +222,63 @@ function refusalLine(messages: Messages, reason: LinkRefusal): string {
 
 type ContinueState = { readonly kind: 'ready' } | { readonly kind: 'working' } | ContinueOutcome;
 
+const confirmationCopy: Record<ConfirmationResult | 'working', string> = {
+  working: 'Confirming…',
+  confirmed: 'Email alerts confirmed. This does not sign you in.',
+  expired: 'This link has expired. Request a new confirmation email.',
+  used: 'This link was already used.',
+  replaced: 'Use the newest confirmation email.',
+  removed: 'This alert channel was removed.',
+  invalid: 'This confirmation link is invalid.',
+  unavailable: 'Email confirmation is unavailable here.',
+  failed: 'Could not verify the result. Check your alert settings before trying again.',
+};
+
+function EmailConfirmation({ token }: { token: string | null }) {
+  const [result, setResult] = useState<ConfirmationResult | 'working' | null>(
+    token === null ? 'invalid' : null,
+  );
+  const started = useRef(false);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => {
+      pending.current?.abort();
+      pending.current = null;
+    },
+    [],
+  );
+  const submit = () => {
+    if (!token || started.current) return;
+    started.current = true;
+    const controller = new AbortController();
+    pending.current = controller;
+    setResult('working');
+    const timeout = window.setTimeout(() => controller.abort(), 15000);
+    void confirmEmail(token, controller.signal).then((outcome) => {
+      window.clearTimeout(timeout);
+      if (pending.current === controller) setResult(outcome);
+    });
+  };
+  return (
+    <article lang="en" class="page auth-page email-confirmation" data-ready="">
+      <h1>Confirm email alerts</h1>
+      {result === null ? (
+        <>
+          <p>
+            Only confirm if you asked Fire Watch to send alerts to this email address. Otherwise
+            close this page.
+          </p>
+          <button type="button" class="button-primary" onClick={submit}>
+            Confirm
+          </button>
+        </>
+      ) : (
+        <p role="status">{confirmationCopy[result]}</p>
+      )}
+    </article>
+  );
+}
+
 export function SignInContinuePage() {
   const { messages } = useApp();
   useReferrerPolicy();
@@ -240,6 +300,10 @@ export function SignInContinuePage() {
       setState(outcome);
     });
   };
+
+  if (taken.kind === 'email-confirmation' && probe !== 'probing' && probe !== 'unavailable') {
+    return <EmailConfirmation token={taken.token} />;
+  }
 
   const requestNew = (
     <a class="back-link" href={SIGN_IN_PATH}>

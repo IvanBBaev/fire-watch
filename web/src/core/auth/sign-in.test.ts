@@ -62,6 +62,28 @@ describe('takeSignInToken', () => {
     expect(history.urls.join()).not.toContain(TOKEN);
   });
 
+  it('isolates channel consent and clears mixed or malformed links without a usable token', () => {
+    const token = 'c'.repeat(43);
+    const channel = 'confirm-email=' + token;
+    for (const fragment of [
+      channel,
+      channel + '&token=' + TOKEN,
+      'token=' + TOKEN + '&' + channel,
+      channel + '&' + channel,
+      'confirm-email=',
+      'confirm-email=short',
+    ]) {
+      const history = historySpy();
+      expect(
+        takeSignInToken(
+          { pathname: '/settings', search: '?lang=en', hash: '#' + fragment },
+          history,
+        ),
+      ).toEqual({ kind: 'email-confirmation', token: fragment === channel ? token : null });
+      expect(history.urls).toEqual([SIGN_IN_CONTINUE_PATH]);
+    }
+  });
+
   it('keeps the query and every other fragment member', () => {
     const history = historySpy();
     takeSignInToken(

@@ -33,19 +33,29 @@ export interface HistoryLike {
 export type TakenToken =
   | { readonly kind: 'none' }
   | { readonly kind: 'token'; readonly token: string }
+  | { readonly kind: 'email-confirmation'; readonly token: string | null }
   | { readonly kind: 'malformed' };
 
 /**
- * Read the sign-in token out of the URL fragment and remove it from the URL, in one
- * synchronous step. When there is no `token=` member, the URL is left exactly as it is.
+ * Read a sign-in or email confirmation token out of the URL fragment and remove it from the URL, in one
+ * synchronous step. When there is no sign-in or channel member, the URL is left exactly as it is.
  *
- * The rewritten URL keeps the query and every other fragment member, and moves the
+ * Channel links discard the entire query and fragment. For sign-in, the rewritten URL keeps the query and every other fragment member, and moves the
  * reader to {@link SIGN_IN_CONTINUE_PATH} whatever path the link pointed at, so the
  * landing path configured on the server cannot strand a token on a page that ignores it.
  */
 export function takeSignInToken(location: LocationLike, history: HistoryLike): TakenToken {
   const fragment = location.hash.startsWith('#') ? location.hash.slice(1) : location.hash;
   if (fragment === '') return { kind: 'none' };
+  // A channel link is a distinct, single-purpose fragment. Reject mixed links
+  // before the sign-in parser sees them and discard every fragment member.
+  if (/(?:^|&)confirm-email=/u.test(fragment)) {
+    history.replaceState(null, '', SIGN_IN_CONTINUE_PATH);
+    return {
+      kind: 'email-confirmation',
+      token: /^confirm-email=([A-Za-z0-9_-]{43})$/u.exec(fragment)?.[1] ?? null,
+    };
+  }
   const members = fragment.split('&');
   const tokenMembers = members.filter((member) => member.startsWith(TOKEN_MEMBER));
   if (tokenMembers.length === 0) return { kind: 'none' };

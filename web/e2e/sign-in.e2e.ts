@@ -75,6 +75,7 @@ const SCENARIO = { timeout: within(SCENARIO_BOUND_MS) } as const;
 const BANNER_SELECTOR = '.fw-banner[role="status"]';
 const AUTH_PREFIX = '/api/v1/auth/';
 const ACCOUNT_PATH = '/api/v1/account';
+const CONFIRM_EMAIL_PATH = '/api/v1/channels/email/confirm';
 const EXPORT_PATH = ACCOUNT_PATH + '/export';
 const TEST_ZONE = '12345678-0000-4000-8000-000000000001';
 
@@ -216,6 +217,11 @@ async function startAuthProxy(upstream: string): Promise<AuthProxy> {
         body,
       });
       const path = url.split('?')[0] ?? url;
+      if (mode.kind === 'enabled' && path === CONFIRM_EMAIL_PATH && incoming.method === 'POST') {
+        response.writeHead(200, { 'content-type': 'application/json' });
+        response.end(JSON.stringify({ status: 'confirmed', channel_id: TEST_ZONE }));
+        return;
+      }
       if (session.signedIn && path === '/api/zones/choices') {
         response.writeHead(200, { 'content-type': 'application/json' });
         response.end(JSON.stringify({ zones: [] }));
@@ -403,6 +409,51 @@ async function clickButton(page: InstrumentedPage, label: string): Promise<void>
   }
   throw new Error(`e2e: no button labelled "${label}"`);
 }
+
+describe('I3 email confirmation', SCENARIO, () => {
+  it('cleans the link before fetch and only confirms on explicit consent, without signing in', async () => {
+    const session = await open({ kind: 'enabled' });
+    const { proxy, page } = session;
+    const tab = page.page;
+    const channel = 'x'.repeat(43);
+    const wait = { timeout: within(PAGE_BOUND_MS) };
+    const confirmations = () => proxy.requests.filter((r) => r.url === CONFIRM_EMAIL_PATH);
+    await tab.goto(proxy.baseUrl + '/settings#confirm-email=' + channel, {
+      ...wait,
+      waitUntil: 'load',
+    });
+    await tab.waitForSelector('.email-confirmation button', wait);
+    expect(tab.url()).toBe(proxy.baseUrl + '/sign-in/continue');
+    const events = await session.events();
+    expect(events[0]?.kind).toBe('replaceState');
+    for (const event of events) {
+      expect(event.target).not.toContain(channel);
+      if (event.kind === 'fetch') expect(event.href).not.toContain(channel);
+    }
+    expect(confirmations()).toHaveLength(0);
+    await tab.click('.email-confirmation button');
+    await tab.waitForFunction(
+      () =>
+        document
+          .querySelector('.email-confirmation [role=status]')
+          ?.textContent?.includes('Email alerts confirmed') === true,
+      wait,
+    );
+    await tab.reload({ ...wait, waitUntil: 'load' });
+    await tab.waitForSelector(READY, wait);
+    expect(await tab.$('.email-confirmation')).toBeNull();
+    expect(confirmations()).toHaveLength(1);
+    const [post] = confirmations();
+    expect(post?.method).toBe('POST');
+    expect(post?.headers['origin']).toBe(proxy.baseUrl);
+    expect(JSON.parse(post?.body ?? '')).toStrictEqual({ token: channel });
+    expect(authRequests(proxy, 'continue')).toHaveLength(0);
+    for (const request of proxy.requests) {
+      expect(JSON.stringify([request.url, request.headers])).not.toContain(channel);
+      if (request !== post) expect(request.body).not.toContain(channel);
+    }
+  });
+});
 
 describe('I1 sign-in — token hygiene', SCENARIO, () => {
   it('strips the token before any request, sends it only to continue, and only on Continue', async () => {
