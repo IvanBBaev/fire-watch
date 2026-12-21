@@ -546,6 +546,22 @@ button {
 
 /* V2-A1 playback: the scrubber shares the Layers panel's frame. The slider spans the panel
    and is a full tap target tall; the buttons wrap at 360 px or 200 % text. */
+.playback-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  padding: 0.25rem 0.75rem;
+  background: var(--color-badge-bg);
+  color: var(--color-badge-text);
+  overflow-wrap: anywhere;
+}
+
+.map-control[aria-controls='fw-playback-panel'][aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
 .playback-scrubber {
   margin-top: 0.25rem;
 }

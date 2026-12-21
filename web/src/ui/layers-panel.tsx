@@ -25,6 +25,7 @@ import type { Locale } from '../core/types.js';
 import { WIND_SPEED_CLASSES, type WindOverlayBody } from '../core/wind.js';
 import { useApp } from './context.js';
 import { FireOutlineLegend } from './fire-outline-legend.js';
+import { playbackActive } from './playback.js';
 import { firmsCreditText } from './fire-outlines.js';
 import { BasemapChoice } from './imagery-toggle.js';
 import { SwathLegend } from './pass-swaths-option.js';
@@ -273,7 +274,9 @@ export function LayersPanel() {
       <fieldset class="layers-group">
         <legend class="layers-group-title">{messages.layers.overlaysTitle}</legend>
         {OVERLAY_IDS.map((id) => {
-          const on = chosen.includes(id);
+          const paused =
+            playbackActive.value && (id === 'outlines' || id === 'lightning' || id === 'swaths');
+          const on = !paused && chosen.includes(id);
           const noteId = `${LAYERS_PANEL_ID}-${id}-note`;
           return (
             <div key={id} class="layers-overlay">
@@ -281,6 +284,7 @@ export function LayersPanel() {
                 <input
                   type="checkbox"
                   checked={on}
+                  disabled={paused}
                   aria-describedby={noteId}
                   onChange={() => {
                     toggleOverlay(id);
@@ -289,7 +293,7 @@ export function LayersPanel() {
                 <span>{messages.layers[OVERLAY_LABEL[id]]}</span>
               </label>
               <p id={noteId} class="layers-note">
-                {messages.layers[OVERLAY_NOTE[id]]}
+                {paused ? messages.playback.title : messages.layers[OVERLAY_NOTE[id]]}
               </p>
               {on && id === 'fwi' ? <FwiLegend messages={messages} /> : null}
               {on && id === 'fwi' ? <FwiDayPicker messages={messages} /> : null}

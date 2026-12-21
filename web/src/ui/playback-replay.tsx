@@ -181,6 +181,33 @@ function usePlayLoop(playing: boolean, speed: PlaybackSpeed): void {
   }, [playing, speed]);
 }
 
+/** Only the map is historical. The feed and its freshness banner still track live data. */
+export function ReplayTimeStrip({ snapshotAt }: { readonly snapshotAt: string | null }) {
+  const { messages, locale } = useApp();
+  const body = playbackBody.value;
+  if (body === null) return null;
+  const time = formatShortDateTimeSofia(
+    new Date(cursorInstantMs(body, playbackCursor.value)).toISOString(),
+    locale,
+  );
+  return (
+    <div class="playback-strip">
+      <strong>
+        {messages.nav.map} · {messages.playback.toggle} · {messages.playback.cursorAt(time)}
+      </strong>
+      {snapshotAt !== null && (
+        <span>
+          {messages.nav.list} ·{' '}
+          <time dateTime={snapshotAt}>{formatShortDateTimeSofia(snapshotAt, locale)}</time>
+        </span>
+      )}
+      <button type="button" class="map-control" onClick={stopPlayback}>
+        {messages.playback.backToLive}
+      </button>
+    </div>
+  );
+}
+
 function Scrubber({ range, body }: { readonly range: HistoryRange; readonly body: HistoryBody }) {
   const { messages, locale, clock } = useApp();
   const cursor = playbackCursor.value;

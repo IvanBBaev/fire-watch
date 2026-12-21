@@ -94,7 +94,7 @@ export function MapPane({ selectedId }: { readonly selectedId: string | null }) 
   const effisDrawRef = useRef(effisDraw);
   effisDrawRef.current = effisDraw;
   // V2-A1: a replayed window, or `null` for live. While one is on screen the overlays whose
-  // meaning is "now" (swaths, lightning) step aside, so the map never mixes two times.
+  // meaning is "now" (swaths, lightning, outlines) step aside, so the map never mixes two times.
   const playbackDraw = usePlaybackDraw();
   const playbackDrawRef = useRef(playbackDraw);
   playbackDrawRef.current = playbackDraw;
@@ -110,7 +110,8 @@ export function MapPane({ selectedId }: { readonly selectedId: string | null }) 
   const lightningDrawRef = useRef(lightningDraw);
   lightningDrawRef.current = lightningDraw;
   // The V2-A4 estimated outlines, drawn while chosen.
-  const fireOutlineDraw = useFireOutlineDraw();
+  const liveOutlines = useFireOutlineDraw();
+  const fireOutlineDraw = replaying ? null : liveOutlines;
   const fireOutlineDrawRef = useRef(fireOutlineDraw);
   fireOutlineDrawRef.current = fireOutlineDraw;
 

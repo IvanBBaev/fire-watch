@@ -267,6 +267,58 @@ afterEach(async () => {
 });
 
 describe('CI-7 map roadmap (F10–F13)', () => {
+  it('keeps replay time visible when closed and restores live outlines only on exit', async () => {
+    const loadable = await startLoadableBasemap();
+    cleanups.push(() => loadable.basemap.close());
+    const { page } = await boot({
+      path: '/#ov=outlines',
+      page: () => loadable.pageOptions,
+      beforeGoto: enableMapInspection,
+    });
+    const tab = page.page;
+    const toggle = 'button[aria-controls="fw-playback-panel"]';
+    const outlines = 'estimated-outlines-line';
+    await until(async () => (await readMap(tab))?.layers.includes(outlines) === true, {
+      timeoutMs: 15_000,
+      what: 'the live outline layer',
+    });
+    await tab.click(toggle);
+    const range = '#fw-playback-panel input[type="radio"]';
+    await tab.waitForSelector(range, { visible: true });
+    await tab.click(range);
+    const slider = '#fw-playback-panel .playback-slider';
+    await tab.waitForSelector(slider, { visible: true });
+    await tab.focus(slider);
+    await tab.keyboard.press('ArrowLeft');
+    const time = await tab.$eval(slider, (el) => el.getAttribute('aria-valuetext'));
+    await tab.click(toggle);
+    expect(await tab.$(toggle + '[aria-expanded="false"][aria-pressed="true"]')).not.toBeNull();
+    expect(time).toBeTruthy();
+    expect(await text(tab, '.playback-strip')).toContain(time);
+    expect(await tab.$('.playback-strip time[datetime]')).not.toBeNull();
+    await tab.click('button[aria-controls="fw-layers-panel"]');
+    await tab.waitForSelector('#fw-layers-panel input:disabled', { visible: true });
+    expect(await tab.$$('#fw-layers-panel input:disabled')).toHaveLength(3);
+    await until(
+      async () => {
+        const layers = (await readMap(tab))?.layers;
+        return layers?.includes('fire-playback') === true && !layers.includes(outlines);
+      },
+      { timeoutMs: 10_000, what: 'replay without live outlines' },
+    );
+    await tab.click('.playback-strip button');
+    await until(
+      async () => {
+        const layers = (await readMap(tab))?.layers;
+        return layers?.includes(outlines) === true && !layers.includes('fire-playback');
+      },
+      { timeoutMs: 10_000, what: 'restored live outlines' },
+    );
+    expect(await tab.$('.playback-strip')).toBeNull();
+    expect(await tab.$(toggle + '[aria-pressed="false"]')).not.toBeNull();
+    await expectQuietPage(page);
+  });
+
   it('renders within the 4G budget when the client-config body stalls', async () => {
     const loadable = await startLoadableBasemap();
     cleanups.push(() => loadable.basemap.close());

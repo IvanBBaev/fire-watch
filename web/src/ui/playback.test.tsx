@@ -26,7 +26,13 @@ import {
 import type { FireEventStore } from '../core/types.js';
 import { AppContext, type AppServices } from './context.js';
 import { layersPanelOpen, resetOverlaysForTest, setLayersPanelOpen } from './layers.js';
-import { PLAYBACK_PANEL_ID, PlaybackPanel, setPlaybackPanelOpen } from './playback-panel.js';
+import {
+  PLAYBACK_PANEL_ID,
+  PlaybackPanel,
+  PlaybackStrip,
+  PlaybackToggle,
+  setPlaybackPanelOpen,
+} from './playback-panel.js';
 import {
   playbackActive,
   playbackBody,
@@ -439,6 +445,31 @@ describe('the panel', () => {
       stop();
     },
   );
+
+  it('keeps the replay time and exit available after closing the panel', async () => {
+    const stop = sync(fixtureDeps());
+    startPlayback('24h');
+    await settle();
+    setPlaybackPanelOpen(false);
+    const render = async () =>
+      (
+        await prerender(
+          <AppContext.Provider value={services(en)}>
+            <PlaybackToggle />
+            <PlaybackStrip snapshotAt="2026-10-10T12:00:00Z" />
+          </AppContext.Provider>,
+        )
+      ).html;
+    const active = await render();
+    expect(active).toContain('aria-pressed="true"');
+    expect(active).toContain('aria-expanded="false"');
+    expect(active).toContain(en.playback.backToLive);
+    expect(active).toContain('Detections up to');
+    expect(active).toContain('2026-10-10T12:00:00Z');
+    stopPlayback();
+    expect(await render()).not.toContain('playback-strip');
+    stop();
+  });
 
   it('shows the honest line for an unavailable window', async () => {
     const stop = sync(deps(() => new Response('', { status: 500 })));

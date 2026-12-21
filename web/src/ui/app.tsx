@@ -54,6 +54,7 @@ const StaffCurationPage = lazy(() =>
 );
 import type { AppServices } from './context.js';
 import { AppContext } from './context.js';
+import { PlaybackStrip } from './playback-panel.js';
 import { MapPane } from './map-pane.js';
 import { NewSignalsCounter } from './new-signals-counter.js';
 import { liveFragmentState, repairAppFragment } from './url-state.js';
@@ -142,6 +143,7 @@ function Shell({ services }: { readonly services: AppServices }) {
       <DemoDataNotice config={config} messages={messages} />
       {/* The one degraded-state slot — two simultaneous banners is a regression. */}
       <BannerSlot state={state} serverNowMs={nowMs} messages={messages} locale={locale} />
+      {withMap && <PlaybackStrip snapshotAt={state.lastSnapshotAt} />}
       <main class={`shell-main${withMap ? ' with-map' : ''}`}>
         {withMap && (
           <div class="map-pane-wrap">

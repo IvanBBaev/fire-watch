@@ -15,7 +15,7 @@ import { useEffect } from 'preact/hooks';
 
 import { useApp } from './context.js';
 import { setLayersPanelOpen } from './layers.js';
-import { playbackPanelOpen } from './playback.js';
+import { playbackActive, playbackPanelOpen } from './playback.js';
 import { loadReplayModule, replayModule } from './playback-loader.js';
 
 export const PLAYBACK_PANEL_ID = 'fw-playback-panel';
@@ -34,6 +34,7 @@ export function PlaybackToggle() {
       type="button"
       class="map-control"
       aria-expanded={open}
+      aria-pressed={playbackActive.value}
       aria-controls={PLAYBACK_PANEL_ID}
       onClick={() => {
         setPlaybackPanelOpen(!open);
@@ -42,6 +43,12 @@ export function PlaybackToggle() {
       {messages.playback.toggle}
     </button>
   );
+}
+
+/** Outside the scrollable controls so closing the disclosure cannot hide the time. */
+export function PlaybackStrip({ snapshotAt }: { readonly snapshotAt: string | null }) {
+  const Strip = replayModule.value?.ReplayTimeStrip;
+  return playbackActive.value && Strip ? <Strip snapshotAt={snapshotAt} /> : null;
 }
 
 export function PlaybackPanel() {
