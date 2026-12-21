@@ -141,6 +141,10 @@ describe.skipIf(!hasDocker)('account routes through the production wiring', () =
     });
     expect(created.statusCode).toBe(201);
     const zoneId = created.json<{ zone: { id: string } }>().zone.id;
+    const choices = (cookie: string) =>
+      server.inject({ method: 'GET', url: '/api/zones/choices', headers: { cookie } });
+    expect((await choices(owner.cookie)).json()).toEqual({ zones: [{ id: zoneId, name: 'Home' }] });
+    expect((await choices(other.cookie)).json()).toEqual({ zones: [] });
     const read = (cookie: string, id = zoneId, publicId = 'fw-2026-h7abc') =>
       server.inject({
         method: 'GET',

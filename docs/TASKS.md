@@ -2500,7 +2500,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   *2026-09-25 — decision log built, still unticked: migration **014** `alert_decision_log` (append-only for `fire_watch_app`, zone ON DELETE CASCADE, backup class personal, unique per zone/event/trigger seq/pass, code + reason + `rule_version`, no score or copy), written in the evaluation loop's D1 transaction; `explainPersisted` rebuilds all 13 defer/suppress branches from it. Erasure plan v3, account export and an unarmed purge (`purge_alert_decision_log`) cover it. Not yet: HTTP route (founder), seed-pass logging, retention, migration 014 on Postgres.*
   *2026-09-25 — seed-pass logging done: `createWatchZone` writes one `alert_decision_log` row per seed candidate (seed/suppress, reason, rule version, `fire_event_id`, seq, `pass='zone_creation'`) in the zone-creation transaction; nothing is logged if the upsert fails; entries carry no coordinate or distance.*
   *2026-10-30 — ship, not descope; shape ruled (data-policy H7). The route is FD-1.*
-  *2026-12-21 — FD-1 serves the latest logged decision for a live zone owned by the session. Web presentation remains open.*
+  *2026-12-21 — FD-1 serves the latest logged decision for a live zone owned by the session. The live event page now offers a signed-in checker. Zone choices contain only IDs and names. English draft copy covers all logged codes and missing decisions. Bulgarian localization, copy approval and direct notification links remain open.*
 - [ ] **H8 — Shadow-diff machinery as code.** Spec: A8. Needs: H1–H4.
   `events_shadow`/`alerts_shadow`, nightly diff report, fixture-refresh policy,
   "what you would have received" beta UI hook. **Done when:** one nightly report

@@ -113,6 +113,17 @@ describe('sessions', () => {
   });
 });
 
+describe('GET /api/zones/choices', () => {
+  it('requires a session and returns only private labels for the checker', async () => {
+    const { app } = build();
+    const url = '/api/zones/choices';
+    expect((await app.inject({ method: 'GET', url })).statusCode).toBe(401);
+    const result = await app.inject({ method: 'GET', url, headers: { cookie: COOKIE } });
+    expect(result.headers['cache-control']).toBe('private, no-store');
+    expect(result.json()).toStrictEqual({ zones: [{ id: ZONE, name: 'Home' }] });
+  });
+});
+
 describe(`GET ${ZONES_PATH}`, () => {
   it('lists the account’s zones with their stored centres, snake_case', async () => {
     const { app } = build();

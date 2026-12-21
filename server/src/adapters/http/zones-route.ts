@@ -22,6 +22,7 @@
  * CORS keeps a cross-site script from reading the answer.
  */
 
+import { EXPLANATION_PATH, ZONE_CHOICES_PATH } from '@fire-watch/contracts';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import type { AuthenticatedSession } from '../../core/auth/sign-in.js';
@@ -45,7 +46,7 @@ import {
 import { readSessionCookie } from './session-cookie.js';
 
 export const ZONES_PATH = '/api/v1/zones';
-export const EXPLANATION_PATH = '/api/zones/:zoneId/events/:publicId/explanation';
+export { EXPLANATION_PATH } from '@fire-watch/contracts';
 export const ZONE_PATH = '/api/v1/zones/:id';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -91,7 +92,16 @@ export function registerZonesRoutes(app: FastifyInstance, deps: ZonesRouteDeps):
       next();
     });
 
+    // The event checker needs names only. Never send the saved centre or thresholds.
+    scope.get(ZONE_CHOICES_PATH, async (request, reply) => {
+      reply.header('cache-control', 'private, no-store');
+      const { accountId } = await requireSession(request, reply, deps);
+      const zones = await deps.list(accountId);
+      return reply.send({ zones: zones.map(({ zoneId, name }) => ({ id: zoneId, name })) });
+    });
+
     scope.get(ZONES_PATH, async (request, reply) => {
+      reply.header('cache-control', 'private, no-store');
       const { accountId } = await requireSession(request, reply, deps);
       const zones = await deps.list(accountId);
       return reply.send({ zones: zones.map(toDocument) });

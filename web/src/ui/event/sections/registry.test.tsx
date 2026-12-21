@@ -77,6 +77,7 @@ describe('event section registry', () => {
   it('finds the existing sections at their slots, in order', () => {
     expect(EVENT_SECTIONS.map(({ slot, name }) => `${String(slot)}-${name}`)).toEqual([
       '50-where',
+      '75-alert-decision',
       '100-static-source',
       '200-protected-site',
       '300-land-cover',

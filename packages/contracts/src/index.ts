@@ -273,3 +273,10 @@ export {
   type OutlineSeriesDocument,
   type OutlineSeriesPointWire,
 } from './outline-series.js';
+
+export {
+  EXPLANATION_CODES,
+  type ExplanationCode,
+  ZONE_CHOICES_PATH,
+  EXPLANATION_PATH,
+} from './alert-explanation.js';
