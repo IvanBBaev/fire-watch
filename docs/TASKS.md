@@ -182,6 +182,12 @@ when deferred → due; struck through or moved to the WORKLOG when taken):**
 *2026-10-30 — the founder delegated every decision analysis can settle. The records are in
 `docs/decisions/founder-2026-10-30/` (one file per domain); each struck line names its row.*
 
+[Decision batch 1](decisions/batches/2026-11-02.md) reconciles the overdue
+items below with review 26 Q1–Q7. Q1 and Q3 follow R5-1, R5-6 and R5-2.
+Q2 still needs Day 0 evidence. GP-12 settles the 2026 call only. The 2027
+target (Q6), default policy (Q4), proposed CP2 amendment (Q5) and reporting
+format (Q7) remain open. [Batch procedure](decisions/batches/README.md).
+
 - ~~ADR-002 A2.3(3)'s FER exclusion contradicts itself: removing the 14-day
   unobservability closures from the numerator **only**, while leaving them in the
   denominator, *lowers* FER — the flattery the same sentence forbids. Implemented as the
@@ -2765,7 +2771,7 @@ The open programming work across this track and Group FD is ordered in Group ENG
 - [x] **R5-PROD-1 — Written V2/V3 feature freeze, enforced by the claim tool.** Spec: review 26 E-1, E-10. Writes: `docs/V2-FEATURES.md` §7, `docs/V3-FEATURES.md` §7, `docs/V3-WORKPLAN.md` §2 (freeze block, unstarted rows → `frozen`), the start-on-roadmap claim filter. Done when: `scan` on V3-WORKPLAN reports 0 free rows and the freeze block names its lift condition. Est: 1.5 h. Status: blocked-owner. *2026-10-30 — done: freeze blocks in V2 §7, V3 §7 and V3-WORKPLAN §2, with 17 rows set to `frozen`. `scan` reports 0 free rows; no claim-filter change was needed, because the script hands out only `todo` (`docs/decisions/founder-2026-10-30/round5.md` R5-1).*
 - [ ] **R5-PROD-2 — Day 0: accounts, host and backfill started.** Spec: review 26 E-2. Writes: `docs/EXTERNAL-ACCOUNTS.md` (DPA/date columns), `docs/data/DATASETS.md` DS-1 "Fetched". Done when: MAP_KEY, VM, R2, healthchecks and mail sender exist; the DS-1 manifest shows ≥ 1 verified chunk; the ЕООД filing date is recorded. Est: 1 h (agent follow-through). Status: blocked-owner.
 - [x] **R5-PROD-3 — CP1 missed-report and CP1′ protocol.** Spec: review 26 E-3. Writes: `docs/reports/2026-10-31-cp1.md`, `docs/reports/cp1-prime-protocol.md`, `docs/GATES.md` §4 (link + CP1′ date). Done when: both files are committed, GATES §4 links them, and the protocol names its seasons and excludes the 2025 test season unless Q3 says otherwise. Est: 3 h. Status: open. *2026-10-30 — done: `docs/reports/cp1-2026-10-31.md` and `docs/reports/cp1-prime-protocol.md`, linked from GATES §4 CP1′. 2025 is excluded (R5-2).*
-- [ ] **R5-PROD-4 — Weekly founder decision batches.** Spec: review 26 E-4, §5.3. Writes: `docs/decisions/batches/README.md`, `docs/decisions/batches/2026-11-02.md`, `docs/TASKS.md` §1 (pointer). Done when: batch 1 holds the six past-due §1 items and this review's Q1–Q7 in the §5.3 row format, and each answered row is reflected back in TASKS §1. Est: 2 h. Status: open.
+- [x] **R5-PROD-4 — Weekly founder decision batches.** Spec: review 26 E-4, §5.3. Writes: `docs/decisions/batches/README.md`, `docs/decisions/batches/2026-11-02.md`, `docs/TASKS.md` §1 (pointer). Done when: batch 1 holds the six past-due §1 items and this review's Q1–Q7 in the §5.3 row format, and each answered row is reflected back in TASKS §1. Est: 2 h. Status: done 2026-12-21. Batch 1 reconciled with §1. Q4 remains open.
 - [ ] **R5-PROD-5 — Three-number release signal with remote CI state.** Spec: review 26 E-5, E-9. Writes: the release-progress script and block in `docs/TASKS.md` lines 10–120. Done when: the block shows built / proven-on-host / founder-accepted, off-release hours for V2/V3, the last `main` CI run id and conclusion, and generated backlog counts; `[~]` marks built-unticked rows. Est: 4 h. Status: open.
 - [ ] **R5-PROD-6 — K1 long poles: I2 zones, sign-up UI, PWA shell, mail sender on host.** Spec: review 26 E-6. Writes: per TASKS I2, I-track sign-up, F-track PWA rows. Done when: a test user on the host can store a zone and receive a test alert by mail, by 28 Feb 2027. Est: 60 h. Status: blocked-external.
 - [ ] **R5-PROD-7 — Beta recruitment plan.** Spec: review 26 E-6, §5.5. Writes: `docs/BETA-PLAN.md`. Done when: channels, consent text, a weekly target curve to 500 and the Q5 partial-miss rule are written and founder-signed. Est: 2 h + 4 fh. Status: blocked-owner.
