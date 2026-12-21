@@ -16,11 +16,16 @@ instead of writing.*
 | | |
 |---|---|
 | Release target | `public launch, May 2027` — all GATES §3 launch gates green, CP2 recorded (IMPLEMENTATION-PLAN WP9) (current version `0.0.0`) |
-| Progress | **71.9 %** — 442.4 h of 615 h earned |
-| Remaining | **172.6 h** Opus 5.5 (31.5 h workable now, 141.1 h blocked) |
-| Blocked by | external accounts/hosts (FIRMS MAP_KEY, Hetzner VM + staging, R2/Cloudflare, EUMETSAT/LSA SAF, CORINE/CDS, VAPID, domain); founder decisions (copy keys, thresholds, D-track fixture picks, FIT_DECISIONS, H4 breaker floor); legal (ЕООД, lawyer, DPAs); the live 2026/2027 seasons (CP1, live shadow, beta cohort) |
+| Progress | **75.3 %** — 462.8 h of 615 h earned |
+| Remaining | **152.2 h** Opus 5.5 (9.1 h classified open, 143.1 h blocked) |
+| Blocked by | external accounts/hosts (FIRMS MAP_KEY, Hetzner VM + staging, R2/Cloudflare, EUMETSAT/LSA SAF, CORINE/CDS, VAPID, domain); founder decisions (copy keys, thresholds, withdrawal copy, beta criteria); legal (ЕООД, lawyer, DPAs); the live 2026/2027 seasons (CP1, live shadow, beta cohort) |
 | Calibration | WORKLOG 2026-10: C1 config digest ≈ 2–3 h, H5 SES/SNS hook ≈ 3–4 h, D7 fit machinery ≈ 6–8 h, wave-6/7 slices ≈ 1–2 h each; map items F14–F18 ≈ 4–8 h each |
-| Updated | 2026-10-13 at `fb97640` |
+| Main CI | [50805345704](https://github.com/IvanBBaev/fire-watch/actions/runs/50805345704) succeeded at `30e2e1d` |
+| Updated | 2026-12-21 at `30e2e1d` |
+
+The percentage measures the estimated work recorded in this table. It excludes
+V2/V3 and does not establish host readiness or founder acceptance. The reporting
+proposal in [batch 1, Q7](decisions/batches/2026-11-02.md) remains open.
 
 Partially built unticked tasks are split: their committed, green parts are earned in
 the per-track `*-built` rows; each task's remainder is its own row. `L*` rows are
@@ -48,12 +53,12 @@ GATES §3 launch gates with no TASKS item yet.
 | K-built | Built, committed and green parts of unticked K2 | TASKS.md Track K status notes | `done` | 4.2 |
 | L-built | Built, committed and green parts of L14 (constellation replay machinery, `pnpm constellation-replay`), L15 (docs/EDITORIAL-STANDARD.md draft, curated-statement rules in contracts, staff curation routes + `/staff/curation` form with two-person approval, `pnpm curation-rehearsal` + Postgres rehearsal test) and L16 (accessibility statement draft, AT protocol in docs/accessibility/, axe-core sweep) | GATES.md §3 L-14, L-15, L-16 | `done` | 13.5 |
 | B8 | B8 remainder: real archive download — FIRMS MAP_KEY + archive host | TASKS.md:522 | `blocked-external` | 0.7 |
-| B9 | B9 remainder: first real VM run — Hetzner account + §9 delivery choice | TASKS.md:533 | `blocked-external` | 0.8 |
+| B9 | B9 remainder: first real VM run — Hetzner account (host delivery verified locally in B9-F1) | TASKS.md:533 | `blocked-external` | 0.8 |
 | C1 | C1 remainder: run on deployed VM — MAP_KEY + VM | TASKS.md:549 | `blocked-external` | 0.2 |
 | C3 | C3 remainder: real LSA SAF GEO ingest — EUMETSAT/LSA SAF credentials | TASKS.md:599 | `blocked-external` | 2.7 |
 | C3a | C3a remainder: real LSA-502 granule + worker wiring — LSA SAF credentials | TASKS.md:610 | `blocked-external` | 1.3 |
 | C4 | C4 remainder: VM recording run, serve TTL, healthchecks slug — VM + hc account | TASKS.md:618 | `blocked-external` | 0.8 |
-| C5 | C5 remainder: monitoring accounts, sweeper, WAL-lag — host + accounts (thresholds decided 2026-10-30) | TASKS.md:633 | `blocked-external` | 1.4 |
+| C5 | C5 remainder: monitoring accounts and WAL lag (approval sweep built) — host + accounts (thresholds decided 2026-10-30) | TASKS.md:633 | `blocked-external` | 1.4 |
 | C6 | C6 remainder: scratch-VM restore, R2, second copy — R2 + host; founder retention | TASKS.md:651 | `blocked-external` | 2.3 |
 | C7 | C7 remainder: dry-run on a real backfill month — needs B8 data | TASKS.md:674 | `blocked-external` | 0.4 |
 | C8 | C8 remainder: EFFIS/EUMETSAT licence text — Data Store registration; founder wording | TASKS.md:694 | `blocked-external` | 0.6 |
@@ -61,7 +66,7 @@ GATES §3 launch gates with no TASKS item yet.
 | D1 | D1 remainder: fixture half — D5 fixtures; the 19 decisions ruled 2026-10-30 (data-policy D1-a..h) | TASKS.md:792 | `blocked-owner` | 1.2 |
 | D4 | D4 remainder: WP1 validation on real arrival times — live data | TASKS.md:887 | `blocked-external` | 0.8 |
 | D5 | D5 remainder: recut S1/S2/S6 to the picked candidates (data-policy D5), S3/S4 — measured lag | TASKS.md:950 | `blocked-owner` | 3 |
-| D6 | D6 remainder: S10 re-authored 2026-10-30 (data-policy F16); withdrawn-alert copy gap left | TASKS.md:1042 | `todo` | 0.7 |
+| D6 | D6 remainder: English withdrawal draft implemented, localization and review pending | TASKS.md FD-6 | `blocked-owner` | 0.7 |
 | D7 | D7 remainder: real fit run, commit clustering_params_v2 — DS-1/DS-3 data (FIT_DECISIONS ratified 2026-10-30) | TASKS.md:1149 | `blocked-external` | 2.5 |
 | D8 | D8 remainder: shadow-PCR, real weekly report — EFFIS perimeters + live season | TASKS.md:1189 | `blocked-external` | 1.4 |
 | D10 | D10 remainder: CORINE, ERA5 cloud join, runtime consumer — CORINE/CDS accounts | TASKS.md:1310 | `blocked-external` | 7.2 |
@@ -90,7 +95,7 @@ GATES §3 launch gates with no TASKS item yet.
 | H8 | H8 remainder: nightly shadow report in staging — staging host | TASKS.md:2363 | `blocked-external` | 1 |
 | I1 | I1 remainder: OAuth, staff accounts, audit (mail sender/domain still founder; staff pure rules, staff storage, audit log and incident log (migration 026) WebAuthn (migration 027) and staff sessions, key removal and member changes (migration 029), TOTP sign-in, TOTP removal, wrong-code cap and off-boarding (migration 030), TOTP enrollment and the TOTP keyring env (migration 031) built 2026-10-22; re-admission of an off-boarded member built 2026-10-27) | TASKS.md:2382 | `open` | 6.3 |
 | I2 | I2 remainder: polygon edit, matcher — ЕООД before first stored zone (L-10) | TASKS.md:2395 | `blocked-owner` | 1.4 |
-| I3 | I3 remainder: mailer + Telegram bot wiring — founder bot identity + token | TASKS.md:2410 | `blocked-owner` | 2.5 |
+| I3 | I3 remainder: delivery activation and Telegram bot wiring — founder bot identity + token | TASKS.md:2410 | `blocked-owner` | 2.5 |
 | I4 | I4 remainder: staging erasure drill; erasure-ledger retention — counsel (retentions armed 2026-10-30) | TASKS.md:2427 | `blocked-external` | 0.8 |
 | I5 | I5 remainder: 29 keys, legal review — lawyer + controller entity | TASKS.md:2469 | `blocked-owner` | 1 |
 | I6 | I6 remainder: sign-offs — lawyer, signed DPAs, ЕООД, DPO | TASKS.md:2484 | `blocked-owner` | 2.5 |
@@ -98,7 +103,7 @@ GATES §3 launch gates with no TASKS item yet.
 | J1 | J1 remainder: synthetic canary probe off-box (thresholds armed 2026-10-30); meta-alert route built 2026-10-22 | TASKS.md:2506 | `open` | 2.8 |
 | J2 | J2 remainder: real RTO runs — staging + R2 | TASKS.md:2517 | `blocked-external` | 0.8 |
 | J3 | J3 remainder: season-tested runbook revision — season experience | TASKS.md:2522 | `blocked-external` | 1.2 |
-| J4 | J4 remainder: real deploy step, secrets — production host | TASKS.md:2532 | `blocked-external` | 1.8 |
+| J4 | J4 remainder: run the deploy workflow with production host settings | TASKS.md:2532 | `blocked-external` | 1.8 |
 | J5 | J5 remainder: status hosting, DNS/DMARC — real domain + status host | TASKS.md:2542 | `blocked-external` | 2 |
 | K2 | K2 remainder: staging behind Cloudflare, measured baseline — staging + CF + generators | TASKS.md:2550 | `blocked-external` | 2.8 |
 | D11 | CP1 evaluation run and dated report | TASKS.md:1325 | `blocked-external` | 8 |
@@ -117,6 +122,7 @@ GATES §3 launch gates with no TASKS item yet.
 
 ### History
 - 2026-10-13 `fb97640` — 71.9 %, 172.6 h left (first run; baseline 50/109 TASKS ticked plus built parts of the unticked; 8 GATES §3 launch gates without a TASKS item added as L-rows)
+- 2026-12-21 `30e2e1d` — 75.3 %, 152.2 h left (+3.4 pp, 20.4 h less). Recomputed existing E1, F-track and H7 credits. D6 awaits withdrawal review. Estimates unchanged.
 <!-- release-progress:end -->
 
 ## 0. Execution contract (read first, applies to every task)
