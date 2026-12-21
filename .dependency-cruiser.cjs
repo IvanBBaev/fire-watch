@@ -8,6 +8,9 @@
  * collapses if a second sender exists).
  */
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- dependency-cruiser loads this CommonJS config synchronously.
+const { entries, support, exceptions } = require('./scripts/server-modules.cjs');
+
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   forbidden: [
@@ -20,8 +23,16 @@ module.exports = {
     },
     {
       name: 'no-orphans',
-      severity: 'warn',
-      from: { orphan: true, pathNot: ['\\.d\\.ts$', '(^|/)(eslint|vitest)\\.config\\.'] },
+      severity: 'error',
+      from: {
+        orphan: true,
+        pathNot: [
+          '(^|/)(eslint|vitest)\\.config\\.',
+          entries.source,
+          support.source,
+          ...Array.from(exceptions, (file) => '^' + file.replaceAll('.', '\\.') + '$'),
+        ],
+      },
       to: {},
     },
     {
