@@ -71,13 +71,24 @@ GATE-v2 in 09 §1) and whenever a provider announces a policy change.
 | [`esa-worldcover.md`](./esa-worldcover.md) | ESA WorldCover 10 m 2021 v200 — land-cover class shares over the polling box (DS-7) | — (build-time asset) | CC BY 4.0 | Product built by `pnpm run geodata:worldcover` (TASKS D10); web grid by `pnpm run geodata:landcover-web` (V2-F4); rendered (`/credits`) |
 | [`nasa-gibs.md`](./nasa-gibs.md) | NASA GIBS — VIIRS SNPP true-colour daily imagery (event-page before/after comparison) | — (imagery for context, no detection feed; nothing ingested) | NASA open data, acknowledgement requested | Client-direct tiles + panel landed (TASKS V2-E2); terms recorded from the 8/2026 verification |
 | [`copernicus-ems.md`](./copernicus-ems.md) | Copernicus EMS Rapid Mapping — wildfire activation list and AOI extents (event-page badge) | — (context, no detection feed; freshness row `cems:activations`) | EU terms: reproduction and distribution allowed with the source cited per the Citation Guidelines | Poller + route + badge landed (TASKS V2-E3); API undocumented |
+| [`meteoalarm.md`](./meteoalarm.md) | MeteoAlarm warnings | — | Legacy feed notice and additional redistribution terms | National Atom feeds and CAP details, freshness ID `meteoalarm:warnings` |
+| [`protomaps.md`](./protomaps.md) | Protomaps basemap | — | Per-input terms, including ODbL 1.0 | Self-hosted PMTiles extract via infra/tiles |
+| [`noto.md`](./noto.md) | Noto Sans glyphs | — | SIL Open Font License 1.1 | Regular, Bold and Italic glyph generation |
+| [`copernicus-dem.md`](./copernicus-dem.md) | Copernicus DEM GLO-30 | — | COP-DEM-GLO-30-F licence, articles 4–6 | Planned elevation and derived terrain |
+| [`terrarium.md`](./terrarium.md) | Tilezen terrain tiles | — | Component-specific attribution | Terrain mirror and hillshade via infra/tiles/dem-mirror.ts |
+| [`esri.md`](./esri.md) | Esri World Imagery | — | Service agreement and dynamic attribution | Optional imagery toggle |
+| [`landsat.md`](./landsat.md) | USGS Landsat | `firms:landsat` | USGS product-specific citation guidance | Reserved detection feed and optional imagery credit |
+| [`eox-cloudless.md`](./eox-cloudless.md) | EOX Sentinel-2 cloudless | — | Commercial agreement pending | Dropped from public builds under ADR-001 A1.3 |
+| [`edo.md`](./edo.md) | European Drought Observatory | — | Pending indicator selection | Planned V3-F1, no runtime source |
+| [`gwis.md`](./gwis.md) | Global Wildfire Information System | — | CC BY 4.0 for covered EU content, exceptions apply | Fire weather layers and point queries |
+| [`ororatech.md`](./ororatech.md) | OroraTech FRP | `ororatech:frp` | No agreement recorded | Reserved registry entry only |
 
-Sources listed in `docs/DATA-SOURCES.md` as later waves — Copernicus DEM GLO-30,
-Terrarium terrain, CLC+/CORINE, GHSL, CLMS SWI/SSM, GPM IMERG,
-CAMS, Landsat, Esri World Imagery — have **no file here yet, by design**: they get one in
-the PR that integrates them. `docs/DATA-SOURCES.md` marks several of their attribution
-strings UNVERIFIED for exactly this reason, and they stay out of CI-13's assertion set
-until a file in this directory backs them.
+A record can document a restriction or an unresolved question. Its presence
+alone never authorizes use. The inventory test in
+`server/src/app/licence-inventory.test.ts` checks credit, detection-source
+and adapter coverage. The project-authored derivation notice is defined
+by ADR-001 A1.4 and rendered from `credits.ts`. Check upstream terms again
+at beta and launch under [GATES](../GATES.md).
 
 ## Not legal advice
 

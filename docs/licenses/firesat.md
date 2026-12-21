@@ -13,3 +13,8 @@ adapter with the `firesat-evaluation-only` dependency rule.
 Before activation, record the provider agreement, permitted products,
 commercial scope, attribution, retention, redistribution conditions and
 review date here. Revisit V3-Q5 and validation separately.
+
+The [Earth Fire Alliance access page](https://earthfirealliance.org/data-access/)
+reviewed 2026-12-21 describes non-commercial access for specified groups.
+The project has no documented grant for its own public distribution.
+There is no active credit ID.
