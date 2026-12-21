@@ -12,7 +12,7 @@
  *     style from OpenFreeMap, which would make the run depend on a third party and on
  *     the network; a suite that reaches out is not a gate. The record lets the test
  *     assert that nothing *else* leaked out.
- *   * **Storage is seeded** on every new document, before any script of the app runs:
+ *   * **Storage is seeded** on every new app document, before any script of the app runs:
  *     the onboarding marker (so the cards do not cover the list) and an explicit locale
  *     (the shipped HTML says `lang="bg"`, so a document that ends up `lang="en"` proves
  *     boot read its persisted state). The keys and values are the app's own constants.
@@ -176,9 +176,16 @@ export async function openInstrumentedPage(
     );
   }
 
-  await page.evaluateOnNewDocument((entries: readonly (readonly [string, string])[]) => {
-    for (const [key, value] of entries) localStorage.setItem(key, value);
-  }, Object.entries(storage));
+  await page.evaluateOnNewDocument(
+    (appOrigin: string, entries: readonly (readonly [string, string])[]) => {
+      // The hook also runs in opaque setup documents and foreign frames.
+      // Keep genuine storage errors on the application origin observable.
+      if (location.origin !== appOrigin) return;
+      for (const [key, value] of entries) localStorage.setItem(key, value);
+    },
+    new URL(originBase).origin,
+    Object.entries(storage),
+  );
 
   await page.evaluateOnNewDocument((countKey: string) => {
     const Native = window.EventSource;

@@ -35,7 +35,7 @@
 
 import { fileURLToPath } from 'node:url';
 
-import type { Browser, Page } from 'puppeteer-core';
+import type { Browser, HTTPRequest, Page } from 'puppeteer-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { DEFAULT_CONFIG } from '../src/core/config.js';
@@ -141,6 +141,7 @@ async function attempt(budget: MapReadyBudget): Promise<Attempt> {
     Object.values(DEFAULT_CONFIG.basemapStyleUrl).map((url) => [url, basemap.styleUrl]),
   );
   const instrumented = await openInstrumentedPage(browser, origin.baseUrl, STORAGE, {
+    viewport: REFERENCE_VIEWPORT,
     extraOrigins: [basemap.baseUrl],
     rewrite,
   });
@@ -148,13 +149,20 @@ async function attempt(budget: MapReadyBudget): Promise<Attempt> {
     const { page } = instrumented;
     // What went wrong on the wire, for the failure message of a map that never gets ready.
     const failedRequests: string[] = [];
+    const pending = new Set<HTTPRequest>();
+    page.on('request', (request) => {
+      pending.add(request);
+    });
+    page.on('requestfinished', (request) => {
+      pending.delete(request);
+    });
     page.on('requestfailed', (request) => {
+      pending.delete(request);
       failedRequests.push(`${request.url()} ${request.failure()?.errorText ?? ''}`.trim());
     });
     page.on('response', (response) => {
       if (response.status() >= 400) failedRequests.push(`${response.url()} ${response.status()}`);
     });
-    await page.setViewport(REFERENCE_VIEWPORT);
 
     const hostBenchmarkMs = await benchmark(page, CPU_CALIBRATION.samples);
     const cpu = calibrateCpu(hostBenchmarkMs, TARGET_BENCHMARK_MS, CPU_CALIBRATION.maxRate);
@@ -173,17 +181,25 @@ async function attempt(budget: MapReadyBudget): Promise<Attempt> {
     const deadlineMs = budget.budgetMs * MAP_READY_RUNS.deadlineBudgetMultiple;
     await page.goto(origin.baseUrl + '/', { waitUntil: 'domcontentloaded', timeout: deadlineMs });
 
+    let lastMarks: string[] = [];
     const outcome = await until(
-      () =>
-        page.evaluate(
-          (ready: string, unavailable: string) => {
+      async () => {
+        const sample = await page.evaluate(
+          (ready: string, unavailable: string, names: readonly string[]) => {
             if (performance.getEntriesByName(unavailable).length > 0) return 'unavailable';
             const entry = performance.getEntriesByName(ready)[0];
-            return entry === undefined ? null : entry.startTime;
+            return entry === undefined
+              ? names.filter((name) => performance.getEntriesByName(name).length > 0)
+              : entry.startTime;
           },
           MAP_READY_MARK,
           MAP_UNAVAILABLE_MARK,
-        ),
+          REPORTED_MARKS,
+        );
+        if (!Array.isArray(sample)) return sample;
+        lastMarks = sample;
+        return null;
+      },
       { timeoutMs: deadlineMs, what: MAP_READY_MARK, intervalMs: 250 },
     ).catch((error: unknown) => {
       if (error instanceof Error && error.message.includes('timed out')) return 'never' as const;
@@ -198,6 +214,8 @@ async function attempt(budget: MapReadyBudget): Promise<Attempt> {
           : `no ${MAP_READY_MARK} within ${deadlineMs} ms`;
       throw new Error(
         `map-ready ${budget.id}: ${what}\n` +
+          `  observed marks: ${lastMarks.join(', ') || 'none'}\n` +
+          `  pending request types: ${Array.from(pending, (request) => request.resourceType()).join(', ') || 'none'}\n` +
           `  failed requests: ${failedRequests.join(' | ') || 'none'}\n` +
           `  console errors: ${instrumented.consoleErrors.join(' | ') || 'none'}\n` +
           `  page errors: ${instrumented.pageErrors.join(' | ') || 'none'}`,

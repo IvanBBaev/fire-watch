@@ -209,6 +209,18 @@ afterEach(async () => {
   }
 });
 
+it('ignores opaque setup documents but seeds the application before boot', async () => {
+  const origin = await startHarness('fresh');
+  const { page, pageErrors } = await openPage(origin);
+  // Chromium may reload the initial blank page when mobile emulation changes.
+  // An explicit opaque document exercises that same storage restriction.
+  await page.goto('data:text/html,<title>Setup</title>');
+  await page.goto(origin.baseUrl + '/');
+  await page.waitForSelector(ROW_SELECTOR);
+  expect(pageErrors).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.lang)).toBe('en');
+});
+
 describe('cold load — an event permalink before its snapshot', () => {
   it('is loading while the snapshot is held, then shows the event, and never says "not found"', async () => {
     const origin = await startHarness('fresh');
