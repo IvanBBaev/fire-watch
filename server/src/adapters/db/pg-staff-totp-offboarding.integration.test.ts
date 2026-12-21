@@ -18,6 +18,10 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import type { Client, Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import {
+  ERASURE_PLAN_VERSION,
+  STAFF_OFFBOARDING_DELETES,
+} from '../../core/erasure/erasure-plan.js';
 import { epochMsFromIso } from '../../core/ports/clock.js';
 import type { StaffSessionStore, StaffStore } from '../../core/ports/staff-stores.js';
 import { hashEntityState } from '../../core/staff/staff-audit.js';
@@ -210,24 +214,51 @@ describe.skipIf(!dockerAvailable())('staff TOTP sign-in, removal and off-boardin
     const admin = await fixture.newMember(['admin']);
     const id = await fixture.newMember(['editor', 'moderator']);
     await enrollTotp(id, 9);
-    const live = await pendingSession(id);
+    await staff.enrollWebAuthnCredential(
+      id,
+      {
+        credentialId: randomBytes(32),
+        publicKeyCose: randomBytes(77),
+        algorithm: -7,
+        signCount: 0,
+        backupEligible: false,
+        label: 'Offboarding fixture',
+      },
+      null,
+      { actorId: id, at: AT },
+    );
+    const old = await pendingSession(id);
+    expect(await sessions.revoke(old.id, { at: AT })).toBe(true);
+    await pendingSession(id);
+    const other = await pendingSession(admin);
+    const stale = await staff.findMember(id);
+    expect(ERASURE_PLAN_VERSION).toBe('erasure_plan_v9');
     const done = await staff.offboardMember(id, { actorId: admin, at: AT, ip: '192.0.2.8' });
     expect(done).toEqual({
       kind: 'offboarded',
       wasLive: true,
       sessionsRevoked: 1,
-      webauthnRemoved: 0,
+      webauthnRemoved: 1,
       totpRemoved: 1,
       recoveryCodesRemoved: 1,
       rolesRemoved: ['editor', 'moderator'],
     });
     expect(await staff.findMember(id)).toMatchObject({ disabled: true, roles: [] });
     expect(await staff.countSecondFactors(id)).toBe(0);
-    const { rows: revoked } = await pool.query<{ revoked: boolean }>(
-      'SELECT revoked_at IS NOT NULL AS revoked FROM staff_sessions WHERE id = $1',
-      [live.id],
-    );
-    expect(revoked).toEqual([{ revoked: true }]);
+    // A primary sign-in may have read the member before off-boarding committed.
+    expect(
+      await startStaffSession(
+        { ...deps, staff: { ...staff, findMember: () => Promise.resolve(stale) } },
+        { staffId: id, uaFamily: 'firefox' },
+        { at: AT + 1 },
+      ),
+    ).toEqual({ kind: 'member_unavailable' });
+    for (const table of STAFF_OFFBOARDING_DELETES) {
+      const remaining = await pool.query(`SELECT 1 FROM ${table} WHERE staff_id = $1`, [id]);
+      expect(remaining.rowCount, table).toBe(0);
+    }
+    const untouched = await pool.query('SELECT 1 FROM staff_sessions WHERE id = $1', [other.id]);
+    expect(untouched.rowCount).toBe(1);
     expect(await staff.offboardMember(id, { actorId: admin, at: AT + 1 })).toEqual({
       kind: 'already_offboarded',
     });

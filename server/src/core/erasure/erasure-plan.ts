@@ -31,8 +31,18 @@
  * v7: `account_preferences` (migration 034, TASKS V2-C5) joined the deleted tables.
  * v8: `webhook_endpoints` and `webhook_deliveries` (migration 035, TASKS V2-G2) joined the
  *     deleted tables, by account, before the subscriptions.
+ * v9: staff access records are erased separately, under the member lock at off-boarding.
  */
-export const ERASURE_PLAN_VERSION = 'erasure_plan_v8';
+export const ERASURE_PLAN_VERSION = 'erasure_plan_v9';
+
+/** Deleted by pg-staff-store in the staff transaction, never by account erasure. */
+export const STAFF_OFFBOARDING_DELETES = [
+  'staff_sessions',
+  'staff_webauthn_credentials',
+  'staff_totp_factors',
+  'staff_recovery_codes',
+  'staff_role_grants',
+] as const;
 
 export type ErasureAction = 'delete' | 'pseudonymize' | 'tombstone' | 'record';
 
@@ -242,11 +252,10 @@ export const ERASURE_OUT_OF_SCOPE: readonly { readonly table: string; readonly r
       table: 'staff_members',
       reason: 'a staff member, not an account; off-boarding disables the row',
     },
-    { table: 'staff_role_grants', reason: 'keyed by staff member' },
-    { table: 'staff_totp_factors', reason: 'keyed by staff member; sealed secret' },
-    { table: 'staff_recovery_codes', reason: 'keyed by staff member; code hashes only' },
-    { table: 'staff_webauthn_credentials', reason: 'keyed by staff member; public keys only' },
-    { table: 'staff_sessions', reason: 'keyed by staff member; token hashes only' },
+    ...STAFF_OFFBOARDING_DELETES.map((table) => ({
+      table,
+      reason: 'keyed by staff member and deleted on off-boarding (runbook 06)',
+    })),
     {
       table: 'staff_audit_log',
       reason: 'staff actions; kept 24 months (05 §5.4.3) and removed by purge_staff_audit_log',
@@ -269,7 +278,6 @@ export const ERASURE_OPEN_ITEMS = [
   'restore replay: the ledger must survive a disaster independently of the database it describes (J2 runbook), otherwise an erasure after the restored night is resurrected',
   'erasure_requests backup class is personal (the fail-closed default); moving it to main is a founder decision',
   'grace period or confirmation step before erasure (UX); the route erases immediately',
-  'staff off-boarding has no erasure procedure yet: the ERASURE_OUT_OF_SCOPE tables are kept until one exists (TASKS I1)',
 ] as const;
 
 /** A1.3's cancel set as a predicate, so the core and its tests share one definition. */

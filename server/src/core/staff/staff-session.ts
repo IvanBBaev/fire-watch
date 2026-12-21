@@ -93,7 +93,7 @@ export async function startStaffSession(
   if (member === null || member.disabled) return { kind: 'member_unavailable' };
   const minted = deps.tokens.mint();
   const sessionId = deps.tokens.newId();
-  await deps.sessions.insert({
+  const inserted = await deps.sessions.insert({
     id: sessionId,
     tokenHash: minted.hash,
     staffId: member.staffId,
@@ -101,6 +101,7 @@ export async function startStaffSession(
     at: context.at,
     ...newStaffSessionExpiries(context.at),
   });
+  if (!inserted) return { kind: 'member_unavailable' };
   return { kind: 'started', sessionId, token: minted.token };
 }
 

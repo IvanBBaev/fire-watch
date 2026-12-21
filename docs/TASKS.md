@@ -2799,7 +2799,7 @@ The open programming work across this track and Group FD is ordered in Group ENG
 - [ ] **R5-SEC-6 — Out-of-band first 2FA enrollment.** Spec: review 28 E-6. Writes: `server/src/core/staff/staff-session-policy.ts`, `staff-session-route.ts`, tests. Done when: a pending session without an enrollment code cannot enroll a first factor (test). Est: 2.5 h. Status: open.
 - [ ] **R5-SEC-7 — Edge-only origin verified at deploy.** Spec: review 28 E-7. Writes: deploy smoke, `server/src/app/config.ts`. Done when: a direct-to-origin request in the deploy smoke is refused, or the header is ignored outside the configured CIDRs (test). Est: 2 h. Status: blocked-external.
 - [ ] **R5-SEC-8 — GIBS proxy and third-party disclosure.** Spec: review 28 E-8. Writes: `server/src/adapters/http/gibs-route.ts`, `web/src/core/before-after.ts`, privacy notice. Done when: the web makes no request to `gibs.earthdata.nasa.gov` (e2e network assertion). Est: 3 h. Status: blocked-owner.
-- [ ] **R5-SEC-9 — Staff off-boarding erasure.** Spec: review 28 E-10. Writes: `server/src/core/erasure/erasure-plan.ts`, runbook 06. Done when: `erasure_plan_v9` removes factors, codes and sessions of an off-boarded member, as an integration test. Est: 2 h. Status: open.
+- [x] **R5-SEC-9 — Staff off-boarding erasure.** Spec: review 28 E-10. Writes: `server/src/core/erasure/erasure-plan.ts`, runbook 06. Done when: `erasure_plan_v9` removes factors, codes and sessions of an off-boarded member, as an integration test. Est: 2 h. Done 2026-12-21 — Staff access records, including revoked sessions, are erased under the member lock. Account erasure remains separate. Audit IP retention is tracked by R5-SEC-4.
 - [x] **R5-SEC-10 — Self-address webhook deny list and stale comments.** Spec: review 28 E-11, E-12. Writes: `server/src/core/webhooks/webhook-url.ts`, `server/src/core/auth/auth-policy.ts`. Done when: a webhook resolving to a configured self address is refused (test), and both comments match the code. Est: 1.3 h. Done 2026-12-21 — Registration, test pings and delivery check configured self addresses, including equivalent IPv6 forms.
 
 ### Group R5-QA — QA & test engineering (review 29)
@@ -2905,7 +2905,7 @@ of this list until their blocker clears.
    - ENG-1 below.
 3. **Founder rulings awaiting translation and review:** FD-6 (English draft implemented).
 4. **Security and quality:**
-   - R5-SEC-5, 6, 9.
+   - R5-SEC-5, 6.
    - R5-QA-3, 4, 5, 6.
    - R5-ARCH-6, 7, 8.
    - R5-SRE-8, 10.

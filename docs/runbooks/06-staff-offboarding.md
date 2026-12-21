@@ -40,12 +40,18 @@ key, a secret or a code.
 
 | Operation | Who | Effect | Audit |
 |---|---|---|---|
-| **Off-board** (`offboardStaffMember`) | `staff.manage`, never on oneself | Disables the member, ends every session, deletes every WebAuthn credential, the TOTP factor, the recovery codes and every role grant. Works on an already disabled member too, so a member disabled in a hurry can be cleaned out later. A repeat on a clean member is `already_offboarded` and writes nothing. | `staff.manage` on `staff_member/<id>`; before = counts and role names, after = `{disabled, offboarded, sessionsRevoked}` |
+| **Off-board** (`offboardStaffMember`) | `staff.manage`, never on oneself | Disables the member, deletes every session including previously revoked ones, every WebAuthn credential, the TOTP factor, the recovery codes and every role grant. Works on an already disabled member too, so a member disabled in a hurry can be cleaned out later. A repeat on a clean member is `already_offboarded` and writes nothing. | `staff.manage` on `staff_member/<id>`; before = counts and role names, after = `{disabled, offboarded, sessionsRemoved, sessionsRevoked}` |
 | **Disable** (`disableStaffMember`) | `staff.manage`, never on oneself | Disables and ends every session; credentials and roles stay. The fast first move when in doubt. | `staff.manage` |
 | **Remove a TOTP factor** (`removeStaffTotpFactor`) | the member, or `staff.manage` | Deletes the factor and ends the sessions it signed in. Refused when it is the member's last second factor. Recovery codes stay. | `staff.second_factor_removed` |
 | **Remove a key** (`removeWebAuthnCredential`) | the member, or `staff.manage` | Same, for one WebAuthn credential. | `staff.second_factor_removed` |
-| **Re-admit** (`readmitStaffMember`) | `staff.manage`, never on oneself | Re-enables a fully off-boarded member and grants the given roles. Refused as `already_live` for a live member and `not_offboarded` for a disabled one that still holds a credential, a TOTP factor, recovery codes, a role or an open session — off-board first, so no old factor comes back. The member enrolls a fresh second factor. | `staff.manage`; before = `{disabled, roles: []}`, after = `{disabled: false, readmitted, roles}` |
+| **Re-admit** (`readmitStaffMember`) | `staff.manage`, never on oneself | Re-enables a fully off-boarded member and grants the given roles. Refused as `already_live` for a live member and `not_offboarded` for a disabled one that still holds a credential, a TOTP factor, recovery codes, a role or any session — off-board first, so no old factor comes back. The member enrolls a fresh second factor. | `staff.manage`; before = `{disabled, roles: []}`, after = `{disabled: false, readmitted, roles}` |
 | **Change roles** (`setStaffRoles`) | `staff.manage`, never on oneself | Replaces the role set; audited only when it changes. | `staff.manage` |
+
+Under `erasure_plan_v9`, off-boarding deletes the access records listed in
+`STAFF_OFFBOARDING_DELETES` in the same transaction as the audit entry. The result's
+`sessionsRevoked` counts newly ended sessions only. Previously revoked sessions are
+also erased, including their token hashes and any pending challenges. A disabled
+member with old sessions must go through off-boarding before re-admission.
 
 The member row itself is kept: `staff_audit_log.actor_id` references it, and the audit
 trail outlives the person. Staff rows are outside account erasure

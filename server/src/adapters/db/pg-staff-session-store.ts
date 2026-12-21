@@ -38,12 +38,14 @@ import {
 import { epochMs, field, number, string } from './pg-rows.js';
 import { inTransaction, insertAuditRecord, sha256Hex, type PgStaffPool } from './pg-staff-store.js';
 
+// Serialize with disable and off-boarding even if the primary check ran earlier.
 const INSERT_SESSION = `
 INSERT INTO staff_sessions
   (id, token_hash, staff_id, ua_family, created_at, last_seen_at, idle_expires_at,
    absolute_expires_at)
-VALUES ($1::uuid, $2::bytea, $3::uuid, $4::text, $5::timestamptz, $5::timestamptz,
-        $6::timestamptz, $7::timestamptz)`;
+SELECT $1::uuid, $2::bytea, id, $4::text, $5::timestamptz, $5::timestamptz,
+       $6::timestamptz, $7::timestamptz
+FROM staff_members WHERE id = $3::uuid AND disabled_at IS NULL FOR SHARE`;
 
 const FIND_BY_TOKEN = `
 SELECT s.id::text AS id, s.staff_id::text AS staff_id, s.ua_family, s.created_at,
@@ -138,7 +140,7 @@ export function createPgStaffSessionStore(pool: PgStaffPool): StaffSessionStore 
   return {
     async insert(session) {
       checkTokenHash(session.tokenHash);
-      await pool.query(INSERT_SESSION, [
+      const inserted = await pool.query(INSERT_SESSION, [
         session.id,
         Buffer.from(session.tokenHash),
         session.staffId,
@@ -147,6 +149,7 @@ export function createPgStaffSessionStore(pool: PgStaffPool): StaffSessionStore 
         isoFromEpochMs(session.idleExpiresAt),
         isoFromEpochMs(session.absoluteExpiresAt),
       ]);
+      return inserted.rowCount === 1;
     },
 
     async findByTokenHash(tokenHash) {

@@ -88,7 +88,7 @@ function world(
         revokedAt: null,
         tokenHash: hex(s.tokenHash),
       });
-      return Promise.resolve();
+      return Promise.resolve(true);
     },
     findByTokenHash: (hash) =>
       Promise.resolve([...sessions.values()].find((s) => s.tokenHash === hex(hash)) ?? null),
@@ -299,6 +299,18 @@ const assertion = {
 };
 
 describe('staff session flows', () => {
+  it('withholds the token when off-boarding wins the session insert race', async () => {
+    const { deps } = world();
+    const sessions = { ...deps.sessions, insert: () => Promise.resolve(false) };
+    expect(
+      await startStaffSession(
+        { ...deps, sessions },
+        { staffId: STAFF, uaFamily: 'firefox' },
+        { at: AT },
+      ),
+    ).toEqual({ kind: 'member_unavailable' });
+  });
+
   it('refuses to start a session for an unknown member', async () => {
     const { deps } = world();
     expect(await startStaffSession(deps, { staffId: 'nobody', uaFamily: 'x' }, { at: AT })).toEqual(

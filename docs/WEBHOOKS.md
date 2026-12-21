@@ -223,7 +223,7 @@ and our own redacted error text. **It never stores a request or response body.**
 ## 6. Privacy
 
 Both tables are keyed by account and classed `personal`. Account erasure (TASKS I4,
-`erasure_plan_v8`) deletes the delivery log and then the endpoints, before the
+`erasure_plan_v9`) deletes the delivery log and then the endpoints, before the
 subscriptions, and counts both in the ledger. The account export includes both tables. It
 withholds the sealed secret and the id of the key that seals it. An outbox row names the
 endpoint id, never the URL.

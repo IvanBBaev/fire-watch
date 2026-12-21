@@ -22,7 +22,7 @@
  *
  * Removing the TOTP factor (migration 030) follows the credential's rule under the same
  * lock and ends the sessions TOTP let in. Off-boarding locks the member row whatever its
- * state, disables it if live, ends every session and deletes every credential, the TOTP
+ * state, disables it if live, deletes every session and every credential, the TOTP
  * factor, the recovery codes and the role grants — one transaction, one `staff.manage`
  * row carrying the counts (docs/runbooks/06-staff-offboarding.md). Re-admission takes the
  * same lock, refuses a member that still holds anything off-boarding would take, clears
@@ -197,6 +197,15 @@ WHERE staff_id = $1::uuid AND second_factor_method = $2::text AND revoked_at IS 
 const LOCK_ANY_MEMBER = `
 SELECT (disabled_at IS NULL) AS live FROM staff_members WHERE id = $1::uuid FOR UPDATE`;
 
+// Preserve the existing sessionsRevoked count while also erasing previously revoked rows.
+const DELETE_MEMBER_SESSIONS = `
+WITH removed AS (
+  DELETE FROM staff_sessions WHERE staff_id = $1::uuid RETURNING revoked_at
+)
+SELECT count(*)::integer AS total,
+       (count(*) FILTER (WHERE revoked_at IS NULL))::integer AS active
+FROM removed`;
+
 const DELETE_MEMBER_WEBAUTHN = `DELETE FROM staff_webauthn_credentials WHERE staff_id = $1::uuid`;
 
 const DELETE_MEMBER_ROLES = `
@@ -218,7 +227,7 @@ SELECT ((SELECT count(*) FROM staff_webauthn_credentials WHERE staff_id = $1::uu
       + (SELECT count(*) FROM staff_totp_factors WHERE staff_id = $1::uuid)
       + (SELECT count(*) FROM staff_recovery_codes WHERE staff_id = $1::uuid)
       + (SELECT count(*) FROM staff_role_grants WHERE staff_id = $1::uuid)
-      + (SELECT count(*) FROM staff_sessions WHERE staff_id = $1::uuid AND revoked_at IS NULL)
+      + (SELECT count(*) FROM staff_sessions WHERE staff_id = $1::uuid)
       )::integer AS holdings`;
 
 const ENABLE_MEMBER = `
@@ -259,6 +268,7 @@ export const STAFF_SQL = {
   revokeSessionsByCredential: REVOKE_SESSIONS_BY_CREDENTIAL,
   disableMember: DISABLE_MEMBER,
   revokeMemberSessions: REVOKE_MEMBER_SESSIONS,
+  deleteMemberSessions: DELETE_MEMBER_SESSIONS,
   lockOwnTotp: LOCK_OWN_TOTP,
   deleteTotp: DELETE_TOTP,
   revokeSessionsByMethod: REVOKE_SESSIONS_BY_METHOD,
@@ -592,7 +602,9 @@ export function createPgStaffStore(
           const disabled = await client.query(DISABLE_MEMBER, [staffId, atIso]);
           if (disabled.rowCount !== 1) throw new Error('member disable did not change one row');
         }
-        const sessions = await client.query(REVOKE_MEMBER_SESSIONS, [staffId, atIso]);
+        const [sessions] = (await client.query(DELETE_MEMBER_SESSIONS, [staffId])).rows;
+        if (sessions === undefined) throw new Error('missing session removal counts');
+        const sessionsRemoved = number(field(sessions, 'total'), 'total');
         const webauthn = await client.query(DELETE_MEMBER_WEBAUTHN, [staffId]);
         const totp = await client.query(DELETE_TOTP, [staffId]);
         const codes = await client.query(DELETE_RECOVERY_CODES, [staffId]);
@@ -602,7 +614,7 @@ export function createPgStaffStore(
           .sort();
         const counts = {
           wasLive,
-          sessionsRevoked: sessions.rowCount ?? 0,
+          sessionsRevoked: number(field(sessions, 'active'), 'active'),
           webauthnRemoved: webauthn.rowCount ?? 0,
           totpRemoved: totp.rowCount ?? 0,
           recoveryCodesRemoved: codes.rowCount ?? 0,
@@ -610,7 +622,7 @@ export function createPgStaffStore(
         };
         if (
           !wasLive &&
-          counts.sessionsRevoked === 0 &&
+          sessionsRemoved === 0 &&
           counts.webauthnRemoved === 0 &&
           counts.totpRemoved === 0 &&
           counts.recoveryCodesRemoved === 0 &&
@@ -633,7 +645,12 @@ export function createPgStaffStore(
                 recoveryCodes: counts.recoveryCodesRemoved,
                 roles,
               },
-              after: { disabled: true, offboarded: true, sessionsRevoked: counts.sessionsRevoked },
+              after: {
+                disabled: true,
+                offboarded: true,
+                sessionsRemoved,
+                sessionsRevoked: counts.sessionsRevoked,
+              },
               ...(context.ip === undefined ? {} : { ip: context.ip }),
               at: context.at,
             },

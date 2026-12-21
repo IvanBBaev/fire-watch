@@ -631,7 +631,7 @@ describe('createPgStaffStore — TOTP removal and off-boarding', () => {
   it('off-boards a live member: disable, sessions, every factor, codes and roles, one audit row', async () => {
     const stub = stubPool({
       lockAnyMember: { rows: [{ live: true }], rowCount: 1 },
-      revokeMemberSessions: { rows: [], rowCount: 2 },
+      deleteMemberSessions: { rows: [{ total: 3, active: 2 }], rowCount: 1 },
       deleteMemberWebAuthn: { rows: [], rowCount: 1 },
       deleteTotp: { rows: [], rowCount: 1 },
       deleteRecoveryCodes: { rows: [], rowCount: 10 },
@@ -651,7 +651,7 @@ describe('createPgStaffStore — TOTP removal and off-boarding', () => {
       'BEGIN',
       'lockAnyMember',
       'disableMember',
-      'revokeMemberSessions',
+      'deleteMemberSessions',
       'deleteMemberWebAuthn',
       'deleteTotp',
       'deleteRecoveryCodes',
@@ -665,7 +665,7 @@ describe('createPgStaffStore — TOTP removal and off-boarding', () => {
   it('finishes a disabled member and reports a clean one as already off-boarded', async () => {
     const leftover = stubPool({
       lockAnyMember: { rows: [{ live: false }], rowCount: 1 },
-      revokeMemberSessions: { rows: [], rowCount: 0 },
+      deleteMemberSessions: { rows: [{ total: 0, active: 0 }], rowCount: 1 },
       deleteMemberWebAuthn: { rows: [], rowCount: 1 },
       deleteTotp: { rows: [], rowCount: 0 },
       deleteRecoveryCodes: { rows: [], rowCount: 0 },
@@ -678,7 +678,7 @@ describe('createPgStaffStore — TOTP removal and off-boarding', () => {
 
     const clean = stubPool({
       lockAnyMember: { rows: [{ live: false }], rowCount: 1 },
-      revokeMemberSessions: { rows: [], rowCount: 0 },
+      deleteMemberSessions: { rows: [{ total: 0, active: 0 }], rowCount: 1 },
       deleteMemberWebAuthn: { rows: [], rowCount: 0 },
       deleteTotp: { rows: [], rowCount: 0 },
       deleteRecoveryCodes: { rows: [], rowCount: 0 },

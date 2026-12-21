@@ -76,7 +76,7 @@ async function build() {
         revokedAt: null,
         tokenHash: hex(s.tokenHash),
       });
-      return Promise.resolve();
+      return Promise.resolve(true);
     },
     findByTokenHash: (hash) =>
       Promise.resolve([...sessions.values()].find((s) => s.tokenHash === hex(hash)) ?? null),

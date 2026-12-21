@@ -199,7 +199,7 @@ export interface StaffStore {
 
   /**
    * Off-boarding (docs/runbooks/06-staff-offboarding.md): disables the member if still
-   * live, revokes every session, deletes every WebAuthn credential, the TOTP factor, the
+   * live, deletes every session (including revoked ones), every WebAuthn credential, the TOTP factor, the
    * recovery codes and the role grants, and audits it all as one `staff.manage` row with
    * the counts — one transaction under the member's row lock, whatever state it is in. The
    * member row and the trail stay (026: members are never deleted).
@@ -220,7 +220,7 @@ export interface StaffStore {
    * `disabled_at`, grants `roles` and audits it as one `staff.manage` row — one transaction
    * under the member's row lock. Only a fully off-boarded member qualifies: one who is
    * disabled but still holds a credential, a TOTP factor, recovery codes, a role grant or
-   * an unrevoked session is `not_offboarded`, so a re-admission never brings an old factor
+   * a session is `not_offboarded`, so a re-admission never brings an old factor
    * back. The member comes back with no second factor and enrolls a fresh one from a
    * pending session. `already_live` for a live member, `not_found` for an unknown id.
    */
@@ -276,7 +276,8 @@ export interface StoredStaffSession extends StaffSessionFacts {
 }
 
 export interface StaffSessionStore {
-  insert(session: NewStaffSession): Promise<void>;
+  /** Recheck under the member lock. False if disabled or removed since primary sign-in. */
+  insert(session: NewStaffSession): Promise<boolean>;
 
   /** The session and its member's live roles and state; null for an unknown hash. */
   findByTokenHash(tokenHash: Uint8Array): Promise<StoredStaffSession | null>;
