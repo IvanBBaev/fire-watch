@@ -45,6 +45,7 @@ export default defineConfig({
         test: {
           name: 'unit',
           include: [
+            'scripts/release-backlog.test.mjs',
             '{packages/*,server,web}/src/**/*.test.{ts,tsx}',
             // CI-12's classifier, on synthetic manifests: no build needed, so it runs here.
             'web/budgets/**/*.test.ts',
