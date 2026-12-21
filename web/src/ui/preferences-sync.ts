@@ -208,6 +208,12 @@ function endSync(): void {
  * while running does nothing. `openingHash` is the fragment the page was opened with.
  */
 export function startPreferencesSync(openingHash: string): void {
+  // The lazy import can finish after logout. Check before creating the watchers:
+  // their initial effects run synchronously, before the disposer is registered.
+  if (authSession.peek() === 'signed-out') {
+    endSync();
+    return;
+  }
   if (running !== null) return;
   const linkStated = linkStatedFields(openingHash);
   let applying = false;

@@ -101,3 +101,40 @@ describe('parseSyncBase', () => {
     expect(parseSyncBase(JSON.stringify({ revision: 1, preferences: { theme: 'x' } }))).toBeNull();
   });
 });
+
+describe('delayed preference sync startup', () => {
+  it('forgets account state without attaching listeners or requesting preferences after logout', async () => {
+    const removeItem = vi.fn();
+    vi.stubGlobal('window', { localStorage: { removeItem, getItem: () => null } });
+    const observe = vi.fn();
+    vi.stubGlobal('document', { documentElement: {} });
+    vi.stubGlobal(
+      'MutationObserver',
+      class {
+        observe = observe;
+        disconnect = vi.fn();
+      },
+    );
+    const request = vi.fn().mockResolvedValue(new Response(null, { status: 401 }));
+    vi.stubGlobal('fetch', request);
+    const { noteSession } = await import('./auth.js');
+    noteSession('signed-in');
+    const loading = load();
+    noteSession('signed-out');
+    const { startPreferencesSync, ACCOUNT_HINT_STORAGE_KEY, SYNC_BASE_STORAGE_KEY } = await loading;
+    startPreferencesSync('');
+    await Promise.resolve();
+    expect(removeItem).toHaveBeenCalledWith(ACCOUNT_HINT_STORAGE_KEY);
+    expect(removeItem).toHaveBeenCalledWith(SYNC_BASE_STORAGE_KEY);
+    expect(request).not.toHaveBeenCalled();
+    expect(observe).not.toHaveBeenCalled();
+
+    // A later explicit sign-in still starts a fresh sync.
+    noteSession('signed-in');
+    startPreferencesSync('');
+    await Promise.resolve();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(observe).toHaveBeenCalledTimes(1);
+    noteSession('signed-out');
+  });
+});
