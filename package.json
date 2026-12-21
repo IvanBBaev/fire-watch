@@ -27,6 +27,7 @@
     "audit": "pnpm audit --audit-level=high",
     "deploy-gate": "tsc --build infra/deploy-gate && node infra/deploy-gate/dist/cli.js",
     "verify": "NODE_OPTIONS=\"$NODE_OPTIONS --max-old-space-size=6144\" pnpm run verify:steps",
+    "verify:full": "pnpm run verify && node scripts/verify-postgis.mjs",
     "verify:steps": "pnpm run typecheck && pnpm run lint && pnpm run format && pnpm run boundaries && pnpm run test",
     "loadtest": "tsc --build loadtest && node loadtest/dist/src/adapters/cli.js",
     "tiles": "tsc --build infra/tiles && node infra/tiles/dist/cli.js",

@@ -190,6 +190,13 @@ resets it. Fixtures remain the default everywhere else: unit tests, e2e and CI n
 
 ## Running the integration suite
 
+Run `pnpm verify:full` for the local verification and database checks. It runs
+`pnpm verify`, requires the entire integration suite to pass without skips or
+todos, then migrates a fresh disposable PostGIS database and checks the generated
+types with `db:codegen --verify`. The last step ignores your `DATABASE_URL` and
+leaves `server/src/db/types.generated.ts` untouched. Docker must be running.
+The browser, timing and supply-chain jobs remain separate.
+
 `pnpm run test:integration` runs every `*.integration.test.ts` against a real PostgreSQL
 16 + PostGIS 3.4 started by Testcontainers — the only place the migrations and the SQL
 adapters are executed. Without a reachable Docker daemon each suite skips itself, so a
@@ -209,7 +216,7 @@ DOCKER_HOST=unix://$HOME/.colima/fwtest/docker.sock \
 TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock \
 FIRE_WATCH_REQUIRE_DOCKER=1 \
 FIRE_WATCH_PG_IMAGE=imresamu/postgis:16-3.4 \
-  pnpm run test:integration
+  pnpm verify:full
 ```
 
 `DOCKER_HOST` points the Docker CLI and Testcontainers at the colima socket on the host;
