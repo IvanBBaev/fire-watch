@@ -206,6 +206,27 @@ include their lower endpoint only. The pooled metrics include fires from the cho
 lower endpoint upward, once each. Below 10 ha remains descriptive only. Apply the
 same choice to calibration, test and restricted constellation replay.
 
+**Decision on 2026-12-21.** The pre-registered rule selects **10–50 ha**.
+The pooled 1,669 perimeters give a half-width of 0.01441 and an upper bound
+of 0.91349 at the assumed recall of 0.90. Both conditions hold. This calculation
+measures sample size adequacy only. It cannot correct incomplete mapping below
+30 ha or establish observed recall.
+
+The table uses [DS-3](data/DATASETS.md) from 2026-12-21, plan `effis_ba_v1`
+(`9bdffcb7`). For each 2020–2023 layer, run `parseEffisPerimeters` with its
+year as the key. Pass the combined accepted rows to `fitPower` with
+`clustering_fit_v2` (`e368e3f2`). The parser accepted 3,939 of 4,037 features
+and rejected 98 for invalid dates (35, 25, 32 and 6 respectively). No detections,
+calibration or test data enter this calculation.
+
+| Area (ha) | 2020 | 2021 | 2022 | 2023 | Pooled | Wilson 95% half-width | Upper bound |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| < 10 | 52 | 160 | 374 | 169 | 755 | 0.02144 | 0.91942 |
+| 10–50 | 305 | 336 | 762 | 266 | 1,669 | 0.01441 | 0.91349 |
+| 50–500 | 400 | 197 | 575 | 168 | 1,340 | 0.01608 | 0.91494 |
+| ≥ 500 | 37 | 30 | 68 | 40 | 175 | 0.04480 | 0.93621 |
+| 30–100 (overlapping fallback) | 319 | 198 | 520 | 177 | 1,214 | 0.01690 | 0.91563 |
+
 Live lifecycle guardrail: **FER** (False Extinguish Rate — re-attach within 72 h after
 `no_longer_detected`) **≤ 5%**, **≤ 10%** for large events — measured continuously.
 
