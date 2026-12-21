@@ -5,8 +5,10 @@
  * disclaimer layer (TASKS I5) ahead of the alert settings themselves.
  */
 
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
+import { fetchAccountExport } from '../../core/auth/account-export.js';
+import { downloadBlob } from '../share/share-image.js';
 import { SIGN_IN_PATH } from '../../core/auth/entry.js';
 import type { Locale } from '../../core/types.js';
 import type { ThemePreference } from '../logic/theme.js';
@@ -14,6 +16,70 @@ import { setThemePreference, themePreference } from '../theme.js';
 import { authClient, authSession, noteSession, refreshSession } from '../auth.js';
 import { useApp } from '../context.js';
 import { newSignalSound, setNewSignalSound } from '../new-signals.js';
+
+const exportStatus = {
+  idle: '',
+  waiting: 'Preparing your download…',
+  requested: 'Download requested. Check your browser’s downloads.',
+  unavailable: 'Account downloads are unavailable here.',
+  'rate-limited': 'Too many download requests. Try again later.',
+  failed: 'Could not download your data. Try again later.',
+};
+
+function AccountDownload() {
+  const [status, setStatus] = useState<keyof typeof exportStatus>('idle');
+  const current = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => {
+      current.current?.abort();
+      current.current = null;
+    },
+    [],
+  );
+  const download = async () => {
+    if (current.current || authSession.value !== 'signed-in') return;
+    const controller = new AbortController();
+    current.current = controller;
+    setStatus('waiting');
+    const timeout = window.setTimeout(() => controller.abort(), 30000);
+    try {
+      const result = await fetchAccountExport(controller.signal);
+      if (current.current !== controller || authSession.value !== 'signed-in') return;
+      if (controller.signal.aborted) setStatus('failed');
+      else if (result === 'signed-out') noteSession('signed-out');
+      else if (typeof result === 'string') setStatus(result);
+      else {
+        downloadBlob(result.blob, result.fileName);
+        setStatus('requested');
+      }
+    } catch {
+      if (current.current === controller) setStatus('failed');
+    } finally {
+      window.clearTimeout(timeout);
+      if (current.current === controller) current.current = null;
+    }
+  };
+  return (
+    <div lang="en" class="account-download">
+      <p id="export-privacy">
+        The JSON file can include private details such as your saved locations. Keep it on a trusted
+        device.
+      </p>
+      <button
+        type="button"
+        class="button-secondary"
+        aria-describedby="export-privacy"
+        disabled={status === 'waiting'}
+        onClick={() => void download()}
+      >
+        Download my account data
+      </button>
+      <p class="auth-status" role="status">
+        {exportStatus[status]}
+      </p>
+    </div>
+  );
+}
 
 /**
  * The account section (TASKS I1): the signed-in indicator and sign-out, or the way to
@@ -49,6 +115,7 @@ function AccountSection() {
           <button type="button" class="button-secondary" onClick={onSignOut}>
             {messages.signIn.signOut}
           </button>
+          <AccountDownload />
         </>
       ) : (
         <>

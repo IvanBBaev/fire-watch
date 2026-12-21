@@ -75,6 +75,7 @@ const SCENARIO = { timeout: within(SCENARIO_BOUND_MS) } as const;
 const BANNER_SELECTOR = '.fw-banner[role="status"]';
 const AUTH_PREFIX = '/api/v1/auth/';
 const ACCOUNT_PATH = '/api/v1/account';
+const EXPORT_PATH = ACCOUNT_PATH + '/export';
 
 /** How the fake auth routes answer. */
 type AuthMode =
@@ -135,9 +136,18 @@ function answerAuth(
     problem(response, 404, 'Not Found', undefined);
     return;
   }
-  if (path === ACCOUNT_PATH) {
+  if (path === ACCOUNT_PATH || path === EXPORT_PATH) {
     if (!session.signedIn) {
       problem(response, 401, 'Not signed in', 'not_signed_in');
+      return;
+    }
+    if (path === EXPORT_PATH) {
+      response.writeHead(200, {
+        'content-type': 'application/json',
+        'cache-control': 'no-store',
+        'content-disposition': 'attachment; filename="fire-watch-account-export-2026-12-21.json"',
+      });
+      response.end(JSON.stringify({ format: 'account_export_v1' }));
       return;
     }
     response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
@@ -205,7 +215,7 @@ async function startAuthProxy(upstream: string): Promise<AuthProxy> {
         body,
       });
       const path = url.split('?')[0] ?? url;
-      if (path.startsWith(AUTH_PREFIX) || path === ACCOUNT_PATH) {
+      if (path.startsWith(AUTH_PREFIX) || path === ACCOUNT_PATH || path === EXPORT_PATH) {
         answerAuth(mode, session, path, body, response);
         return;
       }
@@ -564,11 +574,35 @@ describe('I1 sign-in — the signed-in indicator', SCENARIO, () => {
       { timeout: within(PAGE_BOUND_MS) },
       en.signIn.signedIn,
     );
+    expect(proxy.requests.filter((r) => r.url === EXPORT_PATH)).toHaveLength(0);
+    // Observe the browser handoff without writing a file on the runner.
+    await page.page.evaluate(() => {
+      document.addEventListener(
+        'click',
+        (event) => {
+          const target = event.target;
+          if (target instanceof HTMLAnchorElement && target.href.startsWith('blob:')) {
+            event.preventDefault();
+            document.body.dataset['download'] = target.download;
+          }
+        },
+        true,
+      );
+    });
+    await page.page.click('.account-download button');
+    await page.page.waitForFunction(
+      () => document.body.dataset['download'] === 'fire-watch-account-export-2026-12-21.json',
+      { timeout: within(PAGE_BOUND_MS) },
+    );
+    const downloads = proxy.requests.filter((r) => r.url === EXPORT_PATH);
+    expect(downloads).toHaveLength(1);
+    expect(downloads[0]?.headers['referer']).toBeUndefined();
     await clickButton(page, en.signIn.signOut);
     await page.page.waitForSelector('.settings-account a[href="/sign-in"]', {
       timeout: within(PAGE_BOUND_MS),
     });
     expect(authRequests(proxy, 'logout')).toHaveLength(1);
+    expect(await page.page.$('.account-download')).toBeNull();
     // The session check is a GET: no body, and the token is nowhere near it.
     for (const check of proxy.requests.filter((r) => r.url === ACCOUNT_PATH)) {
       expect(check.method).toBe('GET');
