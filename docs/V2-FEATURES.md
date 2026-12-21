@@ -87,7 +87,7 @@ The go-live column names what has to exist before the feature is useful in produ
 | V2-B1 | **FWI forecast for days 1–9 per zone.** "Danger tomorrow / at the weekend" on the zone card and in the digest. | EFFIS WMS `mf010.fwi` + `TIME` (keyless) | G4 EFFIS proxy, digest pass | 12 h | none |
 | V2-B2 | **Fire-weather alert.** Our own threshold on ECMWF data, for example RH < 25 %, gust > 50 km/h and high FWI. It must be labelled as **our threshold**, never as an official warning. | ECMWF Open Data, already ingested | GRIB2 decoder, alert engine | 16 h | Founder copy for the label |
 | V2-B3 | **MeteoAlarm panel and layer.** Official CAP warnings for fire-relevant codes (OET-087/095/079) per oblast. | MeteoAlarm Atom (keyless, CC BY 4.0) | overlay route, credits registry | 12 h | none |
-| V2-B4 | **Smoke and air quality.** CAMS Europe smoke/PM2.5 forecast layer plus a per-zone smoke alert. | CAMS via ADS (free ECMWF account, CC BY). Open-Meteo AQ stays dev-only because of its commercial terms. | GRIB/netCDF decoders, alert engine | 24 h | ADS account |
+| V2-B4 | **Smoke and air quality.** CAMS Europe smoke/PM2.5 forecast layer plus a per-zone smoke alert. | CAMS via ADS, subject to the [V2-Q4 redistribution gate](licenses/README.md#redistribution-matrix). Open-Meteo AQ stays dev-only because of its commercial terms. | GRIB/netCDF decoders, alert engine | 24 h | ADS account |
 | V2-B5 | **Seasonal outlook.** CEMS seasonal fire-danger anomaly as a static monthly layer. | CEMS via EWDS (ECMWF account) | overlay route | 8 h | EWDS account |
 | V2-B6 | **"Rain reached the fire".** Accumulated precipitation over active events, as a lifecycle hint only. | GPM IMERG (NASA Earthdata, free) | lifecycle, F10 detail | 12 h | Earthdata account |
 
@@ -134,7 +134,7 @@ The go-live column names what has to exist before the feature is useful in produ
 
 | ID | Feature | Data / licence | Builds on | Effort | Go-live |
 |---|---|---|---|---|---|
-| V2-G1 | **Public REST API v1**, read-only (events, detections, perimeters), with API keys, quotas and a published OpenAPI document. | Own data, redistribution terms per source | snapshot, change projector, rate limiter, contracts | 32 h | Licence review per source |
+| V2-G1 | **Public REST API v1**, read-only (events, detections, perimeters), with API keys, quotas and a published OpenAPI document. | Own data, redistribution terms per source | snapshot, change projector, rate limiter, contracts | 32 h | [V2-Q4 redistribution gate](licenses/README.md#redistribution-matrix) |
 | V2-G2 | **Webhooks** with signed (HMAC) payloads, retries with backoff and a delivery log. | — | alert gateway as one more channel | 20 h | none |
 | V2-G3 | **Org accounts.** Members, roles, multi-polygon monitoring (forestry, PV/wind parks, power lines) and an audit log. | — | staff auth, zone index, audit log | 40 h | none |
 | V2-G4 | **SLA alerting** with latency evidence for each org. | — | parity/lag monitors, QA report | 16 h | Founder SLA terms |
@@ -194,8 +194,14 @@ None of the competitors reviewed combine these for the Balkans.
   safety feature never moves behind the paywall later. **Paid:** extra zones and groups, history
   beyond the public window, bulk exports, the API above a free quota, and org features. Prices
   stay provisional, and nothing paid is built or charged before CP3 passes (GATES §4).
-- **V2-Q4:** API redistribution terms per source (FIRMS, EFFIS, CAMS and others), before G1 is
-  published.
+- **V2-Q4:** Which sources may the public API redistribute?
+  The [V2-Q4 redistribution gate](licenses/README.md#redistribution-matrix) applies the
+  [2026-10-30 decision](decisions/founder-2026-10-30/data-policy.md).
+  No raw source feed is in scope. Review derived fields individually with
+  attribution and exclude unverified inputs. EFFIS rasters and Copernicus
+  EMS stay display-only. Hold all CAMS outputs and CelesTrak predictions.
+  External access remains blocked pending B4, approved API terms and
+  founder clearance. The same rule covers OGC, MCP and embedded maps.
 - **V2-Q5:** Which expansion country goes first (H1). Greece has the highest demand but also local
   competitors.
   *Decided 2026-10-30 ([founder decision record](decisions/founder-2026-10-30/governance-product.md), GP-14):* no country is chosen now. The choice is made after CP2 and

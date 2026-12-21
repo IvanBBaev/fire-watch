@@ -99,10 +99,10 @@ per source.
 
 | ID | Feature | Data / licence | Builds on | Effort | Go-live |
 |---|---|---|---|---|---|
-| V3-D1 | **OGC API – Features** endpoint for events, detections and outlines, so QGIS and ArcGIS read Fire Watch natively. | Own data, per-source terms | V2-G1 public API | 20 h | V2-Q4 terms |
+| V3-D1 | **OGC API – Features** endpoint for events, detections and outlines, so QGIS and ArcGIS read Fire Watch natively. | Own data, per-source terms | V2-G1 public API | 20 h | [V2-Q4 redistribution gate](licenses/README.md#redistribution-matrix) |
 | V3-D2 | **TypeScript SDK** generated from the OpenAPI document, published to npm, with a typed SSE client. | — | V2-G1, contracts | 12 h | npm org |
-| V3-D3 | **Fire Watch MCP server.** Read-only tools (events near a point, event detail, context layers) for AI assistants, with attribution in every result. | Own data | V2-G1, credits registry | 16 h | V2-Q4 terms |
-| V3-D4 | **Embeddable map widget** for media and municipalities: iframe + script tag, attribution locked on, per-domain keys. A licensing line in `ANALYSIS.md`'s revenue model. | Own data | web app, API keys (G1) | 24 h | V2-Q3 pricing |
+| V3-D3 | **Fire Watch MCP server.** Read-only tools (events near a point, event detail, context layers) for AI assistants, with attribution in every result. | Own data | V2-G1, credits registry | 16 h | [V2-Q4 redistribution gate](licenses/README.md#redistribution-matrix) |
+| V3-D4 | **Embeddable map widget** for media and municipalities: iframe + script tag, attribution locked on, per-domain keys. A licensing line in `ANALYSIS.md`'s revenue model. | Own data | web app, API keys (G1) | 24 h | V2-Q3 pricing and [V2-Q4 redistribution gate](licenses/README.md#redistribution-matrix) |
 | V3-D5 | **Changelog and status feed** for API consumers (deprecations, incidents), RSS + JSON. | — | J5 status page | 6 h | none |
 
 ### E. Post-fire and recovery

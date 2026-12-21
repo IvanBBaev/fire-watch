@@ -78,10 +78,10 @@ not linked) until the gate clears.
 | V3-C3 | Offline and low-bandwidth mode | blocked | — | v1 PWA / service worker | — | — | 24 |
 | V3-C4 | Accessible alert formats | frozen | — | — | Founder copy | — | 12 |
 | V3-C5 | Household readiness profile | frozen | — | — | Founder content, DPIA note | 064 | 10 |
-| V3-D1 | OGC API – Features endpoint | blocked | — | V2-G1 public API | V2-Q4 terms | — | 20 |
+| V3-D1 | OGC API – Features endpoint | blocked | — | V2-G1 public API | [V2-Q4 redistribution gate](licenses/README.md#redistribution-matrix) | — | 20 |
 | V3-D2 | TypeScript SDK | blocked | — | V2-G1 OpenAPI document | npm org | — | 12 |
-| V3-D3 | Fire Watch MCP server | blocked | — | V2-G1 public API | V2-Q4 terms | — | 16 |
-| V3-D4 | Embeddable map widget | blocked | — | V2-G1 API keys | V2-Q3 / V3-Q7 pricing | 065 | 24 |
+| V3-D3 | Fire Watch MCP server | blocked | — | V2-G1 public API | [V2-Q4 redistribution gate](licenses/README.md#redistribution-matrix) | — | 16 |
+| V3-D4 | Embeddable map widget | blocked | — | V2-G1 API keys | V2-Q3 / V3-Q7 pricing and [V2-Q4 redistribution gate](licenses/README.md#redistribution-matrix) | 065 | 24 |
 | V3-D5 | Changelog and status feed | frozen | — | — | — | — | 6 |
 | V3-E1 | Recovery monitoring (NDVI) | blocked | V3-P2, V3-P3 | V2-E1 dNBR job | — | 066 | 24 |
 | V3-E2 | Post-fire hazard context | frozen | V3-P2 | — | Founder wording | — | 16 |

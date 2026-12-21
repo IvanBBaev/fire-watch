@@ -59,7 +59,7 @@ Status legend:
 | B1  | SLA as process promises (§3.5; risk 8)                                 | OPEN |
 | B2  | B2B liability caps                                                    | OPEN ⚖ |
 | B3  | Data Act switching clauses (§4.5)                                     | OPEN |
-| B4  | EUMETSAT / EFFIS terms re-verified for API redistribution (§2.2; Q4)   | OPEN ⚖ |
+| B4  | Recheck EUMETSAT tiers and EFFIS terms for the [V2-Q4 output matrix](../licenses/README.md#redistribution-matrix) (§2.2)   | OPEN ⚖ |
 | B5  | B2B Art. 28 DPA template; role flip to processor (§5.7; Q12)           | OPEN ⚖ |
 | B6  | Professional-indemnity insurance (Q10); PLD watch date 09.12.2026 (risk 10) | OPEN |
 

@@ -82,6 +82,7 @@ GATE-v2 in 09 §1) and whenever a provider announces a policy change.
 | [`edo.md`](./edo.md) | European Drought Observatory | — | Pending indicator selection | Planned V3-F1, no runtime source |
 | [`gwis.md`](./gwis.md) | Global Wildfire Information System | — | CC BY 4.0 for covered EU content, exceptions apply | Fire weather layers and point queries |
 | [`ororatech.md`](./ororatech.md) | OroraTech FRP | `ororatech:frp` | No agreement recorded | Reserved registry entry only |
+| [`cams.md`](./cams.md) | CAMS European air quality forecasts | — | Product review pending | V2-B4 on hold |
 
 A record can document a restriction or an unresolved question. Its presence
 alone never authorizes use. The inventory test in
@@ -89,6 +90,76 @@ alone never authorizes use. The inventory test in
 and adapter coverage. The project-authored derivation notice is defined
 by ADR-001 A1.4 and rendered from `credits.ts`. Check upstream terms again
 at beta and launch under [GATES](../GATES.md).
+
+## Redistribution matrix
+
+**V2-Q4, 2026-12-21.** This is the engineering scope for the proposed REST,
+OGC, MCP and embed products. It applies the [recorded source decisions](../decisions/founder-2026-10-30/data-policy.md)
+and [archive decision GP-8](../decisions/founder-2026-10-30/governance-product.md).
+Each source name links to the evidence and attribution requirements.
+
+- **Hold** excludes the use from the proposed product. An unknown source,
+  product version or licence tier starts here.
+- **Review** identifies a candidate output for a documented release review.
+  It grants no access. Check the exact input product, field list, notices and
+  distribution channel against the linked terms.
+- **Display** limits use to the credited first-party view described in the
+  row, subject to that record's conditions. An external widget requires a
+  separate review even if it uses an iframe.
+
+Raw includes source rows, pixels, tiles and losslessly repackaged data.
+Derived means a Fire Watch calculation such as a clustered event or an
+aggregate. Changing format, clipping a raster or returning a record through
+a tool does not make it an aggregate. For a mixed result, apply the most
+restrictive decision across its inputs. Omit a restricted field only if
+the remaining values can be computed without that input.
+
+| Record | Raw | Derived | First-party view | Scope and evidence needed |
+| --- | --- | --- | --- | --- |
+| [nasa-firms](./nasa-firms.md) | Hold | Review | Display | Event IDs and lineage with FIRMS acknowledgement and LANCE notices. Keep the raw archive private under GP-8. |
+| [effis](./effis.md) | Hold | Hold | Display | Show attributed danger layers and burned areas. Exclude raster exports, WFS copies and point-value relays from new APIs pending layer review. |
+| [gwis](./gwis.md) | Hold | Hold | Display | Confirm layer rights and query terms before passing point results to third parties. |
+| [copernicus-ems](./copernicus-ems.md) | Hold | Hold | Display | Show the activation badge and source link. Do not relay the undocumented endpoint or its AOI data. |
+| [ecmwf-open-data](./ecmwf-open-data.md) | Hold | Review | Display | Review forecast summaries with source, changes, licence and liability notices. |
+| [eumetsat-lsa-saf](./eumetsat-lsa-saf.md) | Hold | Review | Display | Only verified Core SAF fire products qualify for review. Keep Recommended original numerical values out. |
+| [eumetsat-mtg-li](./eumetsat-mtg-li.md) | Hold | Review | Display | Limit to the recorded Level 2 product and credited lightning context. Do not extend the verdict to Level 1. |
+| [copernicus-sentinel](./copernicus-sentinel.md) | Hold | Review | Display | Check SLSTR product and delivery-platform conditions. Identify any changes. |
+| [openstreetmap-basemap](./openstreetmap-basemap.md) | Hold | Hold | Display | Preserve the OSM link and provider credits. No hosted tile relay. |
+| [openstreetmap-static-sources](./openstreetmap-static-sources.md) | Hold | Review | Display | Distinguish event flags from the underlying mask. Resolve database share-alike scope before export. |
+| [protomaps](./protomaps.md) | Hold | Hold | Display | Check the build's constituent sources before offering extracts. |
+| [noto](./noto.md) | Hold | Hold | Display | Package matching font notices and licence with glyphs before shipping. |
+| [geonames](./geonames.md) | Hold | Review | Display | Place labels need source and change notices. Exclude gazetteer dumps. |
+| [natural-earth](./natural-earth.md) | Hold | Review | Display | Region labels only. Verify the layer version and other inputs. |
+| [eea-natura2000](./eea-natura2000.md) | Hold | Review | Display | Review site overlap summaries separately from the geometry. |
+| [esa-worldcover](./esa-worldcover.md) | Hold | Review | Display | Land-cover shares only, with the recorded version and credit. |
+| [nasa-gibs](./nasa-gibs.md) | Hold | Hold | Display | Direct before/after comparison. No imagery proxy for API consumers. |
+| [copernicus-dem](./copernicus-dem.md) | Hold | Review | Review | Verify the DEM instance and apply the correct distribution or adaptation notice and disclaimer. |
+| [terrarium](./terrarium.md) | Hold | Hold | Display | Require component coverage and notices for the chosen hillshade extent. |
+| [esri](./esri.md) | Hold | Hold | Review | Verify the service agreement and dynamic credits before activating imagery. |
+| [meteoalarm](./meteoalarm.md) | Hold | Hold | Review | Confirm the additional Atom redistribution terms before public use. |
+| [celestrak](./celestrak.md) | Hold | Hold | Hold | Internal prediction only under R5-BIZ-6. Neither swaths nor pass times are cleared. |
+| [open-meteo](./open-meteo.md) | Hold | Hold | Hold | Development only. |
+| [cams](./cams.md) | Hold | Hold | Hold | Confirm exact ADS product terms first. |
+| [edo](./edo.md) | Hold | Hold | Hold | No indicator selected. |
+| [firesat](./firesat.md) | Hold | Hold | Hold | Evaluation fixtures only, including for clustering. |
+| [landsat](./landsat.md) | Hold | Hold | Hold | Reserved feed. Review product and partner notices first. |
+| [ororatech](./ororatech.md) | Hold | Hold | Hold | Reserved feed without a recorded grant. |
+| [eox-cloudless](./eox-cloudless.md) | Hold | Hold | Hold | Dropped layer. Revisit only with edition-specific permission. |
+
+### Release evidence
+
+Keep V2-G1, V3-D1, V3-D3 and V3-D4 blocked. Before issuing a key or exposing
+a result, record the reviewed source versions, output fields, sample payload
+or rendered credit, dated permission and reviewer. Check attribution through
+pagination, downloads, tool results and embedded views. A sample event based
+on FIRMS with an optional EFFIS danger value can enter review only after
+the value and any calculation depending on it are removed. A detection
+table converted to GeoJSON remains raw.
+
+The [B4 review](../legal/launch-checklist.md), final API terms, founder
+approval and the separate release freeze still apply. The inventory test
+checks coverage and protected rows. It cannot grant permissions or inspect
+production traffic.
 
 ## Not legal advice
 

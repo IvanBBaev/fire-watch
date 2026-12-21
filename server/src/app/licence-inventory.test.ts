@@ -61,6 +61,7 @@ const records: Record<
   firesat: { sources: ['efa:firesat'], adapters: ['firesat'] },
   ororatech: { sources: ['ororatech:frp'] },
   edo: {},
+  cams: {},
 };
 // These adapters provide infrastructure or application behaviour, not third-party data feeds.
 const infrastructure = [
@@ -124,6 +125,54 @@ describe('licence inventory', () => {
         const label = '- `' + credit.id + '` — ';
         expect(body).toContain(label + credit.text);
       }
+    }
+  });
+});
+
+describe('V2-Q4 redistribution matrix', () => {
+  it('classifies each source once and keeps restricted outputs on hold', () => {
+    const index = readFileSync(new URL('README.md', directory), 'utf8');
+    const matrix =
+      index.split('## Redistribution matrix\n')[1]?.split('### Release evidence')[0] ?? '';
+    const rows = matrix
+      .split('\n')
+      .filter((line) => line.startsWith('| ['))
+      .map((line) =>
+        line
+          .split('|')
+          .slice(1, -1)
+          .map((cell) => cell.trim()),
+      );
+    const names: string[] = [];
+    for (const row of rows) {
+      expect(row).toHaveLength(5);
+      const [link, raw, derived, view, reason] = row;
+      const name = link?.match(/^\[([a-z0-9-]+)\]/u)?.[1];
+      if (!name) throw new Error('Invalid source row: ' + String(link));
+      expect(link).toBe('[' + name + '](./' + name + '.md)');
+      names.push(name);
+      expect(raw, name).toBe('Hold');
+      expect(['Hold', 'Review']).toContain(derived);
+      expect(['Hold', 'Review', 'Display']).toContain(view);
+      expect(reason).toBeTruthy();
+      if (['copernicus-ems', 'effis'].includes(name))
+        expect([derived, view], name).toEqual(['Hold', 'Display']);
+      if (['celestrak', 'firesat', 'open-meteo', 'cams'].includes(name))
+        expect([derived, view], name).toEqual(['Hold', 'Hold']);
+    }
+    expect(names.sort()).toEqual(Object.keys(records).sort());
+  });
+
+  it.each([
+    ['V2-FEATURES.md', ['V2-G1']],
+    ['V3-FEATURES.md', ['V3-D1', 'V3-D3', 'V3-D4']],
+    ['V3-WORKPLAN.md', ['V3-D1', 'V3-D3', 'V3-D4']],
+  ] as const)('links each external surface to the gate in %s', (file, ids) => {
+    const lines = readFileSync(new URL('../' + file, directory), 'utf8').split('\n');
+    for (const id of ids) {
+      const row = lines.find((line) => line.startsWith('| ' + id + ' |'));
+      expect(row, id).toContain('(licenses/README.md#redistribution-matrix)');
+      if (file === 'V3-WORKPLAN.md') expect(row, id).toContain('| blocked |');
     }
   });
 });
