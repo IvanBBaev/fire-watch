@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { zoneChoices, type ZoneChoice } from '../../core/alert-explanation.js';
 import { oblastName } from '../../core/filter/oblasts.js';
+import { ZoneMap } from './zone-map.js';
+import type { LatLon } from '../../core/search/coordinates.js';
 import type { Place } from '../../core/search/gazetteer.js';
-import { removeZone, saveZone, type ZoneDraft } from '../../core/watch-zones.js';
+import { removeZone, saveZone, zoneCentre, type ZoneDraft } from '../../core/watch-zones.js';
 import { eventPath } from '../logic/event-resolution.js';
 import { gazetteer, gazetteerState, loadGazetteer } from '../place-search-data.js';
 
@@ -13,6 +15,7 @@ function ZoneEditor() {
   const [failed, setFailed] = useState(false);
   const [query, search] = useState('');
   const [place, select] = useState<Place | null>(null);
+  const [pin, move] = useState<LatLon | null>(null);
   const [name, rename] = useState('');
   const [radiusKm, radius] = useState(10);
   const [sensitivity, setSensitivity] = useState<ZoneDraft['sensitivity']>('confirmed');
@@ -35,6 +38,7 @@ function ZoneEditor() {
         setZones(null);
         setEvents(null);
         select(null);
+        move(null);
         search('');
         rename('');
       }
@@ -111,6 +115,7 @@ function ZoneEditor() {
           onInput={(event) => {
             search(event.currentTarget.value);
             select(null);
+            move(null);
             rename('');
           }}
         />
@@ -132,6 +137,7 @@ function ZoneEditor() {
               class="button-secondary"
               onClick={() => {
                 select(item);
+                move(zoneCentre(item));
                 search(item.latin);
                 rename(item.latin);
                 setEvents(null);
@@ -143,7 +149,7 @@ function ZoneEditor() {
           ))}
         </div>
       )}
-      {place && (
+      {place && pin && (
         <>
           <label>
             Zone name
@@ -169,6 +175,7 @@ function ZoneEditor() {
               onInput={(event) => radius(event.currentTarget.valueAsNumber)}
             />
           </label>
+          <ZoneMap origin={place} centre={pin} radiusKm={radiusKm} move={move} busy={busy} />
           <label>
             Sensitivity
             <select
@@ -187,10 +194,11 @@ function ZoneEditor() {
             disabled={!name.trim()}
             onClick={() =>
               void run(async (signal) => {
-                const created = await saveZone({ place, name, radiusKm, sensitivity }, signal);
+                const created = await saveZone({ place: pin, name, radiusKm, sensitivity }, signal);
                 return () => {
                   setZones([...zones, created.zone]);
                   select(null);
+                  move(null);
                   search('');
                   rename('');
                   setEvents(created.events);

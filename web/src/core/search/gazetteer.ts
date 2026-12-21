@@ -39,6 +39,7 @@ interface IndexedPlace {
 
 export interface Gazetteer {
   readonly size: number;
+  readonly places: readonly Place[];
   search(query: string, limit?: number): readonly Place[];
 }
 
@@ -70,6 +71,9 @@ export function createGazetteer(asset: GazetteerAsset): Gazetteer {
 
   return {
     size: index.length,
+    get places() {
+      return index.map((row) => row.place);
+    },
     search(query, limit = 8) {
       const q = foldName(query);
       if (q.length < MIN_QUERY_LENGTH) return [];

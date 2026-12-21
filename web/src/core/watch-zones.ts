@@ -37,6 +37,10 @@ function snap(value: number) {
   return (Math.floor(value * 100) + 0.5) / 100;
 }
 
+export function zoneCentre(point: LatLon): LatLon {
+  return { lat: snap(point.lat), lon: snap(point.lon) };
+}
+
 export async function saveZone(
   draft: ZoneDraft,
   signal: AbortSignal,
@@ -63,8 +67,7 @@ export async function saveZone(
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       name,
-      lat: snap(place.lat),
-      lon: snap(place.lon),
+      ...zoneCentre(place),
       radius_m: radiusKm * 1000,
       coarsen: true,
       min_score: sensitivity === 'confirmed' ? 0.75 : 0.45,

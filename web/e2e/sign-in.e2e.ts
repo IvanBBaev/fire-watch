@@ -620,12 +620,27 @@ describe('I1 sign-in — the signed-in indicator', SCENARIO, () => {
       const match = preview + ' fieldset > div button';
       await tab.waitForSelector(match, wait);
       await tab.click(match);
+      const chart = preview + ' .zone-map svg';
+      await tab.waitForSelector(chart, wait);
+      await tab.click(chart + ' g circle');
+      await tab.waitForFunction(
+        () =>
+          document.querySelector('.zone-map [role=status]')?.textContent?.includes('Grid steps'),
+        wait,
+      );
+      await tab.click(preview + ' .zone-map button:last-child');
+      await tab.focus(preview + ' input[type=range]');
+      await tab.keyboard.press('ArrowRight');
+      await tab.waitForSelector(chart + ' .zone-radius[r="11"]', wait);
+      await tab.focus(preview + ' .zone-map button');
+      await tab.keyboard.press('Enter');
       await tab.click(preview + ' .button-primary');
       await tab.waitForSelector(preview + ' a[href="/event/fw-2026-q7f3d"]', wait);
       const writes = proxy.requests.filter((r) => r.url === '/api/v1/zones');
       expect(writes).toHaveLength(1);
       expect(JSON.parse(writes[0]?.body ?? '{}')).toMatchObject({
-        radius_m: 10000,
+        radius_m: 11000,
+        lon: 23.315,
         min_score: 0.75,
         coarsen: true,
       });
