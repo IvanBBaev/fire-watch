@@ -931,3 +931,33 @@ to the disposable test VM and that no test is running. Review the unused build c
 and, with the VM owner's approval, prune only that cache with
 `docker --context colima-fwtest builder prune --reserved-space 5GB`. Check free space
 again before starting containers. Leave shared Docker contexts and volumes alone.
+
+## 13. Weekly alert-armed count (K1)
+
+Once a week at a consistent UTC time, run the following in the built server
+environment with the normal runtime database role. Keep the output in the private
+CP2 evidence directory. Each successful invocation appends one dated JSON line.
+
+```sh
+node server/dist/app/alert-armed-cli.js >> "${EVIDENCE_DIR:?Set the evidence directory}/alert-armed.jsonl"
+```
+
+Check the exit status before accepting a sample. Exit 2 means invalid configuration
+or arguments, 1 means the measurement failed. Record missed weeks as gaps. The query
+reads current state, so rerunning it later cannot reconstruct a missed sample.
+
+- Use **alert_armed_weekly_users** for the CP2 series in GATES §4. It counts each
+  non-deleted account once if it currently has a live encrypted zone and a confirmed,
+  unrevoked subscription with a nonempty endpoint, and an account session was seen
+  within the preceding 168 hours.
+- **alert_armed_accounts** omits the activity requirement. Neither measure establishes
+  delivery, provider availability or deployment readiness.
+- **active_accounts_30d** counts non-deleted accounts with session activity within
+  720 hours, including accounts without alerts. Staff sessions and anonymous traffic
+  do not count.
+
+The database statement time is the inclusive upper bound. The lower bound is
+exclusive. Activity uses retained session last-seen timestamps, including activity
+before sign-out. It measures authenticated use, which can include background requests.
+Erasure removes the account from subsequent counts. The query emits only aggregates,
+the UTC measurement time and the metric version. It creates no analytics event log.

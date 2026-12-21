@@ -13,6 +13,7 @@
     "promote": "node dist/app/sp-promotion-cli.js",
     "shadow-diff": "node dist/app/shadow-diff-cli.js",
     "qa-report": "node dist/app/qa-report-cli.js",
+    "alert-armed": "node dist/app/alert-armed-cli.js",
     "fit": "node dist/app/fit-cli.js",
     "constellation-replay": "node dist/app/constellation-replay-cli.js",
     "backup": "node dist/app/backup-cli.js",

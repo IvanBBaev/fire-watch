@@ -2696,6 +2696,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
 
 - [ ] **K1 — Beta cohort + CP2 instrumentation.** Spec: IP WP9; A9 north-star
   metric. Needs: H9, I-track. ≥500 alert-armed users measurable.
+  *2026-12-21 — The read-only alert-armed CLI exports a dated K1 snapshot (OPERATIONS §13). Tested on disposable PostGIS with 500 synthetic accounts. The hosted weekly series, recruitment and CP2 evidence remain open.*
 - [ ] **K2 — 50× load test (L-3).** Spec: A3 baseline definition. Needs: E-track,
   G-track.
   *2026-09-24 — harness built, uncommitted, not ticked (needs staging). `loadtest/`:
