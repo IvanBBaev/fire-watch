@@ -84,6 +84,7 @@ import type { InstrumentedPage } from './harness/page.js';
 import {
   EVENT_ID,
   EVENT_PAGE_SELECTOR,
+  READY_SELECTOR,
   ROUTE_SURFACES,
   ROW_SELECTOR,
 } from './harness/route-surfaces.js';
@@ -112,14 +113,13 @@ const OUTSIDE_COVERAGE = { latitude: 0, longitude: 0 };
 
 const PANEL_TOGGLE_SELECTOR = '.panel-toggle';
 const BANNER_SELECTOR = '.fw-banner[role="status"]';
-const CHIP_SELECTOR = '.fw-chip';
+const CHIP_SELECTOR = `${EVENT_PAGE_SELECTOR} .fw-chip`;
 const STATUS_SELECTOR = '.map-controls-status';
 /** V2-D3: the measure toggle renders only once the map is up; it owns the panel by id. */
 const MEASURE_TOGGLE_SELECTOR = 'button[aria-controls="fw-measure-panel"]';
 const MEASURE_PANEL_SELECTOR = '#fw-measure-panel';
 const ONBOARDING_SELECTOR = '.onboarding-overlay';
 /** V2-E2: the before/after comparison, opened on demand on the event page. */
-const BEFORE_AFTER_OPEN_SELECTOR = 'button.before-after-open';
 const BEFORE_AFTER_CREDIT_SELECTOR = '.before-after-credit';
 
 interface Leg {
@@ -582,14 +582,14 @@ describe.each(LEGS)('CI-18 layout floors — $name', (leg: Leg) => {
       // over the map: the freshness line is the one line review 19 §5.8.1 says must never be
       // clipped, and this is the only surface that renders it.
       await tab.goto(origin.baseUrl + eventPath(EVENT_ID), { waitUntil: 'load' });
-      await tab.waitForSelector(CHIP_SELECTOR, { timeout: 15_000 });
+      await tab.waitForSelector(READY_SELECTOR.event, { timeout: 15_000 });
       expect(await has(tab, CHIP_SELECTOR)).toBe(true);
       found.push(...(await sweep('event page (freshness line)', leg, tab)));
 
       // The before/after comparison (V2-E2), opened: its date rows, step buttons, slider and
       // credit. NASA is outside the harness, so every tile is refused and the panel also
       // shows its "could not be loaded" line — the longest state it has.
-      await tab.click(BEFORE_AFTER_OPEN_SELECTOR);
+      await tab.click(READY_SELECTOR.event);
       await tab.waitForSelector(BEFORE_AFTER_CREDIT_SELECTOR, { timeout: 15_000 });
       found.push(...(await sweep('event page (before/after open)', leg, tab)));
 

@@ -34,9 +34,9 @@ export const EVENT_PAGE_SELECTOR = 'article.page.event-page';
  */
 export const READY_SELECTOR: Record<RouteId, string> = {
   home: ROW_SELECTOR,
-  // Not the loading state a cold permalink open shows before its first snapshot (TASKS F3):
-  // the sweep measures the page with its event on it.
-  event: `${EVENT_PAGE_SELECTOR}:not([data-state="loading"])`,
+  // The article and freshness chip render before the section chunks settle. Wait for
+  // a section control so the sweep includes the expanded content of the event page.
+  event: `${EVENT_PAGE_SELECTOR}[data-state="found"] button.before-after-open`,
   settings: '.settings-group',
   about: '#data-freshness',
   credits: '.credits-list',
@@ -53,6 +53,8 @@ export const READY_SELECTOR: Record<RouteId, string> = {
 export interface Visit {
   readonly name: string;
   readonly path: string;
+  /** A distinct terminal state on a route with more than one visit. */
+  readonly ready?: string;
 }
 
 /**
@@ -68,7 +70,11 @@ const SWEEP_VISITS: Record<RouteId, (route: AppRoute) => readonly Visit[]> = {
   home: (route) => [{ name: 'home list', path: route.path }],
   event: () => [
     { name: 'event page', path: eventPath(EVENT_ID) },
-    { name: 'event not found', path: eventPath(MISSING_EVENT_ID) },
+    {
+      name: 'event not found',
+      path: eventPath(MISSING_EVENT_ID),
+      ready: `${EVENT_PAGE_SELECTOR}[data-state="not-found"]`,
+    },
   ],
   settings: (route) => [{ name: 'settings', path: route.path }],
   about: (route) => [{ name: 'about', path: route.path }],
@@ -91,5 +97,8 @@ export interface RouteSurface extends Visit {
  * table's own order.
  */
 export const ROUTE_SURFACES: readonly RouteSurface[] = ROUTES.flatMap((route) =>
-  SWEEP_VISITS[route.id](route).map((visit) => ({ ...visit, ready: READY_SELECTOR[route.id] })),
+  SWEEP_VISITS[route.id](route).map((visit) => ({
+    ...visit,
+    ready: visit.ready ?? READY_SELECTOR[route.id],
+  })),
 );
