@@ -791,7 +791,10 @@ the current worker. Check pool contention separately under U-4.
    caller is `.github/workflows/deploy.yml` (jobs `image` → `host` → `web`); rehearsed on
    a local Debian 12 VM, transcript in `infra/rehearsal/`.
 2. **Rollback is one command** — `deploy.sh <previous-sha>`. Image-tag deploys are the
-   whole reason this is true.
+   whole reason this is true. The disk guard prunes only dangling images older
+   than seven days. It preserves tagged images for local rollback even when no
+   running container references them. A failed disk reading fails the systemd
+   unit and invokes its failure notifier.
 3. Migrations are forward-only, expand/contract, applied by the `migrate` one-shot
    (`server/src/app/migrate-cli.ts`) behind the advisory lock before the worker restarts;
    the worker depends on it completing, so a cold boot of the stack migrates too. Never write a migration the previous image cannot run against.

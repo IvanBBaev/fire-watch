@@ -12,34 +12,39 @@ PRUNE_AT=80          # §7 U-3 / §3: the documented threshold
 # TODO(OPERATIONS §7): no second, "act harder" threshold is documented.
 # 90% is this file's choice for "page the operator", not policy.
 ALERT_AT=90
-LOG=/var/log/fire-watch/diskguard.log
-mkdir -p "$(dirname "$LOG")"
-exec >>"$LOG" 2>&1
+used() {
+  local reading
+  reading="$(df --output=pcent "$1")" || return 1
+  reading="${reading##*$'\n'}"
+  [[ "$reading" =~ ^[[:space:]]*([0-9]{1,3})%[[:space:]]*$ ]] || return 1
+  printf '%d\n' "$((10#${BASH_REMATCH[1]}))"
+}
 
-used() { df --output=pcent "$1" | tail -n1 | tr -dc '0-9'; }
+guard_disk() {
+  local root_used after
+  root_used="$(used /)" || { echo "ERROR cannot measure root usage"; return 1; }
+  (( root_used <= PRUNE_AT )) && return 0
 
-root_used="$(used /)"
-[[ -n "$root_used" ]] || exit 0
-(( root_used < PRUNE_AT )) && exit 0
+  echo "=== $(date -Is) disk at ${root_used}% ==="
+  df -h / /var/lib/docker 2>/dev/null || true
 
-echo "=== $(date -Is) disk at ${root_used}% ==="
-df -h / /var/lib/docker 2>/dev/null || true
+  # Only dangling images. A tagged rollback release may have no container
+  # referencing it, including during a deployment. Never prune volumes.
+  docker image prune -f --filter "until=168h" || true
+  docker container prune -f --filter "until=168h" || true
+  docker builder prune -af || true
+  journalctl --vacuum-size=300M || true
+  apt-get clean || true
 
-# NEVER `docker system prune --volumes` and NEVER `docker volume prune`:
-# the Postgres data directory is a named volume. A disk guard that
-# deletes the database to free space is a worse outage than the one it
-# was preventing.
-docker image prune -af --filter "until=168h" || true
-docker container prune -f --filter "until=168h" || true
-docker builder prune -af || true
-journalctl --vacuum-size=300M || true
-apt-get clean || true
+  after="$(used /)" || { echo "ERROR cannot measure usage after prune"; return 1; }
+  echo "after prune: ${after}%"
+  if (( after >= ALERT_AT )); then
+    echo "CRITICAL still ${after}% after pruning — volume growth needed (§7 U-3)"
+    return 1
+  fi
+}
 
-after="$(used /)"
-echo "after prune: ${after}%"
-
-if (( after >= ALERT_AT )); then
-  echo "CRITICAL still ${after}% after pruning — volume growth needed (§7 U-3)"
-  /usr/local/sbin/fw-notify-failure fire-watch-diskguard.service || true
-  exit 1
+# The unit's OnFailure handler owns notification, including measurement errors.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  guard_disk >>/var/log/fire-watch/diskguard.log 2>&1
 fi
