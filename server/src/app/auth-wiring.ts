@@ -32,7 +32,7 @@
  *     account ({@link WEBHOOK_TEST_PING_RATE_LIMIT}) and is built in `alert-wiring.ts`, the
  *     one composition root that may reach the webhook transport.
  *   * `/api/v1/channels/*` (I3) — registered **unarmed**: the confirmation mailer and the
- *     Telegram Bot API have no implementation, so asking for a channel is `503` before any
+ *     Telegram Bot API remain disconnected, so asking for a channel is `503` before any
  *     row is written, the webhook is `404`, and only confirm and unlink reach the database.
  *
  * The pools are the API's own, small and separate from the read pools, and from each
@@ -442,8 +442,7 @@ export function unarmedChannelFlows(flows: ChannelOptInFlows): ChannelOptInFlows
 }
 
 /**
- * I3's delivery ports, explicitly unwired: no confirmation copy, sender or landing page
- * exists for a channel mail, and no bot identity for Telegram. Unreachable through
+ * I3 delivery remains off pending confirmation copy, landing page and bot identity. Unreachable through
  * {@link unarmedChannelFlows}; they throw rather than pretend, should anything else call
  * them.
  */

@@ -3,8 +3,8 @@
  *
  * **Registered, but not armed.** `app/auth-wiring.ts` mounts these behind
  * `FIRE_WATCH_AUTH_ENABLED` with the delivery half left out: the confirmation mailer and
- * the Telegram Bot API have no implementation (sender, landing URL, confirmation copy,
- * bot identity, webhook secret are founder decisions). Until they exist the wiring passes
+ * the Telegram Bot API are disconnected pending landing page, copy and bot decisions.
+ * The wiring passes
  * flows whose `requestEmail` refuses `unarmed` before touching the database, a `null` bot
  * username and a `null` webhook secret — so asking for a channel answers `503`, the
  * webhook is a `404`, and confirm and unlink work against whatever rows exist (none, in

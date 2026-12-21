@@ -11,6 +11,7 @@
  */
 
 import { execFile, execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -27,6 +28,7 @@ import type {
 } from '../../core/ports/channel-opt-in-store.js';
 import { epochMsFromIso } from '../../core/ports/clock.js';
 import { createAuthTokens } from '../crypto/auth-tokens.js';
+import { createSesChannelMailer } from '../mail/ses-auth-mailer.js';
 import { createPgChannelOptInFlows } from './pg-channel-opt-in.js';
 import { createPgRecipientResolver } from './pg-recipient-resolver.js';
 
@@ -116,6 +118,57 @@ describe.skipIf(!hasDocker)('channel double opt-in', () => {
   afterAll(async () => {
     await pool?.end();
     await container?.stop();
+  });
+
+  it('rolls back failed SES confirmation and accepts only the resulting single-use fragment', async () => {
+    const accountId = await newAccount();
+    const email = 'alerts@example.invalid';
+    let refuse = true;
+    let text = '';
+    const delivery = createSesChannelMailer({
+      region: 'eu-central-1',
+      accessKeyId: randomUUID(),
+      secretAccessKey: randomUUID(),
+      fromAddress: 'sign-in@auth.example.invalid',
+      configurationSetName: null,
+      landingUrl: 'https://app.example.invalid/settings',
+      now: () => AT,
+      fetch: (_url, init) => {
+        const payload = JSON.parse(init?.body as string) as {
+          Content: { Simple: { Body: { Text: { Data: string } } } };
+        };
+        text = payload.Content.Simple.Body.Text.Data;
+        return Promise.resolve(new Response('{}', { status: refuse ? 503 : 200 }));
+      },
+    });
+    const channels = createPgChannelOptInFlows(pool, {
+      tokens: createAuthTokens(),
+      mailer: delivery,
+      bot,
+    });
+    await expect(channels.requestEmail({ accountId, email }, AT)).rejects.toThrow(
+      /ses returned 503/u,
+    );
+    const failedToken = text.split('#confirm-email=')[1];
+    if (!failedToken) throw new Error('Missing first fragment');
+    const pending = await pool.query(
+      `SELECT 1 FROM channel_subscriptions WHERE account_id=$1
+      UNION ALL SELECT 1 FROM channel_confirmations WHERE account_id=$1`,
+      [accountId],
+    );
+    expect(pending.rows).toHaveLength(0);
+    refuse = false;
+    const issued = await channels.requestEmail({ accountId, email }, AT + HOUR);
+    expect(issued.status).toBe('pending');
+    expect((await subscriptionRow(issued.subscriptionId))?.confirmed_at).toBeNull();
+    const token = text.split('#confirm-email=')[1];
+    if (!token) throw new Error('Missing second fragment');
+    await expect(channels.confirmEmail({ token: failedToken }, AT + 2 * HOUR)).rejects.toThrow();
+    const confirmed = await channels.confirmEmail({ token }, AT + 2 * HOUR);
+    expect(confirmed.subscriptionId).toBe(issued.subscriptionId);
+    await expect(channels.confirmEmail({ token }, AT + 3 * HOUR)).rejects.toMatchObject({
+      code: 'used',
+    });
   });
 
   it('stores only the hash, confirms once, then refuses the same token as used', async () => {

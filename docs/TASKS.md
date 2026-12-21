@@ -2572,6 +2572,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   chats, and retention of ended confirmations. Subscriptions from before 012 are not
   backfilled, so they stay pending (undispatchable) until confirmed.*
   *2026-09-25 (wave C) — channel routes registered **unarmed**: request email / Telegram link → 503 before any row is written; webhook 404 (no secret); confirm (token-only, no session, by design) and unlink live. `ChannelConfirmationMailer` and `TelegramBotApi` remain explicitly unwired ports.*
+  *2026-12-21 — Implemented the GP-19 SES confirmation adapter with a separate `#confirm-email=` fragment, explicit UTC expiry and an English draft. Tested provider refusal, rollback and single-use confirmation against disposable PostGIS with a simulated SES transport. Delivery stays disabled pending the landing flow, localization, copy approval and sender provisioning.*
 - [ ] **I4 — Erasure pipeline.** Spec: ADR-004 D8 + A16 (14 M3). Needs: I1, H1.
   ≤30 d incl. backups; deletion cancels pending outbox in-transaction.
   **Done when:** the erasure drill (I7) passes incl. the outbox case.

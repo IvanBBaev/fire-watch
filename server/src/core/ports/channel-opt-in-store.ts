@@ -127,10 +127,8 @@ export interface ChannelSubscriptionWriter {
 // ── Senders ──────────────────────────────────────────────────────────────────────────
 
 /**
- * The verification mail. A port with **no implementation yet**: the sender, the subdomain
- * (§5.5.3: transactional mail on its own subdomain) and the landing URL's shape are
- * founder decisions, as for `AuthMailer`. Not an alert channel: a verification mail is not
- * a notification about a fire, and must not sit behind the gateway's suppression.
+ * Transactional verification mail shares the GP-19 auth sender. The SES adapter
+ * stays disconnected until the landing flow and copy are approved.
  *
  * The recommendation carried over from I1: the token in the URL *fragment*, and the
  * landing page POSTs it on an explicit "Confirm" click, so a mail scanner's GET cannot

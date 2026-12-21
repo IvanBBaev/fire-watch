@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { FetchLike } from '../alerts/channels/provider-http.js';
 import {
   createSesAuthMailer,
+  createSesChannelMailer,
   signInLinkUrl,
   type SesAuthMailerOptions,
 } from './ses-auth-mailer.js';
@@ -119,5 +120,51 @@ describe('createSesAuthMailer (I1)', () => {
       .sendSignInLink(send)
       .catch((error: unknown) => error as Error);
     expect(failure?.message).toBe('sign-in mail not sent: ses request failed (network or timeout)');
+  });
+});
+
+describe('channel confirmation over the auth sender', () => {
+  const confirmation = {
+    ...send,
+    token: 'a'.repeat(43),
+    expiresAtIso: new Date(NOW + 48 * 3600000).toISOString(),
+  };
+  const landingUrl = 'https://app.example.invalid/settings';
+  it('includes a single purpose-specific fragment, UTC expiry and an explicit consent step', async () => {
+    const { calls, fetch } = stubFetch(() => new Response('{}'));
+    await createSesChannelMailer(options({ fetch, landingUrl })).sendConfirmation(confirmation);
+    expect(calls).toHaveLength(1);
+    const payload = JSON.parse(calls[0]?.init.body as string) as {
+      Content: { Simple: { Body: { Text: { Data: string } } } };
+    };
+    const text = payload.Content.Simple.Body.Text.Data;
+    expect(text).toContain(landingUrl + '#confirm-email=' + confirmation.token);
+    expect(text.split(confirmation.token)).toHaveLength(2);
+    expect(text).toContain('choose Confirm');
+    expect(text).toContain(confirmation.expiresAtIso);
+    expect(text).not.toContain('#token=');
+    expect(text).not.toContain(TO);
+  });
+  it('rejects invalid fragments and expired links before attempting delivery', async () => {
+    const { calls, fetch } = stubFetch(() => new Response('{}'));
+    const adapter = createSesChannelMailer(options({ fetch, landingUrl }));
+    await expect(
+      adapter.sendConfirmation({ ...confirmation, token: 'x&token=y' }),
+    ).rejects.toThrow();
+    await expect(
+      adapter.sendConfirmation({ ...confirmation, expiresAtIso: new Date(NOW).toISOString() }),
+    ).rejects.toThrow();
+    for (const url of [landingUrl + '?id=1', landingUrl + '#other', 'http://app.example.invalid']) {
+      expect(() => createSesChannelMailer(options({ fetch, landingUrl: url }))).toThrow();
+    }
+    expect(calls).toHaveLength(0);
+  });
+  it('does not echo even a provider error type on refusal', async () => {
+    const { fetch } = stubFetch(
+      () => new Response(TO, { status: 400, headers: { 'x-amzn-errortype': confirmation.token } }),
+    );
+    await expect(
+      createSesChannelMailer(options({ fetch, landingUrl })).sendConfirmation(confirmation),
+    ).rejects.toThrow(/^channel confirmation mail not sent: ses returned 400$/u);
   });
 });

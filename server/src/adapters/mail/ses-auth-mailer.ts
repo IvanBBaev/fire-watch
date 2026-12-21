@@ -27,6 +27,8 @@
  * landing page reads it and POSTs it on "Continue" (auth-route.ts).
  */
 
+import { lintAlertText, NeverSendError } from '@fire-watch/contracts';
+import type { ChannelConfirmationMailer } from '../../core/ports/channel-opt-in-store.js';
 import { AUTH_POLICY } from '../../core/auth/auth-policy.js';
 import { renderSignInMail } from '../../core/auth/sign-in-mail-copy.js';
 import type { AuthMailer } from '../../core/ports/auth-stores.js';
@@ -61,12 +63,58 @@ export function signInLinkUrl(landingUrl: string, token: string): string {
 }
 
 export function createSesAuthMailer(options: SesAuthMailerOptions): AuthMailer {
+  const deliver = transactionalSender(options, 'sign-in');
+  const ttlMinutes = Math.round(AUTH_POLICY.linkTtlMs / 60_000);
+  return {
+    async sendSignInLink({ to, token }) {
+      const link = signInLinkUrl(options.landingUrl, token);
+      await deliver(to, token, link, renderSignInMail({ link, ttlMinutes }));
+    },
+  };
+}
+
+/** I3 draft, pending localization, copy approval and a confirmation landing page.
+ * GP-19 assigns the auth sender to both flows. Channel links use a distinct fragment
+ * so the sign-in consumer can never submit a channel token as a login. */
+export function createSesChannelMailer(options: SesAuthMailerOptions): ChannelConfirmationMailer {
+  const deliver = transactionalSender(options, 'channel confirmation');
+  const landing = new URL(options.landingUrl);
+  if (landing.username || landing.password || landing.search)
+    throw new RangeError('Expected a clean confirmation landing URL');
+  return {
+    async sendConfirmation({ to, token, expiresAtIso }) {
+      if (!/^[A-Za-z0-9_-]{43}$/u.test(token)) throw new Error('Invalid confirmation token');
+      const expiry = new Date(expiresAtIso);
+      if (!Number.isFinite(expiry.getTime()) || expiry.getTime() <= options.now())
+        throw new Error('Invalid confirmation expiry');
+      const subject = 'Fire Watch: confirm email alerts';
+      const template = [
+        'Someone requested Fire Watch alerts at this address.',
+        'If this was you, open the link and choose Confirm to enable email alerts.',
+        'If you did not request alerts, ignore this message.',
+        'This single-use link expires at ' + expiry.toISOString() + '.',
+      ].join('\n\n');
+      const violations = [
+        ...lintAlertText(subject, { voice: 'own' }),
+        ...lintAlertText(template, { voice: 'own' }),
+      ];
+      if (violations.length) throw new NeverSendError(violations);
+      const link = landing.href + '#confirm-email=' + token;
+      await deliver(to, token, link, { subject, text: template + '\n\n' + link });
+    },
+  };
+}
+
+function transactionalSender(
+  options: SesAuthMailerOptions,
+  purpose: 'sign-in' | 'channel confirmation',
+) {
   if (!EU_REGION_RE.test(options.region)) {
-    throw new RangeError('sign-in mail must be sent through an EU SES region');
+    throw new RangeError(purpose + ' mail must be sent through an EU SES region');
   }
   const landing = new URL(options.landingUrl);
   if (landing.protocol !== 'https:' || landing.hash !== '' || options.landingUrl.includes('#')) {
-    throw new RangeError('sign-in landing URL must be https with no fragment');
+    throw new RangeError(purpose + ' landing URL must be https with no fragment');
   }
   const doFetch = options.fetch ?? globalThis.fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_AUTH_MAIL_TIMEOUT_MS;
@@ -74,60 +122,60 @@ export function createSesAuthMailer(options: SesAuthMailerOptions): AuthMailer {
     SES_SEND_PATH,
     options.endpointUrl ?? `https://email.${options.region}.amazonaws.com`,
   );
-  const ttlMinutes = Math.round(AUTH_POLICY.linkTtlMs / 60_000);
-
-  return {
-    async sendSignInLink({ to, token }) {
-      const link = signInLinkUrl(options.landingUrl, token);
-      const mail = renderSignInMail({ link, ttlMinutes });
-      const body = JSON.stringify({
-        FromEmailAddress: options.fromAddress,
-        Destination: { ToAddresses: [to] },
-        Content: {
-          Simple: {
-            Subject: { Data: mail.subject, Charset: 'UTF-8' },
-            Body: { Text: { Data: mail.text, Charset: 'UTF-8' } },
-          },
+  return async (
+    to: string,
+    token: string,
+    link: string,
+    mail: { subject: string; text: string },
+  ): Promise<void> => {
+    const body = JSON.stringify({
+      FromEmailAddress: options.fromAddress,
+      Destination: { ToAddresses: [to] },
+      Content: {
+        Simple: {
+          Subject: { Data: mail.subject, Charset: 'UTF-8' },
+          Body: { Text: { Data: mail.text, Charset: 'UTF-8' } },
         },
-        ...(options.configurationSetName !== null
-          ? { ConfigurationSetName: options.configurationSetName }
-          : {}),
-      });
-      const headers = signRequest(
-        { method: 'POST', url, headers: { 'content-type': 'application/json' }, body },
-        {
-          credentials: {
-            accessKeyId: options.accessKeyId,
-            secretAccessKey: options.secretAccessKey,
-          },
-          region: options.region,
-          service: 'ses',
-          now: options.now(),
+      },
+      ...(options.configurationSetName !== null
+        ? { ConfigurationSetName: options.configurationSetName }
+        : {}),
+    });
+    const headers = signRequest(
+      { method: 'POST', url, headers: { 'content-type': 'application/json' }, body },
+      {
+        credentials: {
+          accessKeyId: options.accessKeyId,
+          secretAccessKey: options.secretAccessKey,
         },
-      );
+        region: options.region,
+        service: 'ses',
+        now: options.now(),
+      },
+    );
 
-      const result = await providerRequest({
-        fetch: doFetch,
-        url: url.href,
-        method: 'POST',
-        headers,
-        body,
-        timeoutMs,
-        redact: [link, token, to, options.secretAccessKey, options.accessKeyId],
-      });
+    const result = await providerRequest({
+      fetch: doFetch,
+      url: url.href,
+      method: 'POST',
+      headers,
+      body,
+      timeoutMs,
+      redact: [link, token, to, options.secretAccessKey, options.accessKeyId],
+    });
 
-      if (result.status === null) {
-        // `result.error` is redacted, but it is `fetch`'s wording about a URL we built; the
-        // status-free message below is all an operator needs, and all the log gets.
-        throw new Error('sign-in mail not sent: ses request failed (network or timeout)');
-      }
-      if (result.status >= 200 && result.status < 300) return;
-      const errorType = sesErrorType(result.headers, result.rawBody);
-      throw new Error(
-        `sign-in mail not sent: ses returned ${String(result.status)}` +
-          (errorType === null ? '' : ` ${errorType}`),
-      );
-    },
+    if (result.status === null) {
+      // `result.error` is redacted, but it is `fetch`'s wording about a URL we built; the
+      // status-free message below is all an operator needs, and all the log gets.
+      throw new Error(purpose + ' mail not sent: ses request failed (network or timeout)');
+    }
+    if (result.status >= 200 && result.status < 300) return;
+    // The confirmation flow needs only the status, never provider-supplied text.
+    const errorType = purpose === 'sign-in' ? sesErrorType(result.headers, result.rawBody) : null;
+    throw new Error(
+      `${purpose} mail not sent: ses returned ${String(result.status)}` +
+        (errorType === null ? '' : ` ${errorType}`),
+    );
   };
 }
 
