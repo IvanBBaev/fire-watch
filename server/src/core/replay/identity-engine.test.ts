@@ -48,7 +48,7 @@ const PINNED = Object.freeze({
   lifecycle_params: 'lifecycle_params_v1',
   pass_table: 'pass_table_v0',
   score_params: 'score_params_v0',
-  sources: 'source_registry_v2',
+  sources: 'source_registry_v3',
 });
 
 /** The four the engine insists on; the source registry is the one it merely checks. */
@@ -227,7 +227,7 @@ describe('pinned config versions', () => {
 
   it('refuses a fixture that pins no parameter version', () => {
     expect(() =>
-      replay({ ...oneBatch, configVersions: { sources: 'source_registry_v2' } }),
+      replay({ ...oneBatch, configVersions: { sources: 'source_registry_v3' } }),
     ).toThrow(/does not pin "clustering_params"/);
   });
 

@@ -13,9 +13,13 @@ import {
   isLiveSourceId,
 } from './sources.js';
 
-describe('source_registry_v2 reserved ids (V3-P4)', () => {
-  it('bumps the registry version for the appended rows', () => {
-    expect(SOURCE_REGISTRY_VERSION).toBe('source_registry_v2');
+describe('source_registry_v3 reserved ids', () => {
+  it('keeps FireSat reserved and attach-only until validation', () => {
+    expect(SOURCE_REGISTRY_VERSION).toBe('source_registry_v3');
+    expect(SOURCE_REGISTRY['efa:firesat']).toMatchObject({
+      status: 'reserved',
+      attachOnly: true,
+    });
   });
 
   it('keeps the original source stamps independent of reservations', () => {

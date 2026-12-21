@@ -8,7 +8,7 @@
  *
  * ## Dark until access day
  *
- * `efa:firesat` is `reserved` in `source_registry_v2`: no access, no terms (V3-Q5). Nothing
+ * `efa:firesat` is `reserved` and attach-only: no access, no terms (V3-Q5). Nothing
  * schedules this poll and no HTTP client exists; {@link isFiresatLive} is how the worker
  * will decide, and it is false until the registry row flips to `active`. Going live is:
  * an HTTP {@link FiresatClient} for the real endpoint, the registry flip (which also makes

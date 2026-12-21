@@ -70,12 +70,12 @@ export interface SourceRegistryEntry {
    * as it was rather than as it is (ADR-002 Amendment A2.3).
    */
   readonly statusEffectiveFrom: string;
-  /** GEO sources attach to existing clusters and never create or merge events. */
+  /** Attach-only sources attach to existing clusters and never create or merge events. */
   readonly attachOnly: boolean;
 }
 
 /** Full catalogue identity, including reserved ids. Used by clustering and replay. */
-export const SOURCE_REGISTRY_VERSION = 'source_registry_v2';
+export const SOURCE_REGISTRY_VERSION = 'source_registry_v3';
 
 /**
  * Per-source parsing and normalisation revision for detection and ingest-batch
@@ -159,13 +159,13 @@ export const SOURCE_REGISTRY: Readonly<Record<SourceId, SourceRegistryEntry>> = 
   // ── source_registry_v2 (V3-P4) — reserved rows. `queriedProduct` is provisional until
   // the adapter goes live; no access, terms or format exist for any of them yet.
   'efa:firesat': {
-    // V3-A1: Earth Fire Alliance FireSat constellation, primary LEO detections.
+    // V3-A1: Earth Fire Alliance FireSat constellation, attach-only until validated (R5-DATA-9).
     id: 'efa:firesat',
     queriedProduct: 'FIRESAT_NRT',
     productTier: 'NRT',
     status: 'reserved',
     statusEffectiveFrom: '2026-10-29',
-    attachOnly: false,
+    attachOnly: true,
   },
   'firms:landsat': {
     // V3-A3: FIRMS LANDSAT_NRT (OLI 30 m, Landsat 8 + 9 — one product, one id, GLOSSARY
@@ -207,7 +207,7 @@ export function isLiveSourceId(value: string): value is LiveSourceId {
  */
 export function requireLiveSourceId(id: SourceId): LiveSourceId {
   if (!isLiveSourceId(id)) {
-    throw new Error(`source ${id} is reserved (source_registry_v2) and has no parameters`);
+    throw new Error(`source ${id} is reserved (${SOURCE_REGISTRY_VERSION}) and has no parameters`);
   }
   return id;
 }

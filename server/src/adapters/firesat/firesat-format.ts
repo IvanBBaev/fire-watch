@@ -81,7 +81,7 @@ export interface FiresatConfidenceParams {
  * other probability-shaped scale we already read (MODIS 0–100: < 30 low, < 80 nominal,
  * else high), rescaled to [0, 1]. EFA's claimed < 5 % false-positive rate is a property of
  * its own threshold, not of these classes; the first season of FireSat rows against VIIRS
- * is what replaces them (a `_v1` with a fit behind it, as D7 did for the other params).
+ * is what replaces them (a `_v1` with a fit behind it, as D7 will for the other params).
  */
 export const FIRESAT_CONFIDENCE: VersionedConfig<FiresatConfidenceParams> = defineConfig(
   'firesat_confidence',
