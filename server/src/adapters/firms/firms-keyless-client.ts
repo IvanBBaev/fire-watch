@@ -38,7 +38,7 @@
  * and the cycle reports upstream state as unchecked.
  */
 
-import type { SourceId } from '@fire-watch/contracts';
+import { SOURCE_REGISTRY, type SourceId } from '@fire-watch/contracts';
 
 import { parseCsvLine } from '../../core/ingest/firms-csv.js';
 import type { Clock } from '../../core/ports/clock.js';
@@ -56,7 +56,6 @@ export const FIRMS_KEYLESS_FILES: Readonly<Partial<Record<SourceId, string>>> = 
   'firms:viirs:snpp': 'suomi-npp-viirs-c2/csv/SUOMI_VIIRS_C2_Europe_24h.csv',
   'firms:viirs:noaa20': 'noaa-20-viirs-c2/csv/J1_VIIRS_C2_Europe_24h.csv',
   'firms:viirs:noaa21': 'noaa-21-viirs-c2/csv/J2_VIIRS_C2_Europe_24h.csv',
-  'firms:modis': 'modis-c6.1/csv/MODIS_C6_1_Europe_24h.csv',
 };
 
 const DAY_MS = 86_400_000;
@@ -162,6 +161,9 @@ export function createFirmsKeylessClient(options: FirmsKeylessClientOptions): Fi
 }
 
 export function keylessFileUrl(baseUrl: string, source: SourceId): string {
+  if (SOURCE_REGISTRY[source].status !== 'active') {
+    throw new FirmsHttpError(`FIRMS keyless mode cannot poll inactive source ${source}`, null);
+  }
   const file = FIRMS_KEYLESS_FILES[source];
   if (file === undefined) {
     throw new FirmsHttpError(`FIRMS keyless mode has no public file for ${source}`, null);

@@ -133,6 +133,15 @@ describe('clipKeylessCsv', () => {
 });
 
 describe('createFirmsKeylessClient', () => {
+  it('rejects retired MODIS before any network request even for a direct query', async () => {
+    const stub = stubFetch([() => csvResponse(SAMPLE)]);
+    const client = createFirmsKeylessClient({ clock: { now: () => EVENING }, fetch: stub.fetch });
+    await expect(
+      client.fetchArea({ ...QUERY, source: 'firms:modis', product: 'MODIS_NRT' }),
+    ).rejects.toThrow('cannot poll inactive source firms:modis');
+    expect(stub.calls).toHaveLength(0);
+  });
+
   it('fetches the source file and clips it to the query area and day range', async () => {
     const stub = stubFetch([() => csvResponse(SAMPLE)]);
     const client = createFirmsKeylessClient({ clock: { now: () => EVENING }, fetch: stub.fetch });
