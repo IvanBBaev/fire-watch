@@ -19,6 +19,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { Client } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { DETECTION_SOURCE_VERSION } from '@fire-watch/contracts';
 import { detectionUid } from '@fire-watch/contracts/node';
 
 import { POLLING_BBOX } from '../../core/config/polling-bbox.js';
@@ -180,7 +181,8 @@ describe.skipIf(!hasDocker)('the ingest write path', () => {
         confidence_raw: 'n',
         day_night: 'D',
         collection_version: '2.0NRT',
-        source_registry_version: 'source_registry_v1',
+        // R5-ARCH-3: catalogue reservations cannot change the producer's stamp.
+        source_registry_version: DETECTION_SOURCE_VERSION['firms:viirs:snpp'],
         ingest_config_version: 'polling_bbox_v1',
         ingest_config_digest: POLLING_BBOX.digest,
       });
@@ -363,7 +365,7 @@ describe.skipIf(!hasDocker)('the ingest write path', () => {
         confidence: 'nominal',
         dayNight: null,
         collectionVersion: null,
-        sourceRegistryVersion: 'source_registry_v1',
+        sourceRegistryVersion: DETECTION_SOURCE_VERSION['firms:viirs:snpp'],
         ingestConfigVersion: 'polling_bbox_v1',
         ingestConfigDigest: '91e946a7',
         quarantined: false,
