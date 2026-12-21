@@ -66,9 +66,8 @@ RB-2 and RB-3 → 02; RB-4 → 05.
     stack, compose wiring and rule loading. Exported since 2026-09-25: degradation tier
     (0/1 only; T2 is invisible server-side), SSE connections and rejects, event-loop
     lag p99 (both processes), dispatch and R2 mirror loop runs, and dropped alert sends
-    (`ttl_expired`, paged by `AlertSendsDropped`). Still not exported: the deferred
-    counter and `expired_unapproved` drops (no producer), and WAL archive lag (no WAL
-    archiving). See `infra/metrics/README.md`.
+    (`ttl_expired` and `expired_unapproved`, paged by `AlertSendsDropped`). The evaluation
+    loop counts deferrals. WAL archive lag still awaits WAL archiving. See `infra/metrics/README.md`.
   - `NOT YET BUILT (J1)`: voice escalation.
 - **Host operations.**
   - The host contract is `infra/cloud-init.yaml`. The stack runs as

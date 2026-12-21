@@ -10,7 +10,8 @@
  *      migration 015) — a crashed dispatcher's rows, whichever process left them. Every
  *      cycle, not only the first: a lease is a clock, not a start-up guess, so a second
  *      dispatcher's live claims are never touched.
- *   2. Release the rows the previous cycle abandoned when a port threw mid-row.
+ *   2. Release abandoned claims and expire one batch of overdue approvals (C5-b).
+ *      Neither operation hands anything to a provider, even under the kill switch.
  *   3. Read the kill switch and breaker latch. A read that fails fails the cycle, before
  *      anything is claimed.
  *   4. Count sends in G's trailing window. A count that fails becomes `null`, which
@@ -84,6 +85,7 @@ import {
   clampToShipped,
   type AlertBudgetParams,
 } from '../core/config/alert-budgets.js';
+import { DELIVERY_PARAMS } from '../core/config/delivery-params.js';
 import type { AlertDispatchQueue } from '../core/ports/alert-dispatch-queue.js';
 import type { DispatchControlStore } from '../core/ports/dispatch-control-store.js';
 import type { LoopLock } from '../core/ports/loop-lock.js';
@@ -106,6 +108,7 @@ export interface DispatchJobQueue extends AlertDispatchQueue {
   releaseAbandonedClaims(): Promise<number>;
   /** Release every claim made at or before `cutoff` (epoch ms). */
   releaseExpiredClaims(cutoff: number): Promise<number>;
+  expireUnapproved(cutoff: number, limit: number): Promise<number>;
 }
 
 export interface DispatchCycleDeps {
@@ -148,9 +151,8 @@ export interface DispatchJobReport {
    */
   readonly rowErrors: Readonly<Record<string, number>>;
   /**
-   * Rows this cycle closed under an A1.12 drop status, by reason — what
-   * `fw_alert_sends_dropped_total` adds. Only `ttl_expired` can come from here: an
-   * `awaiting_approval` row is never claimed, so `expired_unapproved` is a sweeper's.
+   * Newly reported drops since the last successful cycle. A sweep can commit
+   * before the control read or gateway fails, so carry its count across retries.
    */
   readonly dropped: Readonly<Record<AlertDropReason, number>>;
 }
@@ -163,11 +165,15 @@ export function createDispatchCycle(deps: DispatchCycleDeps): () => Promise<Disp
   const claimLease = deps.claimLease ?? DEFAULT_CLAIM_LEASE;
   assertClaimLease(claimLease);
 
+  let unreportedExpiries = 0;
   return async (): Promise<DispatchJobReport> => {
     const expiredLeases = await deps.queue.releaseExpiredClaims(
       leaseExpiryCutoff(deps.now(), claimLease),
     );
     const releasedAbandoned = await deps.queue.releaseAbandonedClaims();
+    const cutoff = deps.now() - DELIVERY_PARAMS.values.queueExpirySeconds * 1000;
+    const expired = await deps.queue.expireUnapproved(cutoff, DISPATCH_BATCH_SIZE);
+    unreportedExpiries += expired;
     const control = await deps.control.read();
 
     const now = deps.now();
@@ -195,7 +201,10 @@ export function createDispatchCycle(deps: DispatchCycleDeps): () => Promise<Disp
     }
 
     const rowErrors: Record<string, number> = {};
-    const dropped: Record<AlertDropReason, number> = { expired_unapproved: 0, ttl_expired: 0 };
+    const dropped: Record<AlertDropReason, number> = {
+      expired_unapproved: unreportedExpiries,
+      ttl_expired: 0,
+    };
     let gateway: DispatchCycleReport | null = null;
     if (allowance.state === 'open' && allowance.claimLimit > 0) {
       gateway = await deps
@@ -214,6 +223,7 @@ export function createDispatchCycle(deps: DispatchCycleDeps): () => Promise<Disp
         .runOnce();
     }
 
+    unreportedExpiries = 0;
     return {
       expiredLeases,
       releasedAbandoned,

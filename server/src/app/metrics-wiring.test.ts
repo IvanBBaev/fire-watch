@@ -194,11 +194,11 @@ describe('dispatchObserver', () => {
     let text = await registry.render();
     expect(text).toContain('fw_alert_sends_dropped_total{reason="expired_unapproved"} 0\n');
     expect(text).toContain('fw_alert_sends_dropped_total{reason="ttl_expired"} 0\n');
-    observe(run(dispatched(2)));
+    observe(run(dispatched(2, 4)));
     observe(run(dispatched(1)));
     text = await registry.render();
     expect(text).toContain('fw_alert_sends_dropped_total{reason="ttl_expired"} 3\n');
-    expect(text).toContain('fw_alert_sends_dropped_total{reason="expired_unapproved"} 0\n');
+    expect(text).toContain('fw_alert_sends_dropped_total{reason="expired_unapproved"} 4\n');
   });
 
   it('creates the series at zero and adds nothing for a cycle that threw', async () => {

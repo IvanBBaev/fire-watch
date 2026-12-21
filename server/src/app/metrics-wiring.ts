@@ -28,9 +28,7 @@
  * `fw_alert_sends_deferred_total` is produced from the evaluation cycle's `deferred`
  * (rows the outbox newly inserted as `awaiting_approval`), and reads zero while D5's
  * budget B is unarmed — the cycle writes every row `pending` — and the manual broadcast is
- * not wired. Not produced: the `expired_unapproved` drop, because the approval-queue
- * sweeper that would close such rows does not exist (a founder decision, and a query in
- * `adapters/db`); its series is exported at zero by `dispatchObserver`.
+ * not wired. Dispatch counts overdue approvals separately from claimed TTL drops.
  */
 
 import { channel } from 'node:diagnostics_channel';

@@ -182,6 +182,21 @@ SET status = 'failed', last_error = $2, dispatched_at = $3::timestamptz,
     delivery_attempts = delivery_attempts + 1
 WHERE id = $1::bigint AND status = 'claimed' AND claimed_at = $4::timestamptz`;
 
+// The partial index alert_outbox_awaiting orders the oldest approvals first.
+// Leave rows locked by an operator or erasure for the next cycle.
+const EXPIRE_UNAPPROVED = `
+WITH overdue AS (
+  SELECT id FROM alert_outbox
+  WHERE status = 'awaiting_approval' AND decided_at <= $1::timestamptz
+  ORDER BY decided_at, id
+  LIMIT $2
+  FOR UPDATE SKIP LOCKED
+)
+UPDATE alert_outbox AS o
+SET status = 'expired_unapproved'
+FROM overdue
+WHERE o.id = overdue.id AND o.status = 'awaiting_approval'`;
+
 const RELEASE_ABANDONED = `
 UPDATE alert_outbox AS o
 SET status = 'pending', last_error = $3
@@ -235,6 +250,7 @@ export interface PgAlertDispatchQueue extends AlertDispatchQueue {
    * (`leaseExpiryCutoff`). Resolves with the count.
    */
   releaseExpiredClaims(cutoff: number): Promise<number>;
+  expireUnapproved(cutoff: number, limit: number): Promise<number>;
 }
 
 export function createPgAlertDispatchQueue(db: PgDispatchQueryable): PgAlertDispatchQueue {
@@ -330,6 +346,13 @@ export function createPgAlertDispatchQueue(db: PgDispatchQueryable): PgAlertDisp
       ]);
       // Cleared only after the statement succeeded, so a failed release is retried whole.
       for (const [id] of entries) unsettled.delete(id);
+      return result.rowCount ?? 0;
+    },
+
+    async expireUnapproved(cutoff: number, limit: number): Promise<number> {
+      if (!Number.isSafeInteger(limit) || limit < 1)
+        throw new RangeError('Invalid approval sweep limit');
+      const result = await db.query(EXPIRE_UNAPPROVED, [isoTimestamp(cutoff, 'cutoff'), limit]);
       return result.rowCount ?? 0;
     },
 

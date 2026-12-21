@@ -10,10 +10,8 @@
 #   1800 s = alert_budgets_v2.approvalPendingPageMs / 1000
 #   > 0    = A1.12 "any increment of sends_dropped pages" (alertDeferralPages, alert-metrics.ts)
 #
-# fw_alert_sends_dropped_total is produced by the dispatch loop (reason="ttl_expired", a
-# claimed send the gateway refused as past its TTL). Its series exist from the first cycle
-# at zero, so increase() sees the first drop. reason="expired_unapproved" has no producer
-# yet (no sweeper closes an unapproved row at its deadline) and stays at its absent value.
+# Dispatch counts claimed sends past their TTL (ttl_expired) and approvals still
+# outstanding at the six-hour deadline (expired_unapproved). Both reasons page.
 #
 # fw_alert_sends_deferred_total{reason=over_budget_b|manual_approval} is produced by the
 # alert_evaluation loop (rows newly entering awaiting_approval, A1.12). It has no rule on

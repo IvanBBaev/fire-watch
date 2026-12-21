@@ -2,7 +2,7 @@
 
 > **PRE-SEASON DRAFT (2026-09-23).** Not yet exercised: dispatch has never sent a real
 > alert. `FIRE_WATCH_ALERT_DISPATCH_ENABLED` defaults to `false` and must stay off.
-> `REVIEWED_TEMPLATES` is empty (H6), and the channel adapters are unbuilt (H5). The
+> `REVIEWED_TEMPLATES` is empty (H6), and the channel adapters still need live validation (H5). The
 > kill switch has not been rehearsed on a staging host (H4). Revise after season 1
 > and at every pre-season drill (see [README](README.md)).
 
@@ -27,25 +27,26 @@ in its quietest form.
 
 | Signal | Where | Meaning |
 |---|---|---|
-| `outbox_queue_oldest_seconds` > 600 s for 2 consecutive 60-s cycles | `{"meta_alerts": {...}, "pages": [...]}` from the `monitors` loop; the healthchecks `meta-alerts` check gets `/fail` | **Stall.** This is the only armed meta-alert rule (`core/monitoring/meta-alert-params.ts`, L-8). It clears after 2 consecutive clean cycles. |
+| `outbox_queue_oldest_seconds` > 600 s for 2 consecutive 60-s cycles | `{"meta_alerts": {...}, "pages": [...]}` from the `monitors` loop; the healthchecks `meta-alerts` check gets `/fail` | **Stall.** This is one of eight configured meta-alert rules (`core/monitoring/meta-alert-params.ts`, L-8). It clears after 2 consecutive clean cycles. |
 | `meta-alerts` check silent | healthchecks.io | The monitor loop itself is dead. It pings every cycle, success or `/fail`, so silence is a signal too. |
 | `{"meta_alerts_unpaged": ...}` at start-up | worker stdout | `FIRE_WATCH_HEARTBEAT_URL` is unset, so no meta-alert can page. |
-| `{"alert_dispatch": {...}, "pages": true}` | worker stdout, every 10 s | Dispatch halted for a paging reason: `breaker_latched`, `send_rate_anomaly`, `global_budget_exhausted` (G = 2,000 sends per 10 min, `core/config/alert-budgets.ts`) or `unknown_send_rate`. `kill_switch` is a halt that does not page, because a human pulled it. |
+| `{"alert_dispatch": {...}, "pages": true}` | worker stdout, every 10 s | Check the dropped counts first. Any drop pages independently of a halt. Paging halt reasons include `breaker_latched`, `send_rate_anomaly`, `global_budget_exhausted` (G = 2,000 sends per 10 min, `core/config/alert-budgets.ts`) or `unknown_send_rate`. `kill_switch` is a halt that does not page, because a human pulled it. |
 | `{"alert_dispatch_failed": {"error", "at"}}` | worker stdout | The dispatch cycle threw. |
 | `{"dispatch_disabled": ...}` at start-up | worker stdout | Dispatch is off (the default, and the shadow-season state). Expected until H9. |
-| `AlertSendsDropped` (any increase of `fw_alert_sends_dropped_total` in 15 min) | Mimir rule, `infra/metrics/rules/queue.yaml`; series from the worker's dispatch loop | A send a human or the pipeline authorised died undelivered (A1.12: any drop is an incident). `reason="ttl_expired"`: the gateway closed a claimed row as past its TTL. |
+| `AlertSendsDropped` (any increase of `fw_alert_sends_dropped_total` in 15 min) | Mimir rule, `infra/metrics/rules/queue.yaml`; series from the worker's dispatch loop | Any drop is an incident (A1.12). `ttl_expired` means a claimed row exceeded its delivery deadline. `expired_unapproved` means no approval arrived within six hours. |
 | `fw_alert_approval_pending_seconds`, `fw_loop_*{loop="dispatch"}` | worker `/metrics` | Approval backlog (A1.12); whether the dispatch loop is cycling at all. |
 | A user report of a wrong or duplicate alert | email, Telegram, support | **Wrong send.** Nothing automatic detects a wrong message; the wording lints (H6) are the only preventive gate. |
 
 Gaps:
 - `/metrics` exports the outbox queue age (L-8) and approval-pending readings, with
   Mimir rules in `infra/metrics/rules/queue.yaml`, and the dispatch loop's dropped
-  sends (`ttl_expired`) with the `AlertSendsDropped` page, and
-  `fw_alert_sends_deferred_total` from the alert evaluation loop — which reads 0 until
-  budget B or the manual broadcast is armed, since nothing enters `awaiting_approval`
-  before then. `NOT YET BUILT (C5)`: `reason="expired_unapproved"` has no producer (no sweeper
-  closes an unapproved row at its deadline), and the Grafana leg is not deployed (no
-  host, no Grafana Cloud stack).
+  sends with the `AlertSendsDropped` page. The evaluation loop counts newly deferred
+  rows in `fw_alert_sends_deferred_total`. The hosted Grafana stack remains unprovisioned.
+- When dispatch is enabled, each cycle closes up to 100 overdue approvals, oldest
+  first, skipping locked rows. The kill switch stops sends but leaves expiry running.
+  When dispatch is disabled, no sweep runs. Never enable delivery to clear a backlog.
+  A failed cycle carries committed expiry counts to the next successful report in
+  the same process. After a restart check the stored statuses as well as the counters.
 - `/api/health/meta` on the worker's internal metrics listener (`FIRE_WATCH_METRICS_PORT`,
   same bearer token as `/metrics`, never the public server) answers the monitors loop's
   last run: `200 ok`/`starting`, `500 paging` (keys in `paging`), `500 failed` (the cycle

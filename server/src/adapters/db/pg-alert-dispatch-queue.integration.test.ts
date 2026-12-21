@@ -170,6 +170,51 @@ describe.skipIf(!hasDocker)('the outbox read path', () => {
     await db.query('TRUNCATE alert_outbox RESTART IDENTITY');
   });
 
+  it('expires only due approvals in bounded batches under the runtime role, skipping locked rows', async () => {
+    const waiting = { status: 'awaiting_approval', budgetSeq: 600 } as const;
+    await enqueue(
+      draft(0, waiting),
+      draft(1, { ...waiting, decidedAt: DECIDED_AT - 1 }),
+      draft(2, { ...waiting, decidedAt: DECIDED_AT + 1 }),
+      draft(3),
+      draft(4, waiting),
+    );
+    const other = new Client({ connectionString: databaseUrl });
+    await other.connect();
+    try {
+      await other.query('BEGIN');
+      await other.query('SELECT id FROM alert_outbox WHERE id = 1 FOR UPDATE');
+      await db.query('SET ROLE fire_watch_app');
+      const queue = createPgAlertDispatchQueue(db);
+      expect(await queue.expireUnapproved(DECIDED_AT, 1)).toBe(1);
+      expect((await stored()).map((row) => row.status)).toEqual([
+        'awaiting_approval',
+        'expired_unapproved',
+        'awaiting_approval',
+        'pending',
+        'awaiting_approval',
+      ]);
+      expect(await queue.expireUnapproved(DECIDED_AT, 10)).toBe(1);
+      await other.query('ROLLBACK');
+      expect(await queue.expireUnapproved(DECIDED_AT, 10)).toBe(1);
+      expect(await queue.expireUnapproved(DECIDED_AT, 10)).toBe(0);
+      const rows = await stored();
+      expect(rows.map((row) => row.status)).toEqual([
+        'expired_unapproved',
+        'expired_unapproved',
+        'awaiting_approval',
+        'pending',
+        'expired_unapproved',
+      ]);
+      expect(rows.every((row) => row.dispatched_at === null && row.provider_ack_at === null)).toBe(
+        true,
+      );
+    } finally {
+      await other.end();
+      await db.query('RESET ROLE');
+    }
+  });
+
   describe('claim', () => {
     it('takes pending rows in stored order and marks them claimed in the same statement', async () => {
       await enqueue(draft(0, { priority: 20 }), draft(1, { priority: 10 }), draft(2));

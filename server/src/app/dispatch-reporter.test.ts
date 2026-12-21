@@ -45,6 +45,14 @@ function capture(run: JobRun<DispatchJobReport>): Record<string, unknown>[] {
 }
 
 describe('reportDispatch', () => {
+  it.each(['expired_unapproved', 'ttl_expired'] as const)(
+    'pages on %s even with the kill switch on',
+    (reason) => {
+      const value = report({ ...OPEN, killSwitch: true }, 0);
+      const lines = capture(completedRun({ ...value, dropped: { ...value.dropped, [reason]: 1 } }));
+      expect(lines[0]?.['pages']).toBe(true);
+    },
+  );
   it('writes one line per cycle, with the whole report and no page when dispatch is open', () => {
     const lines = capture(completedRun(report(OPEN, 3)));
 

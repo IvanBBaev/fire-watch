@@ -32,8 +32,8 @@ off-box and evaluated there, so a VM that is up but sick still pages. TASKS C5.
   `r2_mirror_age` and the other loops the worker starts), per-source ingest counters, the
   monitors loop's meta-alert readings (queue age and depth, identity backlog, canary round
   trip, approval age), and `fw_alert_sends_dropped_total{reason}` from the dispatch loop
-  (`ttl_expired`: a claimed send the gateway closed as past its TTL; both reasons exist
-  at zero from the first cycle).
+  for claimed sends past their TTL (`ttl_expired`) and rows still awaiting approval
+  at the six-hour queue deadline (`expired_unapproved`). Both reasons page on increase.
 - **Both processes**: `fw_event_loop_lag_p99_seconds`, the p99 event-loop delay since the
   previous scrape. The metrics listener owns its own sampler (started on `listen`, reset
   by every read), separate from the API's demotion sampler, which keeps its own windows.
@@ -111,13 +111,9 @@ daily review.
   and the U-2 resize trigger (event-loop lag p99 > 200 ms sustained over a week) are
   operator judgements, not pages. The API's demotion ladder (`core/transport/demotion.ts`,
   200 ms for 5 min) acts on lag itself; it does not page.
-- **`fw_alert_sends_dropped_total{reason="expired_unapproved"}`**: exported at zero, but
-  nothing produces it — no sweeper closes an `awaiting_approval` row at its deadline yet.
 - **`fw_alert_sends_deferred_total`**: exported by the worker's `alert_evaluation` loop
   (both reasons at zero from the first cycle), counting rows newly entering
-  `awaiting_approval` (`core/alerts/outbox-enqueue.ts`). It reads 0 in practice: the
-  evaluation cycle writes every row `pending` while budget B is unarmed, and the
-  manual-broadcast path is not wired. No rule — A1.12 does not page on a deferral.
+  `awaiting_approval` (`core/alerts/outbox-enqueue.ts`). A1.12 pages on missed deadlines and drops only.
 - **WAL archive lag**: WAL archiving is v1 (§5) and unbuilt; there is no archive to read a
   lag from, with or without a migration.
 - **R2 mirror**: lateness is paged through the `snapshot-push` freshness row.

@@ -4,7 +4,7 @@
  * Outside the wiring for the same reason as `cycle-reporter.ts`: the one field an alarm
  * keys on — `pages` — is decided here, and it must sit where a test can flip it. A halt
  * pages exactly when `dispatchAllowance` says so; the kill switch is the only halt that
- * does not, because it is the one a human asked for.
+ * does not, because it is the one a human asked for. A1.12 drops page independently.
  *
  * No heartbeat leg: `alert-dispatch` is not a budgeted job id (C5), and a ping on every
  * halted cycle would keep the off-box monitor calm about a dispatcher that has sent
@@ -21,11 +21,12 @@ export interface DispatchReporterDeps {
 }
 
 /**
- * The one field this module reads. Structural rather than `DispatchJobReport`, so the
+ * The fields this module reads. Structural rather than `DispatchJobReport`, so the
  * wiring can import the reporter without the reporter importing the wiring back.
  */
 export interface DispatchReportLike {
   readonly allowance: DispatchAllowance;
+  readonly dropped: { readonly expired_unapproved: number; readonly ttl_expired: number };
 }
 
 export function reportDispatch(run: JobRun<DispatchReportLike>, deps: DispatchReporterDeps): void {
@@ -39,11 +40,14 @@ export function reportDispatch(run: JobRun<DispatchReportLike>, deps: DispatchRe
     );
     return;
   }
-  const { allowance } = run.value;
+  const { allowance, dropped } = run.value;
   deps.writeLine(
     canonicalJson({
       alert_dispatch: run.value,
-      pages: allowance.state === 'halted' && allowance.pages,
+      pages:
+        (allowance.state === 'halted' && allowance.pages) ||
+        dropped.expired_unapproved > 0 ||
+        dropped.ttl_expired > 0,
     }),
   );
 }

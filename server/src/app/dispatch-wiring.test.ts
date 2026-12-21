@@ -64,6 +64,10 @@ function harness(options: HarnessOptions = {}): Harness {
     settle(_id: string, _outcome: SettleOutcome): Promise<void> {
       return Promise.resolve();
     },
+    expireUnapproved(cutoff, limit) {
+      calls.push('sweep:' + String(NOW - cutoff) + ':' + String(limit));
+      return Promise.resolve(0);
+    },
     releaseAbandonedClaims() {
       calls.push('releaseAbandoned');
       return Promise.resolve(2);
@@ -124,6 +128,7 @@ describe('createDispatchCycle', () => {
     expect(h.calls).toEqual([
       `releaseExpired:${String(CLAIM_LEASE_MS)}`,
       'releaseAbandoned',
+      'sweep:21600000:100',
       'readControl',
       `sendsSince:${String(ALERT_BUDGETS.values.globalWindowMs)}`,
       'runOnce',
@@ -311,6 +316,29 @@ afterEach(() => {
 });
 
 describe('createDispatchCycle drops (A1.12, C5)', () => {
+  it('reports swept approvals exactly once after a control failure, even under the kill switch', async () => {
+    const h = harness({ control: { killSwitch: true, breakerLatched: false } });
+    let first = true;
+    const cycle = createDispatchCycle({
+      ...h.deps,
+      queue: { ...h.deps.queue, expireUnapproved: () => Promise.resolve(first ? 3 : 0) },
+      control: {
+        ...h.deps.control,
+        read: () => {
+          if (first) {
+            first = false;
+            return Promise.reject(new Error('unreadable'));
+          }
+          return h.deps.control.read();
+        },
+      },
+    });
+    await expect(cycle()).rejects.toThrow('unreadable');
+    expect((await cycle()).dropped).toEqual({ expired_unapproved: 3, ttl_expired: 0 });
+    expect((await cycle()).dropped.expired_unapproved).toBe(0);
+    expect(h.calls).not.toContain('runOnce');
+  });
+
   it('counts rows the gateway closed as ttl_expired, and no other closure, as dropped', async () => {
     const h = harness({
       events: [
