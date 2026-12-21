@@ -57,6 +57,9 @@ export async function startLoadableBasemap(): Promise<LoadableBasemap> {
 export async function enableMapInspection(page: Page): Promise<void> {
   await page.evaluateOnNewDocument((key: string) => {
     (globalThis as unknown as Record<string, unknown>)[key] = true;
+    for (const event of ['webglcontextcreationerror', 'webglcontextlost', 'webglcontextrestored']) {
+      document.addEventListener(event, () => performance.mark('e2e:' + event), true);
+    }
   }, MAP_INSPECTION_KEY);
 }
 
@@ -77,16 +80,66 @@ export async function readMap(
   );
 }
 
-/** Waits until the style is loaded and carries the fire layers; returns that read. */
-export async function untilStyleLoaded(page: Page, timeoutMs: number): Promise<MapInspection> {
+// Capture evidence on the existing probe. A separate CDP round trip after
+// timeout could itself hang or see a later frame. Never log request URLs.
+export async function untilMapLayer(
+  page: Page,
+  timeoutMs: number,
+  layer: string,
+  description: string,
+): Promise<MapInspection> {
+  let last = 'no probe completed';
   return until(
     async () => {
-      const read = await readMap(page);
-      return read !== null && read.styleLoaded && read.layers.includes(FIRE_LAYER_IDS[0])
-        ? read
-        : null;
+      const probe = await page.evaluate((key: string) => {
+        const inspect = (globalThis as unknown as Record<string, unknown>)[key];
+        const map = typeof inspect === 'function' ? (inspect as () => MapInspection)() : null;
+        const marks = performance
+          .getEntriesByType('mark')
+          .map((entry) => entry.name)
+          .filter((name) =>
+            /^(fw:map-(ready|idle|unavailable)|fw:snapshot-applied|e2e:webglcontext(creationerror|lost|restored))$/.test(
+              name,
+            ),
+          );
+        const resources = performance.getEntriesByType('resource');
+        return {
+          map,
+          marks: [...new Set(marks)],
+          canvas: document.querySelector('.maplibregl-canvas') !== null,
+          tiles: resources.filter((entry) => entry.name.includes('/tiles/')).length,
+          styles: resources.filter(
+            (entry) => entry.name.includes('/styles/') || entry.name.endsWith('/style.json'),
+          ).length,
+          outlines: resources.filter((entry) => entry.name.endsWith('/outlines/active.json'))
+            .length,
+        };
+      }, MAP_INSPECTION_READ_KEY);
+      const { map, ...details } = probe;
+      last = JSON.stringify({
+        ...details,
+        inspection: map !== null,
+        styleLoaded: map?.styleLoaded,
+        layers: map?.layers.length,
+      });
+      return map !== null && map.styleLoaded && map.layers.includes(layer) ? map : null;
     },
-    { timeoutMs, what: 'the map style to load with the fire layers' },
+    {
+      timeoutMs,
+      get what() {
+        return description + ' (last map probe ' + last + ')';
+      },
+    },
+  );
+}
+
+/** Waits until the style is loaded and carries the fire layers; returns that read. */
+export function untilStyleLoaded(page: Page, timeoutMs: number): Promise<MapInspection> {
+  return untilMapLayer(
+    page,
+    timeoutMs,
+    FIRE_LAYER_IDS[0],
+    'the map style to load with the fire layers',
   );
 }
 

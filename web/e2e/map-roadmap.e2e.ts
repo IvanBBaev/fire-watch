@@ -58,6 +58,7 @@ import {
   noneOf,
   readMap,
   startLoadableBasemap,
+  untilMapLayer,
   untilStyleLoaded,
 } from './harness/map-inspect.js';
 import { openInstrumentedPage, until } from './harness/page.js';
@@ -278,10 +279,7 @@ describe('CI-7 map roadmap (F10–F13)', () => {
     const tab = page.page;
     const toggle = 'button[aria-controls="fw-playback-panel"]';
     const outlines = 'estimated-outlines-line';
-    await until(async () => (await readMap(tab))?.layers.includes(outlines) === true, {
-      timeoutMs: 15_000,
-      what: 'the live outline layer',
-    });
+    await untilMapLayer(tab, 15_000, outlines, 'the live outline layer');
     await tab.click(toggle);
     const range = '#fw-playback-panel input[type="radio"]';
     await tab.waitForSelector(range, { visible: true });
