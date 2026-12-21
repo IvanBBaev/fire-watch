@@ -264,6 +264,9 @@ describe('DELETE /api/v1/zones/:id', () => {
       headers: { cookie: COOKIE, origin: ORIGIN },
     });
     expect(response.statusCode).toBe(204);
+    expect(response.headers['cache-control']).toContain('no-store');
+    expect(response.headers['cdn-cache-control']).toBe('no-store');
+    expect(response.headers['cloudflare-cdn-cache-control']).toBe('no-store');
     expect(removed).toEqual([ZONE]);
   });
 

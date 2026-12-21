@@ -34,7 +34,7 @@ import {
   type RegisteredWebhook,
   type RotatedWebhookSecret,
 } from '../webhooks/webhook-registry.js';
-import { INVALID_BODY, refuseForeignOrigin, setSessionCookie } from './auth-route.js';
+import { INVALID_BODY, guardAccountRoutes, setSessionCookie } from './auth-route.js';
 import {
   createProblemHandler,
   ProblemError,
@@ -92,10 +92,7 @@ export interface WebhookEndpointDocument {
 export function registerWebhooksRoutes(app: FastifyInstance, deps: WebhooksRouteDeps): void {
   void app.register((scope, _options, done) => {
     scope.setErrorHandler(createProblemHandler(deps.onProblem));
-    scope.addHook('onRequest', (request, _reply, next) => {
-      refuseForeignOrigin(request, deps.allowedOrigins);
-      next();
-    });
+    guardAccountRoutes(scope, deps.allowedOrigins);
 
     scope.get(WEBHOOKS_PATH, async (request, reply) => {
       const { accountId } = await requireSession(request, reply, deps);
@@ -107,14 +104,11 @@ export function registerWebhooksRoutes(app: FastifyInstance, deps: WebhooksRoute
       const { accountId, at } = await requireSession(request, reply, deps);
       const url = parseCreate(request.body);
       const registered = await mapRegistrationRefusal(deps.create(accountId, url, at));
-      return reply
-        .code(201)
-        .header('cache-control', 'no-store')
-        .send({
-          endpoint: toDocument(registered.endpoint),
-          secret: registered.secret,
-          signature_header: WEBHOOK_SIGNATURE_HEADER,
-        });
+      return reply.code(201).send({
+        endpoint: toDocument(registered.endpoint),
+        secret: registered.secret,
+        signature_header: WEBHOOK_SIGNATURE_HEADER,
+      });
     });
 
     scope.delete<{ Params: { id: string } }>(WEBHOOK_PATH, async (request, reply) => {
@@ -128,9 +122,10 @@ export function registerWebhooksRoutes(app: FastifyInstance, deps: WebhooksRoute
       const { accountId, at } = await requireSession(request, reply, deps);
       const rotated = await deps.rotateSecret(accountId, ownedId(request.params.id), at);
       if (rotated === null) throw new ProblemError(ENDPOINT_NOT_FOUND);
-      return reply
-        .header('cache-control', 'no-store')
-        .send({ secret: rotated.secret, secret_rotated_at: isoFromEpochMs(rotated.rotatedAtMs) });
+      return reply.send({
+        secret: rotated.secret,
+        secret_rotated_at: isoFromEpochMs(rotated.rotatedAtMs),
+      });
     });
 
     scope.post<{ Params: { id: string } }>(WEBHOOK_TEST_PATH, async (request, reply) => {

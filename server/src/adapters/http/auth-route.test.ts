@@ -224,6 +224,9 @@ describe(`POST ${AUTH_CONTINUE_PATH}`, () => {
       payload: { token: 'T'.repeat(43) },
     });
     expect(response.statusCode).toBe(200);
+    expect(response.headers['cache-control']).toContain('no-store');
+    expect(response.headers['cdn-cache-control']).toBe('no-store');
+    expect(response.headers['cloudflare-cdn-cache-control']).toBe('no-store');
     expect(response.json()).toEqual({ account_created: true });
     expect(response.headers['set-cookie']).toBe(
       `${SESSION_COOKIE_NAME}=${SESSION_TOKEN}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000`,
@@ -274,6 +277,9 @@ describe(`POST ${AUTH_LOGOUT_PATH}`, () => {
       headers: { origin: ORIGIN, cookie: `${SESSION_COOKIE_NAME}=${SESSION_TOKEN}` },
     });
     expect(response.statusCode).toBe(204);
+    expect(response.headers['cache-control']).toContain('no-store');
+    expect(response.headers['cdn-cache-control']).toBe('no-store');
+    expect(response.headers['cloudflare-cdn-cache-control']).toBe('no-store');
     expect(calls.signOut).toEqual([SESSION_TOKEN]);
     expect(response.headers['set-cookie']).toMatch(
       new RegExp(`^${SESSION_COOKIE_NAME}=; .*Max-Age=0$`),

@@ -36,7 +36,7 @@ import {
   type OwnedWatchZone,
   type ZoneRequestErrorCode,
 } from '../../core/zones/create-watch-zone.js';
-import { INVALID_BODY, refuseForeignOrigin, setSessionCookie } from './auth-route.js';
+import { INVALID_BODY, guardAccountRoutes, setSessionCookie } from './auth-route.js';
 import {
   createProblemHandler,
   ProblemError,
@@ -87,21 +87,16 @@ export interface ZoneDocument {
 export function registerZonesRoutes(app: FastifyInstance, deps: ZonesRouteDeps): void {
   void app.register((scope, _options, done) => {
     scope.setErrorHandler(createProblemHandler(deps.onProblem));
-    scope.addHook('onRequest', (request, _reply, next) => {
-      refuseForeignOrigin(request, deps.allowedOrigins);
-      next();
-    });
+    guardAccountRoutes(scope, deps.allowedOrigins, 'private, no-store');
 
     // The event checker needs names only. Never send the saved centre or thresholds.
     scope.get(ZONE_CHOICES_PATH, async (request, reply) => {
-      reply.header('cache-control', 'private, no-store');
       const { accountId } = await requireSession(request, reply, deps);
       const zones = await deps.list(accountId);
       return reply.send({ zones: zones.map(({ zoneId, name }) => ({ id: zoneId, name })) });
     });
 
     scope.get(ZONES_PATH, async (request, reply) => {
-      reply.header('cache-control', 'private, no-store');
       const { accountId } = await requireSession(request, reply, deps);
       const zones = await deps.list(accountId);
       return reply.send({ zones: zones.map(toDocument) });
@@ -110,7 +105,6 @@ export function registerZonesRoutes(app: FastifyInstance, deps: ZonesRouteDeps):
     scope.get<{ Params: { zoneId: string; publicId: string } }>(
       EXPLANATION_PATH,
       async (request, reply) => {
-        reply.header('cache-control', 'private, no-store');
         const { accountId } = await requireSession(request, reply, deps);
         const { zoneId, publicId } = request.params;
         if (!UUID_RE.test(zoneId) || !PUBLIC_ID_RE.test(publicId))
@@ -137,7 +131,6 @@ export function registerZonesRoutes(app: FastifyInstance, deps: ZonesRouteDeps):
     );
 
     scope.post(ZONES_PATH, async (request, reply) => {
-      reply.header('cache-control', 'private, no-store');
       const { accountId, at } = await requireSession(request, reply, deps);
       const zoneRequest = parseCreate(request.body, accountId);
       const created = await mapZoneRefusal(deps.create(zoneRequest, at));

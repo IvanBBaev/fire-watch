@@ -96,10 +96,7 @@ export interface AuthRouteDeps {
 export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): void {
   void app.register((scope, _options, done) => {
     scope.setErrorHandler(createProblemHandler(deps.onProblem));
-    scope.addHook('onRequest', (request, _reply, next) => {
-      refuseForeignOrigin(request, deps.allowedOrigins);
-      next();
-    });
+    guardAccountRoutes(scope, deps.allowedOrigins);
 
     scope.post(AUTH_LINK_PATH, async (request, reply) => {
       const email = stringMember(request.body, 'email', MAX_EMAIL_INPUT);
@@ -130,6 +127,21 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
     });
 
     done();
+  });
+}
+
+/** Browser account responses can carry session cookies or private account data. */
+export function guardAccountRoutes(
+  scope: FastifyInstance,
+  allowedOrigins: readonly string[],
+  cachePolicy: 'no-store' | 'private, no-store' = 'no-store',
+): void {
+  scope.addHook('onRequest', (request, reply, next) => {
+    reply.header('cache-control', cachePolicy);
+    reply.header('cdn-cache-control', 'no-store');
+    reply.header('cloudflare-cdn-cache-control', 'no-store');
+    refuseForeignOrigin(request, allowedOrigins);
+    next();
   });
 }
 

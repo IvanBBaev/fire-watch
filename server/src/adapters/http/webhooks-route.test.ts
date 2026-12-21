@@ -128,6 +128,9 @@ describe('webhook routes', () => {
       headers: { cookie: COOKIE },
     });
     expect(response.statusCode).toBe(200);
+    expect(response.headers['cache-control']).toContain('no-store');
+    expect(response.headers['cdn-cache-control']).toBe('no-store');
+    expect(response.headers['cloudflare-cdn-cache-control']).toBe('no-store');
     expect(response.json()).toEqual({
       endpoints: [
         {
@@ -222,6 +225,9 @@ describe('webhook routes', () => {
     const { app } = build();
     const response = await app.inject(post(`${WEBHOOKS_PATH}/${ENDPOINT}/test`));
     expect(response.statusCode).toBe(200);
+    expect(response.headers['cache-control']).toContain('no-store');
+    expect(response.headers['cdn-cache-control']).toBe('no-store');
+    expect(response.headers['cloudflare-cdn-cache-control']).toBe('no-store');
     expect(response.json()).toEqual({
       delivery_id: PINGED.deliveryId,
       outcome: 'delivered',

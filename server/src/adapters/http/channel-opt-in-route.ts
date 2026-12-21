@@ -39,7 +39,7 @@ import {
 } from '../../core/channels/channel-opt-in.js';
 import { parseTelegramStart, type TelegramStart } from '../../core/channels/telegram-start.js';
 import { isoFromEpochMs, type Clock, type EpochMs } from '../../core/ports/clock.js';
-import { refuseForeignOrigin, setSessionCookie, stringMember } from './auth-route.js';
+import { guardAccountRoutes, setSessionCookie, stringMember } from './auth-route.js';
 import {
   createProblemHandler,
   ProblemError,
@@ -116,12 +116,7 @@ export function registerChannelOptInRoutes(
   // The browser routes: C1's Origin check on every state change.
   void app.register((scope, _options, done) => {
     scope.setErrorHandler(createProblemHandler(deps.onProblem));
-    scope.addHook('onRequest', (request, reply, next) => {
-      // Responses can contain a private channel ID or a single-use Telegram link.
-      reply.header('cache-control', 'private, no-store');
-      refuseForeignOrigin(request, deps.allowedOrigins);
-      next();
-    });
+    guardAccountRoutes(scope, deps.allowedOrigins, 'private, no-store');
 
     scope.post(CHANNEL_EMAIL_PATH, async (request, reply) => {
       const { accountId, at } = await requireSession(request, reply, deps);

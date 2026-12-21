@@ -29,7 +29,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { AuthenticatedSession } from '../../core/auth/sign-in.js';
 import type { ErasureOutcome } from '../../core/erasure/erase-account.js';
 import { isoFromEpochMs, type Clock, type EpochMs } from '../../core/ports/clock.js';
-import { refuseForeignOrigin, setSessionCookie } from './auth-route.js';
+import { guardAccountRoutes, setSessionCookie } from './auth-route.js';
 import {
   createProblemHandler,
   ProblemError,
@@ -75,10 +75,7 @@ export interface AccountRouteDeps {
 export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDeps): void {
   void app.register((scope, _options, done) => {
     scope.setErrorHandler(createProblemHandler(deps.onProblem));
-    scope.addHook('onRequest', (request, _reply, next) => {
-      refuseForeignOrigin(request, deps.allowedOrigins);
-      next();
-    });
+    guardAccountRoutes(scope, deps.allowedOrigins);
 
     scope.get(ACCOUNT_PATH, async (request, reply) => {
       const at = deps.clock.now();
@@ -91,7 +88,6 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
       setSessionCookie(reply, { token, expiresAt: session.expiresAt }, at);
       return reply
         .code(200)
-        .header('cache-control', 'no-store')
         .send({ signed_in: true, session_expires_at: isoFromEpochMs(session.expiresAt) });
     });
 

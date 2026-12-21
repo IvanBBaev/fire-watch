@@ -33,7 +33,7 @@ import type { AccountExportOutcome } from '../../core/account-export/build-accou
 import type { AuthenticatedSession } from '../../core/auth/sign-in.js';
 import type { RateLimiter } from '../../core/http/rate-limiter.js';
 import { isoFromEpochMs, type Clock, type EpochMs } from '../../core/ports/clock.js';
-import { refuseForeignOrigin, setSessionCookie } from './auth-route.js';
+import { guardAccountRoutes, setSessionCookie } from './auth-route.js';
 import {
   createProblemHandler,
   ProblemError,
@@ -97,10 +97,7 @@ export function registerAccountExportRoutes(
 ): void {
   void app.register((scope, _options, done) => {
     scope.setErrorHandler(createProblemHandler(deps.onProblem));
-    scope.addHook('onRequest', (request, _reply, next) => {
-      refuseForeignOrigin(request, deps.allowedOrigins);
-      next();
-    });
+    guardAccountRoutes(scope, deps.allowedOrigins);
 
     scope.get(ACCOUNT_EXPORT_PATH, async (request, reply) => {
       const { accountId, at } = await requireSession(request, reply, deps);
@@ -119,7 +116,6 @@ export function registerAccountExportRoutes(
         .code(200)
         .header('content-type', 'application/json; charset=utf-8')
         .header('content-disposition', `attachment; filename="${exportFileName(at)}"`)
-        .header('cache-control', 'no-store')
         .header('x-content-type-options', 'nosniff')
         .send(JSON.stringify(outcome.document, null, 2));
     });

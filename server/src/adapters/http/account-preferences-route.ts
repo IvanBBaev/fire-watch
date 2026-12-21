@@ -37,7 +37,7 @@ import type {
   WriteAccountPreferencesRequest,
 } from '../../core/preferences/account-preferences.js';
 import { isoFromEpochMs, type Clock, type EpochMs } from '../../core/ports/clock.js';
-import { refuseForeignOrigin, setSessionCookie } from './auth-route.js';
+import { guardAccountRoutes, setSessionCookie } from './auth-route.js';
 import {
   createProblemHandler,
   ProblemError,
@@ -113,10 +113,7 @@ export function registerAccountPreferencesRoutes(
 ): void {
   void app.register((scope, _options, done) => {
     scope.setErrorHandler(createProblemHandler(deps.onProblem));
-    scope.addHook('onRequest', (request, _reply, next) => {
-      refuseForeignOrigin(request, deps.allowedOrigins);
-      next();
-    });
+    guardAccountRoutes(scope, deps.allowedOrigins);
 
     scope.get(ACCOUNT_PREFERENCES_PATH, async (request, reply) => {
       const { accountId } = await requireSession(request, reply, deps);
@@ -152,7 +149,6 @@ export function registerAccountPreferencesRoutes(
 function sendState(reply: FastifyReply, state: AccountPreferencesState): FastifyReply {
   return reply
     .code(200)
-    .header('cache-control', 'no-store')
     .header('etag', preferencesEtag(state.revision))
     .send({ revision: state.revision, document: state.document });
 }

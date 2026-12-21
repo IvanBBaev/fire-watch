@@ -58,6 +58,9 @@ describe('DELETE /api/v1/account', () => {
       headers: { cookie: COOKIE, origin: ORIGIN },
     });
     expect(response.statusCode).toBe(204);
+    expect(response.headers['cache-control']).toContain('no-store');
+    expect(response.headers['cdn-cache-control']).toBe('no-store');
+    expect(response.headers['cloudflare-cdn-cache-control']).toBe('no-store');
     expect(response.body).toBe('');
     expect(response.headers['set-cookie']).toMatch(/Max-Age=0$/);
     expect(erased).toEqual([{ accountId: ACCOUNT, at: epochMsFromIso('2026-08-20T05:20:00Z') }]);
