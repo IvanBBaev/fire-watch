@@ -597,6 +597,8 @@ export interface StaffMembers {
   disabled_at: Timestamp | null;
   display_name: string;
   email: string;
+  enrollment_hash: Buffer | null;
+  enrollment_until: Timestamp | null;
   id: Generated<string>;
 }
 
