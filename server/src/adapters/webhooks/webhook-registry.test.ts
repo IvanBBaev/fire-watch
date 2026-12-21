@@ -33,7 +33,13 @@ function view(id: string): WebhookEndpointView {
   };
 }
 
-function setup(opts: { addresses?: readonly string[] | Error; full?: boolean } = {}) {
+function setup(
+  opts: {
+    selfAddresses?: readonly string[];
+    addresses?: readonly string[] | Error;
+    full?: boolean;
+  } = {},
+) {
   const created: { endpoint: NewWebhookEndpoint; limit: number }[] = [];
   const rotated: { endpointId: string; sealed: SealedSecret }[] = [];
   const resolved: string[] = [];
@@ -68,6 +74,7 @@ function setup(opts: { addresses?: readonly string[] | Error; full?: boolean } =
     store,
     sealer,
     params: PARAMS,
+    selfAddresses: opts.selfAddresses ?? [],
     resolver: {
       resolve(host) {
         resolved.push(host);
@@ -119,6 +126,20 @@ describe('createWebhookRegistry', () => {
       reason: 'private_address',
     });
     expect(resolved).toEqual([]);
+    expect(created).toEqual([]);
+  });
+
+  it('never stores a literal or host pointing back to this deployment', async () => {
+    const { registry, created } = setup({
+      selfAddresses: ['8.8.8.8'],
+      addresses: ['1.1.1.1', '8.8.8.8'],
+    });
+    for (const url of ['https://8.8.8.8/in', 'https://hooks.example.com/in']) {
+      expect(await refusal(registry.create(ACCOUNT, url, NOW))).toEqual({
+        kind: 'url_invalid',
+        reason: 'private_address',
+      });
+    }
     expect(created).toEqual([]);
   });
 

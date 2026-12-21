@@ -21,6 +21,24 @@ function env(overrides: Environment = {}): Environment {
 }
 
 describe('loadConfig', () => {
+  it('parses webhook self addresses without including them in the config log', () => {
+    const config = loadConfig(
+      env({ FIRE_WATCH_SELF_ADDRESSES: ' 8.8.8.8, 2606:4700:4700::1111 ' }),
+    );
+    expect(config.webhookSelfAddresses).toEqual(['8.8.8.8', '2606:4700:4700::1111']);
+    expect(JSON.stringify(describeConfig(config))).not.toContain('8.8.8.8');
+    expect(loadConfig(env()).webhookSelfAddresses).toEqual([]);
+  });
+
+  it.each(['invalid', '8.8.8.8,', '::1%lo', '8.8.8.8/32'])(
+    'rejects invalid self address config %s',
+    (value) => {
+      expect(() => loadConfig(env({ FIRE_WATCH_SELF_ADDRESSES: value }))).toThrow(
+        /FIRE_WATCH_SELF_ADDRESSES/,
+      );
+    },
+  );
+
   it('reads what the process was given', () => {
     const config = loadConfig(env(), 'fire-watch-ingest');
 

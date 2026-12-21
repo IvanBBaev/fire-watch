@@ -166,6 +166,12 @@ without dropping alerts, make your verifier accept both secrets for a few minute
 rotate, then remove the old secret. The header format already allows two `v1=` values, but
 the server does not send two yet (§7).
 
+Set `FIRE_WATCH_SELF_ADDRESSES` on both the API and worker to the same comma-separated
+list of this deployment's public IPv4 and IPv6 addresses. Use individual addresses without
+brackets, ports or prefixes. An invalid entry fails startup. When unset, only the standard
+public-address checks apply. Registration, test pings and deliveries refuse an endpoint if
+its literal address or any DNS answer matches the list.
+
 Service keys (env, on both the API and the worker, `server/src/app/webhooks-config.ts`).
 They are separate from the zone-centre keyring, and none of them has a default:
 

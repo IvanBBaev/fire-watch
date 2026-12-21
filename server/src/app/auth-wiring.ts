@@ -209,7 +209,12 @@ export function wireAuthRoutes(
   app: FastifyInstance,
   config: Pick<
     ServerConfig,
-    'auth' | 'databaseUrl' | 'databaseRole' | 'applicationName' | 'apiClientIpHeader'
+    | 'auth'
+    | 'databaseUrl'
+    | 'databaseRole'
+    | 'applicationName'
+    | 'apiClientIpHeader'
+    | 'webhookSelfAddresses'
   >,
   deps: AuthWiringDeps,
 ): AuthWiring {
@@ -268,6 +273,7 @@ export function wireAuthRoutes(
       mailer,
       cipher,
       webhookSealer,
+      selfAddresses: config.webhookSelfAddresses ?? [],
       now: () => clock.now(),
     });
   } else {
@@ -347,6 +353,7 @@ function pgAccountSurface(options: {
   readonly mailer: AuthMailer;
   readonly cipher: ZoneCentreCipher | null;
   readonly webhookSealer: WebhookSecretSealer | null;
+  readonly selfAddresses: readonly string[];
   readonly now: () => number;
 }): AccountSurface {
   const { authPool, accountPool, cipher, webhookSealer } = options;
@@ -382,7 +389,9 @@ function pgAccountSurface(options: {
             exportAccount: createPgAccountExporter(accountPool, cipher),
           },
     webhooks:
-      webhookSealer === null ? null : pgWebhookSurface(accountPool, webhookSealer, options.now),
+      webhookSealer === null
+        ? null
+        : pgWebhookSurface(accountPool, webhookSealer, options.now, options.selfAddresses),
   };
 }
 
@@ -391,15 +400,18 @@ function pgWebhookSurface(
   pool: Pool,
   sealer: WebhookSecretSealer,
   now: () => number,
+  selfAddresses: readonly string[],
 ): WebhookSurface {
   const registry = createWebhookRegistry({
     store: createPgWebhookEndpointStore(pool),
     sealer,
     resolver: createDnsHostResolver(),
+    selfAddresses,
     params: WEBHOOK_PARAMS.values,
   });
   const pinger = createWebhookTestPinger({
     store: createPgWebhookDeliveryStore(pool),
+    selfAddresses,
     sealer,
     now,
   });

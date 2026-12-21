@@ -72,6 +72,7 @@ export interface WebhookRegistry {
 }
 
 export interface WebhookRegistryOptions {
+  readonly selfAddresses?: readonly string[];
   readonly store: WebhookEndpointStore;
   readonly sealer: WebhookSecretSealer;
   readonly resolver: HostResolver;
@@ -85,7 +86,11 @@ export function createWebhookRegistry(options: WebhookRegistryOptions): WebhookR
   const { store, sealer, params } = options;
   const newId = options.newId ?? (() => randomUUID());
   const newSecret = options.newSecret ?? ((bytes: number) => generateWebhookSigningSecret(bytes));
-  const rules = { allowedPorts: params.allowedPorts, maxUrlLength: params.maxUrlLength };
+  const rules = {
+    selfAddresses: options.selfAddresses ?? [],
+    allowedPorts: params.allowedPorts,
+    maxUrlLength: params.maxUrlLength,
+  };
 
   return {
     async create(accountId, rawUrl, atMs) {
@@ -100,7 +105,7 @@ export function createWebhookRegistry(options: WebhookRegistryOptions): WebhookR
         } catch {
           throw new WebhookRegistrationError({ kind: 'url_invalid', reason: 'unresolvable' });
         }
-        if (!allAddressesPublic(addresses)) {
+        if (!allAddressesPublic(addresses, rules.selfAddresses)) {
           throw new WebhookRegistrationError({ kind: 'url_invalid', reason: 'private_address' });
         }
       }

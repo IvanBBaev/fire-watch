@@ -18,7 +18,7 @@
  * (Google, Apple), the staff plane (C3 — separate subdomain, 2FA, roles) and the incident
  * draft→publish audit log (C4). The staff plane's pure rules — roles, the two-person rule,
  * the C4 workflow and the audit record — are in `core/staff/`; TOTP and recovery codes in
- * `adapters/crypto/totp.ts`. Its storage, sessions and routes are not built yet.
+ * `adapters/crypto/totp.ts`. Staff sessions use migration 029 and the separate staff session policy.
  */
 
 import type { EpochMs } from '../ports/clock.js';

@@ -128,6 +128,23 @@ describe('isPublicAddress', () => {
 });
 
 describe('allAddressesPublic', () => {
+  it('excludes self addresses by numeric value across IPv6 spellings and embedded IPv4', () => {
+    const own = ['8.8.8.8', '2606:4700:4700::1111'];
+    for (const address of [
+      '8.8.8.8',
+      '::ffff:808:808',
+      '64:ff9b::8.8.8.8',
+      '2606:4700:4700:0:0:0:0:1111',
+    ]) {
+      expect(allAddressesPublic(['1.1.1.1', address], own)).toBe(false);
+    }
+    expect(allAddressesPublic(['8.8.8.8'], ['::ffff:8.8.8.8'])).toBe(false);
+    expect(allAddressesPublic(['1.1.1.1'], own)).toBe(true);
+    expect(
+      validateWebhookUrl('https://[2606:4700:4700::1111]/', { ...RULES, selfAddresses: own }).ok,
+    ).toBe(false);
+  });
+
   it('needs at least one address and every address public', () => {
     expect(allAddressesPublic([])).toBe(false);
     expect(allAddressesPublic(['8.8.8.8', '2606:4700:4700::1111'])).toBe(true);

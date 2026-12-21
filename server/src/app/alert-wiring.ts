@@ -155,6 +155,7 @@ export interface LiveChannelDeps {
 
 /** What the webhook channel needs beyond the provider deps: its store and the seal. */
 export interface WebhookChannelWiring {
+  readonly selfAddresses?: readonly string[];
   readonly store: WebhookDeliveryStore;
   readonly sealer: WebhookSecretSealer;
   /** For tests; the operating system's resolver otherwise. Every send re-resolves. */
@@ -236,6 +237,7 @@ export function createLiveChannels(deps: LiveChannelDeps): LiveChannels {
   if (deps.webhook != null) {
     const { store, sealer } = deps.webhook;
     const transport = webhookTransport({
+      selfAddresses: deps.webhook.selfAddresses ?? [],
       now,
       ...fetchOption,
       ...(deps.webhook.resolver === undefined ? {} : { resolver: deps.webhook.resolver }),
@@ -259,6 +261,7 @@ export function createLiveChannels(deps: LiveChannelDeps): LiveChannels {
  * per-account limit is what bounds it.
  */
 export function createWebhookTestPinger(deps: {
+  readonly selfAddresses?: readonly string[];
   readonly store: WebhookDeliveryStore;
   readonly sealer: WebhookSecretSealer;
   readonly now: () => number;
@@ -267,6 +270,7 @@ export function createWebhookTestPinger(deps: {
 }): WebhookPinger {
   const { store, sealer, now } = deps;
   const transport = webhookTransport({
+    selfAddresses: deps.selfAddresses ?? [],
     now,
     ...(deps.fetch === undefined ? {} : { fetch: deps.fetch }),
     ...(deps.resolver === undefined ? {} : { resolver: deps.resolver }),
@@ -275,6 +279,7 @@ export function createWebhookTestPinger(deps: {
 }
 
 function webhookTransport(options: {
+  readonly selfAddresses: readonly string[];
   readonly now: () => number;
   readonly fetch?: FetchLike;
   readonly resolver?: HostResolver;
@@ -284,7 +289,11 @@ function webhookTransport(options: {
     resolver: options.resolver ?? createDnsHostResolver(),
     now: options.now,
     timeoutMs: params.timeoutMs,
-    rules: { allowedPorts: params.allowedPorts, maxUrlLength: params.maxUrlLength },
+    rules: {
+      selfAddresses: options.selfAddresses,
+      allowedPorts: params.allowedPorts,
+      maxUrlLength: params.maxUrlLength,
+    },
     ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
   });
 }

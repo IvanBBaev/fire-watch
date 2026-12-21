@@ -73,6 +73,22 @@ describe('createWebhookTransport', () => {
     ).toBe(false);
   });
 
+  it('blocks existing endpoints when a literal or any DNS answer belongs to this deployment', async () => {
+    const calls: Captured[] = [];
+    const sender = createWebhookTransport({
+      resolver: resolverOf(['1.1.1.1', '8.8.8.8']),
+      now: () => NOW,
+      timeoutMs: 5000,
+      rules: { ...RULES, selfAddresses: ['8.8.8.8'] },
+      fetch: stubFetch(new Response(''), calls),
+    });
+    for (const url of [URL_WITH_TOKEN, 'https://8.8.8.8/']) {
+      const result = await sender.send({ url, secret: testSecret(), body: '{}', deliveryId: 'd' });
+      expect(result.class).toBe('refused');
+    }
+    expect(calls).toHaveLength(0);
+  });
+
   it('refuses before the network when any resolved address is not public', async () => {
     for (const addresses of [['10.0.0.5'], ['93.184.216.34', '169.254.169.254'], ['::1'], []]) {
       const calls: Captured[] = [];

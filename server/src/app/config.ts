@@ -19,6 +19,7 @@ import {
   isImageryApiKey,
   isImageryTileUrlTemplate,
 } from '@fire-watch/contracts';
+import { isIP } from 'node:net';
 import { isAbsolute } from 'node:path';
 
 import { EFFIS_BASE_URL, GWIS_BASE_URL } from '../adapters/effis/effis-http-client.js';
@@ -88,6 +89,8 @@ export interface ServerConfig {
    * key the caller picks.
    */
   readonly apiClientIpHeader: string | undefined;
+  /** Public addresses owned by this deployment, never webhook targets. */
+  readonly webhookSelfAddresses?: readonly string[];
   /**
    * The healthchecks.io ping base URL — validated and normalized (trailing slashes
    * stripped) by the heartbeat adapter's own gate, so a value that boots is exactly a
@@ -349,6 +352,7 @@ export function loadConfig(env: Environment, applicationName = 'fire-watch'): Se
     pollIntervalMs: readPollInterval(env['FIRE_WATCH_POLL_INTERVAL_MS']?.trim()),
     apiPort: readPort(env['FIRE_WATCH_API_PORT']?.trim()),
     apiHost: readHost(env['FIRE_WATCH_API_HOST']?.trim()),
+    webhookSelfAddresses: readSelfAddresses(env['FIRE_WATCH_SELF_ADDRESSES']),
     apiClientIpHeader: readClientIpHeader(env['FIRE_WATCH_CLIENT_IP_HEADER']),
     heartbeatPingBaseUrl: readHeartbeatUrl(env['FIRE_WATCH_HEARTBEAT_URL']?.trim()),
     stateDir: readStateDir(env['FIRE_WATCH_STATE_DIR']?.trim()),
@@ -512,6 +516,15 @@ const EMAIL_VARIABLES = [
   'FIRE_WATCH_SES_SECRET_ACCESS_KEY',
   'FIRE_WATCH_SES_FROM_ADDRESS',
 ] as const;
+
+function readSelfAddresses(raw: string | undefined): readonly string[] {
+  if (!raw?.trim()) return [];
+  const addresses = raw.split(',').map((value) => value.trim());
+  if (addresses.some((ip) => ip.includes('%') || isIP(ip) === 0)) {
+    throw new ConfigError('FIRE_WATCH_SELF_ADDRESSES must contain comma-separated IP addresses');
+  }
+  return addresses;
+}
 
 /**
  * A provider is configured by all of its variables or by none of them. Half a provider —

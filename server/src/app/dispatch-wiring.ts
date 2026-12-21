@@ -295,7 +295,11 @@ export function startDispatchJob(
       webhook:
         webhookSealer === null
           ? null
-          : { store: createPgWebhookDeliveryStore(pool), sealer: webhookSealer },
+          : {
+              store: createPgWebhookDeliveryStore(pool),
+              sealer: webhookSealer,
+              selfAddresses: config.webhookSelfAddresses ?? [],
+            },
     }));
   } catch (error) {
     void pool.end();

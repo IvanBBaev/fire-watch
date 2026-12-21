@@ -120,8 +120,11 @@ export function createWebhookTransport(options: WebhookTransportOptions): Webhoo
             durationMs: elapsed(),
           };
         }
-        if (!allAddressesPublic(addresses)) {
-          return refused(`webhook host ${check.host} resolves to a non-public address`, elapsed());
+        if (!allAddressesPublic(addresses, options.rules.selfAddresses)) {
+          return refused(
+            `webhook host ${check.host} resolves to a non-public or excluded address`,
+            elapsed(),
+          );
         }
         // Every answer is public; connect to the first, so the socket never resolves again.
         address = addresses[0] ?? null;

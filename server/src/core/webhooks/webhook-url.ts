@@ -14,8 +14,8 @@
  *      a name with a public and a private record is exactly the shape of a rebinding
  *      attack.
  *
- * Redirects are never followed (the transport sends with `redirect: 'error'`), so the only
- * host ever contacted is the one validated here.
+ * The production HTTPS poster pins the checked address for the socket lookup, verifies
+ * TLS against the original host and never follows redirects.
  *
  * "Public" is decided by exclusion from the IANA special-purpose registries (RFC 6890 and
  * its updates) plus the cloud metadata addresses: loopback, private, CGNAT, link-local
@@ -24,10 +24,8 @@
  * embeds an IPv4 address is judged by the address it embeds — or refused when it cannot
  * be (6to4, Teredo).
  *
- * Known limit, documented in docs/WEBHOOKS.md: the check and the connection resolve the
- * name separately, so a DNS server answering with a very short TTL can in principle swap
- * the answer between them. Plain `fetch` cannot be pinned to a resolved address; closing
- * that window needs a connect-time hook (an undici dispatcher) or an egress proxy.
+ * The service's own configured addresses are excluded even when publicly routable.
+ * Registration, test pings and delivery use the same policy for literals and DNS answers.
  */
 
 export type WebhookUrlRejection =
@@ -56,6 +54,7 @@ export type WebhookUrlCheck =
 export interface WebhookUrlRules {
   readonly allowedPorts: readonly number[];
   readonly maxUrlLength: number;
+  readonly selfAddresses?: readonly string[];
 }
 
 /** Suffixes that name something inside a network, never on the public internet. */
@@ -100,7 +99,7 @@ export function validateWebhookUrl(raw: string, rules: WebhookUrlRules): Webhook
   if (host === '') return reject('host');
 
   if (bracketed || isIpv4Literal(host)) {
-    return isPublicAddress(host)
+    return allAddressesPublic([host], rules.selfAddresses)
       ? { ok: true, href: url.href, host, ipLiteral: true }
       : reject('private_address');
   }
@@ -119,8 +118,32 @@ export function validateWebhookUrl(raw: string, rules: WebhookUrlRules): Webhook
  * Whether every resolved address is public. An empty answer is not: the send has nowhere
  * safe to go.
  */
-export function allAddressesPublic(addresses: readonly string[]): boolean {
-  return addresses.length > 0 && addresses.every(isPublicAddress);
+export function allAddressesPublic(
+  addresses: readonly string[],
+  selfAddresses: readonly string[] = [],
+): boolean {
+  if (addresses.length === 0 || !addresses.every(isPublicAddress)) return false;
+  if (selfAddresses.length === 0) return true;
+  const denied = new Set(selfAddresses.map(addressKey));
+  return addresses.every((address) => !denied.has(addressKey(address)));
+}
+
+/** Compare numeric addresses, including compressed IPv6 and embedded public IPv4. */
+function addressKey(address: string): string {
+  const groups = parseIpv6(address);
+  if (groups === null) return address;
+  const v4 = embeddedIpv4(groups);
+  return v4 === null ? groups.join(':') : v4.join('.');
+}
+
+function embeddedIpv4(groups: readonly number[]): readonly number[] | null {
+  const mapped = groups.slice(0, 5).every((x) => x === 0) && groups[5] === 0xffff;
+  const nat64 =
+    groups[0] === 0x64 && groups[1] === 0xff9b && groups.slice(2, 6).every((x) => x === 0);
+  if (!mapped && !nat64) return null;
+  const high = groups[6] ?? 0;
+  const low = groups[7] ?? 0;
+  return [high >> 8, high & 0xff, low >> 8, low & 0xff];
 }
 
 /** Whether one textual IPv4 or IPv6 address is a public unicast address. */
@@ -237,16 +260,8 @@ function parseIpv6(input: string): readonly number[] | null {
 
 function isPublicIpv6(groups: readonly number[]): boolean {
   const g = (i: number): number => groups[i] ?? 0;
-  const embeddedV4 = (): number[] => [g(6) >> 8, g(6) & 0xff, g(7) >> 8, g(7) & 0xff];
-  const zeroUpTo = (n: number): boolean => groups.slice(0, n).every((x) => x === 0);
-
-  // ::ffff:a.b.c.d (mapped) and ::a.b.c.d (deprecated compatible, incl. :: and ::1).
-  if (zeroUpTo(5) && g(5) === 0xffff) return isPublicIpv4(embeddedV4());
-  if (zeroUpTo(6)) return false;
-  // 64:ff9b::/96 well-known NAT64: judged by the IPv4 it reaches.
-  if (g(0) === 0x64 && g(1) === 0xff9b && groups.slice(2, 6).every((x) => x === 0)) {
-    return isPublicIpv4(embeddedV4());
-  }
+  const embedded = embeddedIpv4(groups);
+  if (embedded !== null) return isPublicIpv4(embedded);
   // Only global unicast 2000::/3 can be public at all.
   if ((g(0) & 0xe000) !== 0x2000) return false;
   // 2001::/23 IETF protocol assignments, incl. Teredo 2001::/32 (embeds an obfuscated IPv4).
