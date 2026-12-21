@@ -5,7 +5,7 @@
  * on (ADR-003 D2).
  */
 
-import { formatObservedStampSofia } from '../../core/i18n/format.js';
+import { formatObservedStampSofia, formatDateTimeSofia } from '../../core/i18n/format.js';
 import type { Messages } from '../../core/i18n/messages.js';
 import type { Locale, StoreState } from '../../core/types.js';
 import { pickBanner } from './pick-banner.js';
@@ -37,6 +37,12 @@ export function BannerSlot({ state, serverNowMs, messages, locale }: BannerSlotP
   return (
     <div class="fw-banner" role="status">
       {text}
+      {banner.kind === 'offline' && state.lastSnapshotAt && (
+        <time dateTime={state.lastSnapshotAt}>
+          {' '}
+          {formatDateTimeSofia(state.lastSnapshotAt, locale)}
+        </time>
+      )}
     </div>
   );
 }

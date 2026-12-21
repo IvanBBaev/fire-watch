@@ -80,6 +80,8 @@ export const LAZY_ROLES: readonly { readonly role: LazyRole; readonly src: RegEx
   { role: 'map', src: /^src\/map\/index\.ts$/ },
   // Review 08 §5.2.7: one code-split catalog per locale, loaded before first render.
   { role: 'locale', src: /^src\/core\/i18n\/[a-z]{2}\.ts$/ },
+  // The account HTTP client loads only on sign-in or Settings. URL token removal stays eager.
+  { role: 'page', src: /^src\/core\/auth\/sign-in\.ts$/ },
   // TASKS I1: a page few readers open, loaded only when its route is visited — never on
   // the first-render or map path, so it is charged to no budget (a new budget for on-demand
   // pages is a founder/ADR-005 decision). Listed by name: a page does not become lazy, and

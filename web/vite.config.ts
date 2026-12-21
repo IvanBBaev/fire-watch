@@ -242,10 +242,41 @@ function maplibreSharedModule(): Plugin {
   };
 }
 
+/** Pin each offline shell to its build, including both lazy locale catalogs. */
+function offlineShell(): Plugin {
+  return {
+    name: 'fire-watch:offline-shell',
+    apply: 'build',
+    writeBundle(options, bundle) {
+      if (!options.dir) throw new Error('Missing shell output directory');
+      const html = readFileSync(join(options.dir, 'index.html'), 'utf8');
+      const assets = Object.keys(bundle).filter(
+        (file) =>
+          file.startsWith('assets/') &&
+          (html.includes('/' + file) || /^assets\/(bg|en)-[^/]+\.js$/.test(file)),
+      );
+      const shell = [
+        '/',
+        '/manifest.webmanifest',
+        '/fire-watch.svg',
+        '/fire-watch-maskable.svg',
+        ...assets.map((file) => '/' + file),
+      ];
+      const worker = readFileSync(join(import.meta.dirname, 'src/sw/worker.js'), 'utf8');
+      const hash = createHash('sha256').update(worker);
+      for (const path of shell)
+        hash.update(readFileSync(join(options.dir, path === '/' ? 'index.html' : path)));
+      const header = `const SHELL=${JSON.stringify(shell)}, VERSION="${hash.digest('hex')}";\n`;
+      writeFileSync(join(options.dir, 'sw.js'), header + worker);
+    },
+  };
+}
+
 // No Preact plugin needed: Vite picks up `jsx`/`jsxImportSource` from tsconfig.
 // The dev proxy forwards the API routes and the live snapshot to the local API.
 export default defineConfig({
   plugins: [
+    offlineShell(),
     fixturesOutOfProduction(process.env['FIRE_WATCH_DEPLOY_ENV']),
     deployAdmittedHeaders(process.env['FIRE_WATCH_STATIC_SNAPSHOT_URL']),
     maplibreSharedModule(),

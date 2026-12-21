@@ -25,7 +25,7 @@ import type {
   RequestLinkOutcome,
   TakenToken,
 } from '../../core/auth/sign-in.js';
-import { SIGN_IN_PATH } from '../../core/auth/sign-in.js';
+import { SIGN_IN_PATH } from '../../core/auth/entry.js';
 import type { Messages } from '../../core/i18n/messages.js';
 import { authClient, consumeSignInToken, noteSession, refreshSession } from '../auth.js';
 import { useApp } from '../context.js';

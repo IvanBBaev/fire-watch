@@ -453,3 +453,19 @@ describe('per-source recency (F4)', () => {
     expect(notifications()).toBe(2);
   });
 });
+
+it('isolates saved data from live sequence numbers and ignores late or partial cache reads', () => {
+  const store = createFireEventStore({ serverNow: () => SERVER_NOW_MS });
+  const saved = makeSnapshot({ events: [makeEvent('cached', 100)] });
+  store.showSaved({ ...saved, partial: true });
+  expect(store.state().lastSnapshotAt).toBeNull();
+  store.showSaved(saved);
+  store.setFeedStatus('degraded');
+  expect(store.state().feedStatus).toBe('dead');
+  expect(store.state().events.has('cached')).toBe(true);
+  store.dispatch({ kind: 'snapshot', snapshot: makeSnapshot({ events: [makeEvent('live', 1)] }) });
+  store.showSaved(saved);
+  expect([...store.state().events.keys()]).toEqual(['live']);
+  expect(store.state().maxSeq).toBe(1);
+  expect(store.state().feedStatus).toBe('degraded');
+});

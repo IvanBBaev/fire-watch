@@ -11,6 +11,7 @@ import {
   authClient,
   authSession,
   consumeSignInToken,
+  deferredAuthClient,
   holdSignInToken,
   noteSession,
   refreshSession,
@@ -78,4 +79,13 @@ describe('held sign-in token', () => {
     expect(consumeSignInToken()).toEqual({ kind: 'malformed' });
     expect(consumeSignInToken()).toEqual({ kind: 'none' });
   });
+});
+
+it('loads the account adapter only on demand and retains the unavailable verdict', async () => {
+  const fetchFn = vi.fn(() => Promise.resolve(new Response(null, { status: 404 })));
+  const client = deferredAuthClient({ fetchFn });
+  expect(fetchFn).not.toHaveBeenCalled();
+  expect(await client.session()).toBe('unavailable');
+  expect(await client.session()).toBe('unavailable');
+  expect(fetchFn).toHaveBeenCalledTimes(1);
 });

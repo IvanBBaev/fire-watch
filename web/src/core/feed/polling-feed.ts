@@ -129,6 +129,7 @@ const DEGRADED_AFTER_FAILURES = 2;
 const CURSOR_QUERY_PARAM = 'updated_after_seq';
 
 export interface PollingFeedOptions {
+  readonly onFullSnapshot?: (body: unknown) => void;
   readonly config: ClientConfig;
   readonly clock: Clock;
   readonly rng: Rng;
@@ -178,6 +179,7 @@ type SnapshotResult =
   | { readonly kind: 'not-modified'; readonly response: Response; readonly rttMs: number }
   | {
       readonly kind: 'parsed';
+      readonly body: unknown;
       readonly response: Response;
       readonly rttMs: number;
       readonly snapshot: Snapshot;
@@ -491,7 +493,8 @@ export function createPollingFeed(opts: PollingFeedOptions): PollingFeed {
     let response: Response;
     try {
       // `fetch` may ignore an abort (an injected one can), so the deadline races it too.
-      response = await abortable(fetchFn(url, { headers, signal }), signal);
+      // A stale HTTP cache hit must not be reported as a successful live poll.
+      response = await abortable(fetchFn(url, { headers, signal, cache: 'no-store' }), signal);
     } catch {
       return { kind: 'unusable', response: null };
     }
@@ -506,7 +509,7 @@ export function createPollingFeed(opts: PollingFeedOptions): PollingFeed {
     }
     try {
       const body: unknown = await abortable(response.json(), signal);
-      return { kind: 'parsed', response, rttMs, snapshot: parseSnapshot(body) };
+      return { kind: 'parsed', body, response, rttMs, snapshot: parseSnapshot(body) };
     } catch {
       // Unparseable JSON, a ParseError from the guard, or a body that never finished
       // arriving: a malformed snapshot is a failed attempt — garbage never reaches the store.
@@ -576,6 +579,13 @@ export function createPollingFeed(opts: PollingFeedOptions): PollingFeed {
     if (full) {
       haveFull = true;
       armSafetyTimer();
+    }
+    if (
+      full &&
+      request.slot === 'full' &&
+      !/no-store/i.test(result.response.headers.get('cache-control') ?? '')
+    ) {
+      opts.onFullSnapshot?.(result.body);
     }
     emit({ kind: 'snapshot', snapshot });
     emitOutcome({ kind: 'ok', tier: request.tier, full, generatedAt: snapshot.generatedAt });

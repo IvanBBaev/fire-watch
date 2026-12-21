@@ -4,6 +4,9 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#153942" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/fire-watch.svg" type="image/svg+xml" />
     <title>Fire Watch</title>
     <!--
       Link-preview defaults (TASKS F6). An event page overrides these in the browser
@@ -19,6 +22,9 @@
     <!-- og:end -->
   </head>
   <body>
+    <noscript
+      >Fire Watch requires JavaScript to display fire reports. In danger, call 112.</noscript
+    >
     <div id="app"></div>
     <script type="module" src="/src/boot.ts"></script>
   </body>

@@ -7,7 +7,7 @@
 
 import { useEffect, useState } from 'preact/hooks';
 
-import { SIGN_IN_PATH } from '../../core/auth/sign-in.js';
+import { SIGN_IN_PATH } from '../../core/auth/entry.js';
 import type { Locale } from '../../core/types.js';
 import type { ThemePreference } from '../logic/theme.js';
 import { setThemePreference, themePreference } from '../theme.js';

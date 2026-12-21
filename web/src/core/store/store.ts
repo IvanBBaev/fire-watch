@@ -16,7 +16,7 @@
  */
 
 import type { ServerNow } from '../ports.js';
-import type { FeedMessage, FeedStatus, FireEventStore, StoreState } from '../types.js';
+import type { FeedMessage, FeedStatus, FireEventStore, Snapshot, StoreState } from '../types.js';
 import type { ReconcilerState } from './reconciler.js';
 import {
   applyConfirmation,
@@ -32,8 +32,13 @@ export interface FireEventStoreDeps {
   readonly serverNow: ServerNow;
 }
 
-export function createFireEventStore(deps: FireEventStoreDeps): FireEventStore {
+export function createFireEventStore(
+  deps: FireEventStoreDeps,
+): FireEventStore & { showSaved(snapshot: Snapshot): void } {
   let reconciled: ReconcilerState = createInitialReconcilerState();
+  // A saved view never enters the live reconciler. Its sequence numbers and
+  // absences cannot suppress a newer live response after a restart.
+  let saved: StoreState | undefined;
   let current: StoreState = {
     ...exposedOf(reconciled),
     freshness: null,
@@ -68,6 +73,7 @@ export function createFireEventStore(deps: FireEventStoreDeps): FireEventStore {
   function dispatch(message: FeedMessage): void {
     switch (message.kind) {
       case 'snapshot':
+        if (!message.snapshot.partial) saved = undefined;
         commit(expireTombstones(applySnapshot(reconciled, message.snapshot), deps.serverNow()));
         return;
       case 'delta':
@@ -104,7 +110,16 @@ export function createFireEventStore(deps: FireEventStoreDeps): FireEventStore {
   }
 
   return {
-    state: () => current,
+    state: () => saved ?? current,
+    showSaved(snapshot) {
+      if (current.lastSnapshotAt !== null || saved || snapshot.partial) return;
+      saved = {
+        ...exposedOf(applySnapshot(createInitialReconcilerState(), snapshot)),
+        freshness: null,
+        feedStatus: 'dead',
+      };
+      notify();
+    },
     subscribe(listener) {
       listeners.add(listener);
       return () => {

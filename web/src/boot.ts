@@ -16,7 +16,7 @@ import { createBrowserPageLifecycle } from './adapters/page-lifecycle.js';
 import { createBrowserPageVisibility } from './adapters/page-visibility.js';
 import { createMulberry32, entropySeed } from './adapters/seeded-rng.js';
 import { createSystemClock } from './adapters/system-clock.js';
-import { createAuthClient, takeSignInToken } from './core/auth/sign-in.js';
+import { takeSignInToken } from './core/auth/entry.js';
 import {
   DEFAULT_CONFIG,
   readDataSource,
@@ -35,8 +35,9 @@ import {
 import { detectLocale, loadMessages } from './core/i18n/locale.js';
 import { createImageryRefresh } from './core/imagery/index.js';
 import { createFireEventStore } from './core/store/index.js';
+import { readSnapshot, saveSnapshot } from './sw/snapshot.js';
 import { App } from './ui/app.js';
-import { holdSignInToken, setAuthClient } from './ui/auth.js';
+import { deferredAuthClient, holdSignInToken, setAuthClient } from './ui/auth.js';
 import { setImageryHandles } from './ui/imagery.js';
 import { newSignalSound, startNewSignals } from './ui/new-signals.js';
 import { readStorage } from './ui/storage.js';
@@ -47,7 +48,7 @@ async function boot(): Promise<void> {
   // the URL here, synchronously, so no later request, Referer, history entry or
   // third-party script can see it. The page reads it once, from the holder.
   holdSignInToken(takeSignInToken(window.location, window.history));
-  setAuthClient(createAuthClient({ fetchFn: (input, init) => fetch(input, init) }));
+  setAuthClient(deferredAuthClient({ fetchFn: (input, init) => fetch(input, init) }));
   // The fragment as opened, before the app rewrites it: sync (V2-C5) leaves what a link
   // states on screen.
   const openedWith = window.location.hash;
@@ -90,7 +91,28 @@ async function boot(): Promise<void> {
 
   const { config } = bootConfig;
   const store = createFireEventStore({ serverNow: serverTime.serverNow });
-  const polling = createPollingFeed({ config, clock, rng, serverTime });
+  const polling = createPollingFeed({
+    config,
+    clock,
+    rng,
+    serverTime,
+    onFullSnapshot: (body) => {
+      void saveSnapshot(config.snapshotUrl, body);
+    },
+  });
+  let firstAttempt = true;
+  polling.onOutcome((outcome) => {
+    if (firstAttempt && outcome.kind === 'unusable' && outcome.status === null) {
+      void readSnapshot(config.snapshotUrl, (snapshot) => store.showSaved(snapshot));
+    }
+    firstAttempt = false;
+  });
+  if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+    // Sandboxed frames can throw while accessing the serviceWorker getter.
+    void Promise.resolve()
+      .then(() => navigator.serviceWorker.register('/sw.js'))
+      .catch(() => undefined);
+  }
   const stream = createSseFeed({ config, clock, streamSource: createEventSourceStreamSource() });
   const supervisor = createTransportSupervisor({
     clock,

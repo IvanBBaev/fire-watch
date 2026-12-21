@@ -16,10 +16,11 @@ import { computed, signal } from '@preact/signals';
 import type {
   AuthAvailability,
   AuthClient,
+  AuthClientDeps,
   SessionState,
   TakenToken,
 } from '../core/auth/sign-in.js';
-import { availabilityOf } from '../core/auth/sign-in.js';
+import { availabilityOf } from '../core/auth/entry.js';
 
 let client: AuthClient | null = null;
 let heldToken: TakenToken = { kind: 'none' };
@@ -64,4 +65,36 @@ export async function refreshSession(): Promise<SessionState> {
 /** Record what a sign-in or sign-out just did, without asking the server again. */
 export function noteSession(state: 'signed-in' | 'signed-out'): void {
   authSession.value = state;
+}
+export function deferredAuthClient(deps: AuthClientDeps): AuthClient {
+  let client: Promise<AuthClient> | undefined;
+  const load = () =>
+    (client ??= import('../core/auth/sign-in.js')
+      .then((m) => m.createAuthClient(deps))
+      .catch((error: unknown) => {
+        client = undefined;
+        throw error;
+      }));
+  return {
+    session: () =>
+      load().then(
+        (c) => c.session(),
+        () => 'unknown' as const,
+      ),
+    requestLink: (email) =>
+      load().then(
+        (c) => c.requestLink(email),
+        () => ({ kind: 'failed' as const }),
+      ),
+    continueSignIn: (token) =>
+      load().then(
+        (c) => c.continueSignIn(token),
+        () => ({ kind: 'failed' as const }),
+      ),
+    signOut: () =>
+      load().then(
+        (c) => c.signOut(),
+        () => ({ kind: 'failed' as const }),
+      ),
+  };
 }

@@ -28,6 +28,8 @@ module.exports = {
         orphan: true,
         pathNot: [
           '(^|/)(eslint|vitest)\\.config\\.',
+          // Standalone browser entry emitted as /sw.js by the Vite shell plugin.
+          '^web/src/sw/worker\\.js$',
           entries.source,
           support.source,
           ...Array.from(exceptions, (file) => '^' + file.replaceAll('.', '\\.') + '$'),
