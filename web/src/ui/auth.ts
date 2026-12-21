@@ -23,6 +23,8 @@ import type {
 import { availabilityOf } from '../core/auth/entry.js';
 
 let client: AuthClient | null = null;
+// A later probe or explicit transition supersedes every outstanding session read.
+let sessionRevision = 0;
 let heldToken: TakenToken = { kind: 'none' };
 
 /** The session as last seen; `unknown` until a surface that needs it has asked. */
@@ -33,7 +35,10 @@ export const authAvailability = computed<AuthAvailability>(() => availabilityOf(
 
 /** Boot's sink: the only place the client is constructed. */
 export function setAuthClient(next: AuthClient | null): void {
+  if (client === next) return;
   client = next;
+  sessionRevision++;
+  authSession.value = 'unknown';
 }
 
 export function authClient(): AuthClient | null {
@@ -57,15 +62,19 @@ export function consumeSignInToken(): TakenToken {
 
 /** Ask the server whether this browser is signed in; `unavailable` when no client was wired. */
 export async function refreshSession(): Promise<SessionState> {
+  const revision = ++sessionRevision;
   const state = client === null ? 'unavailable' : await client.session();
+  if (revision !== sessionRevision) return authSession.peek();
   authSession.value = state;
   return state;
 }
 
 /** Record what a sign-in or sign-out just did, without asking the server again. */
 export function noteSession(state: 'signed-in' | 'signed-out'): void {
+  sessionRevision++;
   authSession.value = state;
 }
+
 export function deferredAuthClient(deps: AuthClientDeps): AuthClient {
   let client: Promise<AuthClient> | undefined;
   const load = () =>

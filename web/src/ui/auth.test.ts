@@ -57,6 +57,43 @@ describe('auth session', () => {
     expect(authAvailability.value).toBe('available');
   });
 
+  it.each([
+    ['signed-in', 'signed-out'],
+    ['signed-out', 'signed-in'],
+  ] as const)('ignores a late %s probe after a %s transition', async (old, current) => {
+    setAuthClient(clientAnswering(old));
+    const pending = refreshSession();
+    noteSession(current);
+    await expect(pending).resolves.toBe(current);
+    expect(authSession.value).toBe(current);
+  });
+
+  it('keeps the newer session when probes resolve in reverse order', async () => {
+    let finish!: (state: SessionState) => void;
+    const slow = new Promise<SessionState>((resolve) => {
+      finish = resolve;
+    });
+    const session = vi
+      .fn<AuthClient['session']>()
+      .mockReturnValueOnce(slow)
+      .mockResolvedValue('signed-out');
+    setAuthClient({ ...clientAnswering('signed-out'), session });
+    const first = refreshSession();
+    await expect(refreshSession()).resolves.toBe('signed-out');
+    finish('signed-in');
+    await expect(first).resolves.toBe('signed-out');
+    expect(authSession.value).toBe('signed-out');
+  });
+
+  it('drops session state and pending probes when the client is removed', async () => {
+    setAuthClient(clientAnswering('signed-in'));
+    noteSession('signed-in');
+    const pending = refreshSession();
+    setAuthClient(null);
+    await expect(pending).resolves.toBe('unknown');
+    expect(authAvailability.value).toBe('unavailable');
+  });
+
   it('refreshSession is unavailable when no client was wired', async () => {
     await expect(refreshSession()).resolves.toBe('unavailable');
     expect(authSession.value).toBe('unavailable');
