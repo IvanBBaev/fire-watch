@@ -34,6 +34,7 @@
  * a duration and then hopes; a wait that times out fails with what it was waiting for.
  */
 
+import { ProtocolError } from 'puppeteer-core';
 import type { Browser, BrowserContext, Page, Viewport } from 'puppeteer-core';
 
 export interface InstrumentedPageOptions {
@@ -127,6 +128,15 @@ export async function openInstrumentedPage(
         })
       : session.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
     void response.catch((error: unknown) => {
+      // An abort or navigation can invalidate the id between requestPaused
+      // and the reply. The request is already gone. Never retry it or mask a
+      // failure to block an unlisted origin.
+      if (
+        allowed &&
+        error instanceof ProtocolError &&
+        error.originalMessage === 'Invalid InterceptionId.'
+      )
+        return;
       if (!session.detached && !page.isClosed()) pageErrors.push(String(error));
     });
   });

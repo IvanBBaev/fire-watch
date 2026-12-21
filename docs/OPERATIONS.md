@@ -855,6 +855,7 @@ and the dated implementation entries in [TASKS](TASKS.md).
 
 | Test or step | Symptom | First seen | Frequency | Owner | Status |
 |---|---|---|---|---|---|
+| Security headers, `pnpm test:e2e` on GitHub Actions (071c952) | Chromium invalidated a paused request ID during navigation | 2026-12-21 | Reproduced by aborting requests | Web | Ignore only the expired continuation ID. Keep policy, blocked-request and page-error assertions |
 | Fast 3G, `pnpm test:timing` on GitHub Actions (6ee73cb) | Snapshot applied but no idle frame after 60 s, one pending script, no page errors | 2026-12-21 | Unknown | Web | Blocking. Resume intercepted requests on the originating CDP session |
 | Fast 3G, `pnpm test:timing` on GitHub Actions (cb176a1) | No ready mark after 60 s and a storage SecurityError | 2026-12-21 | Unknown | Web | Blocking. Set viewport before hooks, scope storage to app origin and report pending requests and marks |
 | Map replay, `pnpm test:e2e` on GitHub Actions (48f3c4d) | Live outline layer absent after 15 s | 2026-12-21 | Unknown | Web | Blocking. Collect last map probe on timeout |

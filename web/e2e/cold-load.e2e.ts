@@ -209,6 +209,26 @@ afterEach(async () => {
   }
 });
 
+it('can abort in-flight requests and still navigate without interception errors', async () => {
+  const app = await startHarness('fresh');
+  const { page, pageErrors } = await openPage(app);
+  await page.goto(app.baseUrl + '/');
+  const aborted = await page.evaluate(async () => {
+    const controller = new AbortController();
+    const pending = Array.from({ length: 24 }, (_, index) =>
+      fetch('/?cancel=' + index, { signal: controller.signal }).catch((error: unknown) =>
+        error instanceof DOMException && error.name === 'AbortError' ? 'aborted' : 'error',
+      ),
+    );
+    controller.abort();
+    return (await Promise.all(pending)).filter((value) => value === 'aborted').length;
+  });
+  expect(aborted).toBe(24);
+  await page.reload();
+  await page.waitForSelector(ROW_SELECTOR);
+  expect(pageErrors).toEqual([]);
+});
+
 it('blocks a worker request before it reaches an unlisted loopback origin', async () => {
   const app = await startHarness('fresh');
   const outside = await startHarness('fresh');
