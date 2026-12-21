@@ -32,7 +32,7 @@ loss. RPO 24 h at MVP (nightly dump). RPO ≤ 15 min from the first stored watch
 | `/healthz` unreachable from outside | UptimeRobot (OPERATIONS §3 leg 3) | The origin is down. |
 | `/readyz` non-200, `/healthz` 200 | health API | The process is up but the database is not (readiness is DB-only, review 02 §5.10). |
 | `{"ingest_cycle": {...}, "degraded": true}` with `write_failed` / `status_write_failed` on every source | worker stdout | Database writes are failing. |
-| `fire-watch.service` in `failed`; `fw-notify-failure` fired | systemd (`infra/cloud-init.yaml`, `StartLimitBurst=3` in 30 min) | The stack cannot come up. |
+| `fire-watch.service` in `failed`; `fw-notify-failure` fired | systemd (`infra/host/fire-watch.service`, `StartLimitBurst=3` in 30 min) | The stack cannot come up. |
 | `nightly-backup` row `warn`/`critical` (26 h / 50 h, does not 500) | `/api/health/freshness` | The last good backup is getting old. This does not page, but it widens the RPO window of any restore. |
 
 Gaps:
@@ -74,7 +74,7 @@ Gaps:
   1. Create the VM from the host contract:
      `HCLOUD_TOKEN=<token> infra/provision.sh --deploy-key <path.pub>`.
      - `NOT YET BUILT (B9)`: never yet run against a real VM. Preflight passes the
-       size check (22,184 of 32,768 bytes as of 2026-10-10) and still refuses
+       size check (15,124 of 32,768 bytes as of 2026-12-21) and still refuses
        (exit 2) if the contract outgrows the cap. The image needs cloud-init 20.3
        or later.
      - The token is taken from the environment only, never as a flag.
@@ -139,7 +139,7 @@ Gaps:
     ```
 
   - `infra/provision.sh --restore-from` and `/usr/local/sbin/fw-restore-drill` in
-    `infra/cloud-init.yaml` are still stubs that exit `64`. Use the CLI above.
+    `infra/host/` are still stubs that exit `64`. Use the CLI above.
   - After any restore, compare row counts against the gauges recorded at dump time
     (OPERATIONS §6.3). Record the migration version.
   - Detections lost inside the RPO window can be fetched again from FIRMS for

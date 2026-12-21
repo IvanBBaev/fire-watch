@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# A single VM that fills its disk takes the whole service down.
+#
+# OPERATIONS §7 U-3: at >80% used, "grow the volume one step; prune
+# Docker logs/images first". Growing the volume is a human act; this
+# guard does the pruning half automatically and makes the condition
+# loud. §3 leg 1 (Grafana) also alerts on disk >80% — this is the local
+# hands that act while the page is still in flight.
+set -uo pipefail
+
+PRUNE_AT=80          # §7 U-3 / §3: the documented threshold
+# TODO(OPERATIONS §7): no second, "act harder" threshold is documented.
+# 90% is this file's choice for "page the operator", not policy.
+ALERT_AT=90
+LOG=/var/log/fire-watch/diskguard.log
+mkdir -p "$(dirname "$LOG")"
+exec >>"$LOG" 2>&1
+
+used() { df --output=pcent "$1" | tail -n1 | tr -dc '0-9'; }
+
+root_used="$(used /)"
+[[ -n "$root_used" ]] || exit 0
+(( root_used < PRUNE_AT )) && exit 0
+
+echo "=== $(date -Is) disk at ${root_used}% ==="
+df -h / /var/lib/docker 2>/dev/null || true
+
+# NEVER `docker system prune --volumes` and NEVER `docker volume prune`:
+# the Postgres data directory is a named volume. A disk guard that
+# deletes the database to free space is a worse outage than the one it
+# was preventing.
+docker image prune -af --filter "until=168h" || true
+docker container prune -f --filter "until=168h" || true
+docker builder prune -af || true
+journalctl --vacuum-size=300M || true
+apt-get clean || true
+
+after="$(used /)"
+echo "after prune: ${after}%"
+
+if (( after >= ALERT_AT )); then
+  echo "CRITICAL still ${after}% after pruning — volume growth needed (§7 U-3)"
+  /usr/local/sbin/fw-notify-failure fire-watch-diskguard.service || true
+  exit 1
+fi

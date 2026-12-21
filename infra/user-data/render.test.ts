@@ -1,7 +1,7 @@
 // B9: the user_data that infra/provision.sh hands to Hetzner, checked end to end.
 //
 // The render gzips the comment-stripped cloud-init document and base64-encodes it onto
-// one line, because the raw contract (~58 KiB) cannot fit the API's 32,768-byte cap. This
+// one line, because the raw contract cannot fit the API's 32,768-byte cap. This
 // test runs the real script in --dry-run (no token, no network, no cloud resources), then
 // does what the box will do: base64-decode the way cloud-init's Hetzner datasource does
 // (strict alphabet, no newlines — `b64decode(validate=True)`), gunzip, and parse. The
@@ -78,6 +78,31 @@ describe('provision.sh user_data render', () => {
     expect(stdout).toContain(
       `user_data: ${String(size)} bytes of ${String(CAP)} (margin ${String(CAP - size)} bytes`,
     );
+  });
+
+  it('boots the firewall and deployment path before any release-managed scripts exist', () => {
+    const files = (parse(decoded.toString('utf8')) as CloudConfig).write_files ?? [];
+    expect(
+      files
+        .filter((file) => file.path.startsWith('/usr/local/sbin/'))
+        .map((file) => file.path)
+        .sort(),
+    ).toEqual([
+      '/usr/local/sbin/fw-bootstrap',
+      '/usr/local/sbin/fw-cloudflare-ips',
+      '/usr/local/sbin/fw-deploy',
+    ]);
+    const bootstrap = files.find((file) => file.path.endsWith('/fw-bootstrap'))?.content;
+    expect(bootstrap).toContain('/var/lib/fire-watch/bootstrap-complete');
+    expect(stdout).toContain('test -s /var/lib/fire-watch/bootstrap-complete');
+    expect(bootstrap).not.toContain('systemctl enable fire-watch.service');
+    for (const file of files) {
+      expect(file.path).not.toMatch(/fire-watch.*\.(timer|service)$|backup\.env$/u);
+      if (file.content?.startsWith('#!/usr/bin/env bash')) {
+        const run = spawnSync('bash', ['-n'], { input: file.content, encoding: 'utf8' });
+        expect(run.status, run.stderr).toBe(0);
+      }
+    }
   });
 
   it('is one strict base64 line, as the Hetzner datasource requires', () => {

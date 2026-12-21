@@ -70,7 +70,7 @@ RB-2 and RB-3 → 02; RB-4 → 05.
     loop counts deferrals. WAL archive lag still awaits WAL archiving. See `infra/metrics/README.md`.
   - `NOT YET BUILT (J1)`: voice escalation.
 - **Host operations.**
-  - The host contract is `infra/cloud-init.yaml`. The stack runs as
+  - The host contract spans `infra/cloud-init.yaml` and `infra/host/`. The stack runs as
     `fire-watch.service`, which runs `docker compose up -d` in `/srv/fire-watch`. The
     deploy user may run `sudo systemctl start|stop|restart|status|is-active|reload-or-restart fire-watch.service`
     and `sudo journalctl -u fire-watch.service`, and nothing broader

@@ -7,8 +7,8 @@
 #
 # SCOPE — what this file owns:
 #   the host: users, SSH, firewall, time, kernel/limit tuning, container
-#   runtime, log rotation, disk guard, host-level scheduled maintenance
-#   (Cloudflare-IP refresh) and the systemd unit that boots the stack.
+#   runtime, log rotation and host-level scheduled maintenance
+#   (Cloudflare-IP refresh). The release installs operational units and scripts.
 #
 # SCOPE — what this file deliberately does NOT own:
 #   * `compose.yaml` (proxy, api, worker, postgres, Grafana Alloy) and
@@ -609,23 +609,6 @@ write_files:
       # chrony/offset scrape to Alloy, or state that it is out of scope.
 
   # ===========================================================================
-  # Non-secret backup configuration.
-  # Secret values (R2 keys, age recipient, healthchecks URL) are NOT here —
-  # they come from /etc/fire-watch/secrets.env at runtime (§8.2 rule 1).
-  # ===========================================================================
-  - path: /etc/fire-watch/backup.env
-    owner: root:root
-    permissions: '0640'
-    content: |
-      # The release installs the Node job and its timer after smoke passes.
-      # See infra/backup/README.md for the write-only R2 settings, recipient
-      # and heartbeat in secrets.env and the separate lifecycle rules for
-      # fw-main and fw-personal. Only the main artifact is kept locally.
-      BACKUP_STAGING=/var/backups/fire-watch
-      BACKUP_KEEP_LOCAL=1
-      FIRE_WATCH_METRICS_TEXTFILE_DIR=/var/lib/fire-watch/metrics
-
-  # ===========================================================================
   # Cloudflare prefix refresher
   # ===========================================================================
   - path: /usr/local/sbin/fw-cloudflare-ips
@@ -739,261 +722,22 @@ write_files:
       echo "applied mode=$mode"
 
       if [[ "$mode" == "open" ]]; then
-        /usr/local/sbin/fw-notify-failure fw-cloudflare-ips.service || true
+        if [[ -x /usr/local/sbin/fw-notify-failure ]]; then
+          /usr/local/sbin/fw-notify-failure fw-cloudflare-ips.service || true
+        else
+          logger -p daemon.err -t fire-watch "Cloudflare prefix refresh failed before first deploy"
+        fi
         exit 1
       fi
 
   # ===========================================================================
-  # Operator notification for failed host units
-  # ===========================================================================
-  - path: /usr/local/sbin/fw-notify-failure
-    owner: root:root
-    permissions: '0750'
-    content: |
-      #!/usr/bin/env bash
-      # Report a failed host unit to the operator pager.
-      #
-      # OPERATIONS §3: three legs, all off-box. The host's own leg is
-      # healthchecks.io — a scheduled job that stops pinging is already an
-      # alert, but a unit that fails *between* scheduled runs (the stack unit
-      # hitting its start limit, the firewall refresher falling open) would
-      # otherwise be silent until someone looked. §3 rule 4: ping URLs are
-      # secrets, so they come from secrets.env and are never logged.
-      set -uo pipefail
-      unit="${1:-unknown.unit}"
-
-      logger -p daemon.err -t fire-watch "unit failed: ${unit}"
-
-      SECRETS=/etc/fire-watch/secrets.env
-      [[ -r "$SECRETS" ]] || exit 0
-      # shellcheck disable=SC1090
-      set -a; . "$SECRETS"; set +a
-      url="${HEALTHCHECKS_HOST_URL:-}"
-      [[ -n "$url" ]] || exit 0
-
-      body="$(journalctl -u "$unit" -n 40 --no-pager 2>/dev/null | tail -c 8000)"
-      # Never `set -e` around this: the notifier must not itself fail loudly.
-      curl -fsS --max-time 15 --retry 3 --data-raw "$body" "${url}/fail" >/dev/null 2>&1 || true
-
-  # Restore drill helper
-  - path: /usr/local/sbin/fw-restore-drill
-    owner: root:root
-    permissions: '0750'
-    content: |
-      #!/usr/bin/env bash
-      # Restore-drill helper — STUB (TASKS B9 "restore path stub").
-      #
-      # OPERATIONS §6.3: "The drill is the only proof a backup exists. An
-      # untested backup is a rumor." Quarterly, plus once inside the pre-season
-      # drill; NEVER against the production database — always a scratch
-      # container or scratch VM (§6.3 rule 1).
-      set -euo pipefail
-
-      cat <<'EOF'
-      fw-restore-drill is a stub. It exists so the drill has a home on the box
-      and so the two blockers below are visible before the drill night, not
-      during it.
-
-      BLOCKER 1 — no read credential.
-        OPERATIONS §8.1 lists exactly one R2 backup token and §6.2 rule 2 makes
-        it WRITE-ONLY. Nothing on this host can fetch a backup back. The drill
-        therefore needs a separate, read-capable credential that must NOT live
-        on the production VM (a compromised VM must not be able to read the
-        backup history either).
-        TODO(OPERATIONS §8.1): add the restore-side credential to the secrets
-        inventory, with its holder (the operator's workstation, not this box)
-        and its rotation row.
-
-      BLOCKER 2 — the drill runs elsewhere.
-        §6.3 rule 1 forbids restoring against production, so the real procedure
-        belongs in runbook RB-2 (§5) and executes on a scratch VM. This script
-        must never grow the ability to restore in place.
-
-      Procedure per §6.3 rule 2, for the record:
-        1. restore the latest artifact          4. restore secrets from the
-        2. apply migrations                        password manager (§5 rule 4)
-        3. run the row-count/consistency        5. boot far enough to answer
-           script against the gauges                /readyz (§2.2)
-           recorded at dump time
-      Record per §6.3 rule 3: date, artifact id + timestamp, wall-clock minutes
-      to a serving stack, migration version, row counts vs expected, secrets
-      restored yes/no, defects found. The recorded wall clock IS the real RTO
-      (§6.3 rule 4).
-      EOF
-      exit 64
-
-  # ===========================================================================
-  # Disk guard — OPERATIONS §7 U-3, §9.2 "Container logs"
-  # ===========================================================================
-  - path: /usr/local/sbin/fw-diskguard
-    owner: root:root
-    permissions: '0750'
-    content: |
-      #!/usr/bin/env bash
-      # A single VM that fills its disk takes the whole service down.
-      #
-      # OPERATIONS §7 U-3: at >80% used, "grow the volume one step; prune
-      # Docker logs/images first". Growing the volume is a human act; this
-      # guard does the pruning half automatically and makes the condition
-      # loud. §3 leg 1 (Grafana) also alerts on disk >80% — this is the local
-      # hands that act while the page is still in flight.
-      set -uo pipefail
-
-      PRUNE_AT=80          # §7 U-3 / §3: the documented threshold
-      # TODO(OPERATIONS §7): no second, "act harder" threshold is documented.
-      # 90% is this file's choice for "page the operator", not policy.
-      ALERT_AT=90
-      LOG=/var/log/fire-watch/diskguard.log
-      mkdir -p "$(dirname "$LOG")"
-      exec >>"$LOG" 2>&1
-
-      used() { df --output=pcent "$1" | tail -n1 | tr -dc '0-9'; }
-
-      root_used="$(used /)"
-      [[ -n "$root_used" ]] || exit 0
-      (( root_used < PRUNE_AT )) && exit 0
-
-      echo "=== $(date -Is) disk at ${root_used}% ==="
-      df -h / /var/lib/docker 2>/dev/null || true
-
-      # NEVER `docker system prune --volumes` and NEVER `docker volume prune`:
-      # the Postgres data directory is a named volume. A disk guard that
-      # deletes the database to free space is a worse outage than the one it
-      # was preventing.
-      docker image prune -af --filter "until=168h" || true
-      docker container prune -f --filter "until=168h" || true
-      docker builder prune -af || true
-      journalctl --vacuum-size=300M || true
-      apt-get clean || true
-
-      after="$(used /)"
-      echo "after prune: ${after}%"
-
-      if (( after >= ALERT_AT )); then
-        echo "CRITICAL still ${after}% after pruning — volume growth needed (§7 U-3)"
-        /usr/local/sbin/fw-notify-failure fire-watch-diskguard.service || true
-        exit 1
-      fi
-
-  # ===========================================================================
-  # systemd units
-  # ===========================================================================
-
-  # --- the application stack -------------------------------------------------
-  - path: /etc/systemd/system/fire-watch.service
-    owner: root:root
-    permissions: '0644'
-    content: |
-      [Unit]
-      # OPERATIONS §9.1 "Boot": one systemd unit running `docker compose up -d`
-      # — "reboot is a non-event".
-      Description=Fire Watch application stack (docker compose)
-      Documentation=file:///srv/fire-watch/compose.yaml
-      Requires=docker.service
-      After=docker.service network-online.target chrony.service
-      Wants=network-online.target
-      # A stack that boots before the clock is synced writes wrong
-      # `available_at` values into the first cycle (see chrony config).
-      After=time-sync.target
-      # A start loop must be loud, not silent: after StartLimitBurst failures
-      # within StartLimitIntervalSec systemd stops trying and leaves the unit
-      # in `failed`, which trips OnFailure below.
-      StartLimitIntervalSec=1800
-      StartLimitBurst=3
-
-      [Service]
-      Type=oneshot
-      RemainAfterExit=yes
-      # root, not firewatch: compose reads /etc/fire-watch/app.env and the
-      # secret files, which are root-only (§8.2 rule 1). The docker group the
-      # service user is in is root-equivalent anyway; the containers run as
-      # their own non-root uids.
-      User=root
-      WorkingDirectory=/srv/fire-watch
-      EnvironmentFile=-/etc/fire-watch/deploy.env
-
-      # --wait: block until every service reports healthy and exit non-zero if
-      # they do not. Without it `up -d` "succeeds" the instant the containers
-      # are created, so a stack that crash-loops at boot looks green to
-      # systemd — the exact silent failure §9.3 rules out for deploys.
-      # The long-running services are named so `--wait` does not wait on the
-      # `migrate` one-shot, which still runs first as their dependency.
-      ExecStart=/usr/bin/docker compose up -d --remove-orphans --wait --wait-timeout 180 postgres worker api proxy alloy
-      ExecStop=/usr/bin/docker compose down --timeout 45
-      # No `docker compose pull` here on purpose: §9.1 requires images by
-      # immutable tag already present locally, and §5 (RTO) requires that a
-      # recovering box never needs a registry to come back up. Only deploy
-      # pulls.
-
-      Restart=on-failure
-      RestartSec=30s
-      TimeoutStartSec=300
-      # SIGTERM drain semantics for SSE are owned by the app (ADR-003 D3 /
-      # OPERATIONS §9.3 rule 5): stop accepting, send `retry:`, close, clients
-      # resume via Last-Event-ID. Give compose room to let that happen.
-      TimeoutStopSec=90
-
-      # §9.2 "Process file descriptors": the 1024 default fails accept() at
-      # ~1,000 viewers. Also set per-container in daemon.json and compose.
-      LimitNOFILE=131072
-
-      OnFailure=fw-notify-failure@%n.service
-
-      [Install]
-      WantedBy=multi-user.target
-
-  # Per-container crash restart is compose's `restart: unless-stopped` policy
-  # (infra/compose.yaml, every long-running service) — systemd owns the boot
-  # and whole-stack layer, Docker owns the process layer.
-
-  - path: /etc/systemd/system/fw-notify-failure@.service
-    owner: root:root
-    permissions: '0644'
-    content: |
-      [Unit]
-      Description=Report failure of %i to the operator pager
-      # Must never itself be the thing that fails silently.
-      [Service]
-      Type=oneshot
-      ExecStart=/usr/local/sbin/fw-notify-failure %i
-
-  # --- disk guard ------------------------------------------------------------
-  - path: /etc/systemd/system/fire-watch-diskguard.service
-    owner: root:root
-    permissions: '0644'
-    content: |
-      [Unit]
-      Description=Fire Watch disk-space guard (OPERATIONS 7 U-3)
-
-      [Service]
-      Type=oneshot
-      User=root
-      ExecStart=/usr/local/sbin/fw-diskguard
-      OnFailure=fw-notify-failure@%n.service
-
-  - path: /etc/systemd/system/fire-watch-diskguard.timer
-    owner: root:root
-    permissions: '0644'
-    content: |
-      [Unit]
-      Description=Periodic disk-space guard
-
-      [Timer]
-      OnBootSec=10min
-      # TODO(OPERATIONS §7): cadence is not specified. 15 min is chosen to be
-      # faster than a log flood can fill the remaining 20% of the disk.
-      OnUnitActiveSec=15min
-      RandomizedDelaySec=120
-
-      [Install]
-      WantedBy=timers.target
-
   # --- Cloudflare prefix refresh --------------------------------------------
   - path: /etc/systemd/system/fw-cloudflare-ips.service
     owner: root:root
     permissions: '0644'
     content: |
       [Unit]
+      OnFailure=fw-notify-failure@%n.service
       Description=Refresh Cloudflare source prefixes in nftables
       After=network-online.target nftables.service
       Wants=network-online.target
@@ -1003,7 +747,6 @@ write_files:
       Type=oneshot
       User=root
       ExecStart=/usr/local/sbin/fw-cloudflare-ips
-      OnFailure=fw-notify-failure@%n.service
 
       [Install]
       WantedBy=multi-user.target
@@ -1027,7 +770,7 @@ write_files:
   # ===========================================================================
   # Provisioning script — run once from runcmd, idempotent, re-runnable
   # ===========================================================================
-  - path: /usr/local/sbin/fw-provision
+  - path: /usr/local/sbin/fw-bootstrap
     owner: root:root
     permissions: '0750'
     content: |
@@ -1042,7 +785,7 @@ write_files:
       ARCH="$(dpkg --print-architecture)"
       install -d -m 0755 /usr/share/keyrings
 
-      echo "### fw-provision on ${ID_LC} ${CODENAME} (${ARCH})"
+      echo "### fw-bootstrap on ${ID_LC} ${CODENAME} (${ARCH})"
 
       # -----------------------------------------------------------------------
       # Container runtime — OPERATIONS §9.1: the deployable artifact is one
@@ -1058,64 +801,8 @@ write_files:
       EOF
 
       # -----------------------------------------------------------------------
-      # Node.js — pinned to major 22.
-      # The repo declares .nvmrc 22.23.0 and package.json engines >=22.11.0;
-      # OPERATIONS §9.2 "Runtime" says Node LTS only.
-      #
-      # NOTE: api and worker run from the GHCR images (§9.1) and do NOT use
-      # this interpreter. Host Node exists for ops work that must run when the
-      # stack is down — the FIRMS backfill script, restore-drill checks,
-      # one-off migrations — and is pinned to the same major so those scripts
-      # behave identically on the box and in CI.
-      # -----------------------------------------------------------------------
-      curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
-        | gpg --dearmor -o /usr/share/keyrings/nodesource.gpg
-      chmod 0644 /usr/share/keyrings/nodesource.gpg
-      cat >/etc/apt/sources.list.d/nodesource.list <<'EOF'
-      deb [arch=amd64,arm64 signed-by=/usr/share/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main
-      EOF
-      cat >/etc/apt/preferences.d/nodejs <<'EOF'
-      Package: nodejs
-      Pin: version 22.*
-      Pin-Priority: 1001
-      EOF
-
-      # -----------------------------------------------------------------------
-      # PostgreSQL client 16 + PostGIS.
-      #
-      # OPERATIONS §9.1 puts the SERVER in the compose stack
-      # (`postgres:16-postgis`), bound to the compose network with no published
-      # port (§9.2). So the host gets the CLIENT only — psql for the restore
-      # drill (§6.3) and for reaching the DB over an SSH tunnel, plus
-      # pg_restore. Installing a second, host-native Postgres would contradict
-      # §9.1 and put a listener on the box that §9.2 forbids.
-      #
-      # Version 16 exactly, to match the server image: pg_restore/psql from a
-      # newer major will read an older dump, but the drill must exercise the
-      # combination production actually uses.
-      #
-      # TODO(OPERATIONS §9.1): `postgres:16-postgis` is not a published Docker
-      # Hub tag — the official `postgres` image ships no PostGIS variant. The
-      # PostGIS-enabled image is `postgis/postgis:16-<postgis-version>`. The
-      # exact immutable reference is owed to compose.yaml; it is pre-pulled
-      # below only if PG_IMAGE is set in /etc/fire-watch/deploy.env.
-      # -----------------------------------------------------------------------
-      curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
-        | gpg --dearmor -o /usr/share/keyrings/pgdg.gpg
-      chmod 0644 /usr/share/keyrings/pgdg.gpg
-      cat >/etc/apt/sources.list.d/pgdg.list <<EOF
-      deb [signed-by=/usr/share/keyrings/pgdg.gpg] https://apt.postgresql.org/pub/repos/apt ${CODENAME}-pgdg main
-      EOF
-
       $APT update
-      $APT install \
-        docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin \
-        nodejs \
-        postgresql-client-16
-
-      # pnpm comes from package.json's `packageManager` field (pnpm@11.11.0) —
-      # corepack resolves it, so the host never pins a second pnpm version.
-      corepack enable || true
+      $APT install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 
       # -----------------------------------------------------------------------
       # Filesystem layout
@@ -1130,7 +817,6 @@ write_files:
       # (§8.2 rule 1). cloud-init deliberately does not create secrets.env: an
       # undeployed box must fail closed, not start with an empty env file.
       install -d -m 0750 -o root -g root /etc/fire-watch
-      install -d -m 0700 -o root -g root /var/backups/fire-watch
       install -d -m 0755 -o root -g root /var/log/fire-watch
       install -d -m 0755 -o root -g root /var/lib/fire-watch
       # Textfile metrics (backup, deploy) read by Alloy at /host/metrics.
@@ -1178,16 +864,10 @@ write_files:
       systemctl restart docker   # pick up /etc/docker/daemon.json
 
       systemctl enable --now fw-cloudflare-ips.timer
-      systemctl enable --now fire-watch-diskguard.timer
 
       # Tighten the firewall now rather than at the next timer tick.
       /usr/local/sbin/fw-cloudflare-ips || \
         echo "WARN Cloudflare prefix fetch failed; firewall is fail-open (see log)"
-
-      # Enabled, NOT started: /srv/fire-watch/compose.yaml does not exist until
-      # the first deploy. Enabling now is what makes a reboot a non-event
-      # (§9.1 "Boot") from the moment the stack is deployed.
-      systemctl enable fire-watch.service
 
       # Pre-pull the database image if it is known: §5 requires images to be
       # "pulled from GHCR, never rebuilt during recovery", and the DB image is
@@ -1198,14 +878,14 @@ write_files:
       sshd -t
       systemctl restart ssh 2>/dev/null || systemctl restart sshd
 
-      date -Is >/etc/fire-watch/provisioned
-      echo "### fw-provision complete"
+      date -Is >/var/lib/fire-watch/bootstrap-complete
+      echo "### fw-bootstrap complete"
 
 runcmd:
-  - [bash, /usr/local/sbin/fw-provision]
+  - [bash, /usr/local/sbin/fw-bootstrap]
 
 # No `power_state:` block on purpose. sysctl, limits, journald, docker and the
-# firewall are all applied live by fw-provision, so nothing needs a reboot — and
+# firewall are all applied live by fw-bootstrap, so nothing needs a reboot — and
 # an unattended reboot is exactly what the unattended-upgrades policy above
 # refuses, for the same reason (§4.1 rule 6: unannounced degradation).
 

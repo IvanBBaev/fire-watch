@@ -1,0 +1,56 @@
+[Unit]
+OnFailure=fw-notify-failure@%n.service
+# OPERATIONS §9.1 "Boot": one systemd unit running `docker compose up -d`
+# — "reboot is a non-event".
+Description=Fire Watch application stack (docker compose)
+Documentation=file:///srv/fire-watch/compose.yaml
+Requires=docker.service
+After=docker.service network-online.target chrony.service
+Wants=network-online.target
+# A stack that boots before the clock is synced writes wrong
+# `available_at` values into the first cycle (see chrony config).
+After=time-sync.target
+# A start loop must be loud, not silent: after StartLimitBurst failures
+# within StartLimitIntervalSec systemd stops trying and leaves the unit
+# in `failed`, which trips OnFailure below.
+StartLimitIntervalSec=1800
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# root, not firewatch: compose reads /etc/fire-watch/app.env and the
+# secret files, which are root-only (§8.2 rule 1). The docker group the
+# service user is in is root-equivalent anyway; the containers run as
+# their own non-root uids.
+User=root
+WorkingDirectory=/srv/fire-watch
+EnvironmentFile=-/etc/fire-watch/deploy.env
+
+# --wait: block until every service reports healthy and exit non-zero if
+# they do not. Without it `up -d` "succeeds" the instant the containers
+# are created, so a stack that crash-loops at boot looks green to
+# systemd — the exact silent failure §9.3 rules out for deploys.
+# The long-running services are named so `--wait` does not wait on the
+# `migrate` one-shot, which still runs first as their dependency.
+ExecStart=/usr/bin/docker compose up -d --remove-orphans --wait --wait-timeout 180 postgres worker api proxy alloy
+ExecStop=/usr/bin/docker compose down --timeout 45
+# No `docker compose pull` here on purpose: §9.1 requires images by
+# immutable tag already present locally, and §5 (RTO) requires that a
+# recovering box never needs a registry to come back up. Only deploy
+# pulls.
+
+Restart=on-failure
+RestartSec=30s
+TimeoutStartSec=300
+# SIGTERM drain semantics for SSE are owned by the app (ADR-003 D3 /
+# OPERATIONS §9.3 rule 5): stop accepting, send `retry:`, close, clients
+# resume via Last-Event-ID. Give compose room to let that happen.
+TimeoutStopSec=90
+
+# §9.2 "Process file descriptors": the 1024 default fails accept() at
+# ~1,000 viewers. Also set per-container in daemon.json and compose.
+LimitNOFILE=131072
+
+[Install]
+WantedBy=multi-user.target

@@ -87,18 +87,26 @@ ensure_image() {
   fi
 }
 
-install_stack() {
+install_stack() (
   local staging cid
   staging="$(mktemp -d)"
+  trap 'rm -rf "$staging"' EXIT
   cid="$(docker create "$image")"
   docker cp "${cid}:/app/stack/." "$staging"
   docker rm "$cid" >/dev/null
+  # Host deployments and rollbacks carry their own scripts. A rehearsal with
+  # an alternate compose directory must never change the operator's host.
+  if [[ "$COMPOSE_DIR" == /srv/fire-watch ]]; then
+    bash "$staging/install-host.sh" "$staging/host" /
+    /usr/local/sbin/fw-provision
+    systemctl daemon-reload
+    systemctl enable --now fire-watch-diskguard.timer
+  fi
   install -m 0644 "$staging/compose.yaml" "$COMPOSE_DIR/compose.yaml"
   install -m 0755 "$staging/deploy.sh" "$COMPOSE_DIR/deploy.sh"
   install -d -m 0755 "$COMPOSE_DIR/proxy" "$COMPOSE_DIR/metrics"
   install -m 0644 "$staging/proxy/nginx.conf" "$COMPOSE_DIR/proxy/nginx.conf"
   install -m 0644 "$staging/metrics/config.alloy" "$COMPOSE_DIR/metrics/config.alloy"
-  rm -rf "$staging"
 
   # Interpolation values only — nothing here is a secret. Written atomically so a crash
   # mid-write never leaves systemd's `compose up` with half a file.
@@ -113,7 +121,8 @@ install_stack() {
   chmod 0644 "$env_tmp"
   mv -f "$env_tmp" "$COMPOSE_DIR/.env"
   install -d -m 0755 "$METRICS_DIR"
-}
+  if [[ "$COMPOSE_DIR" == /srv/fire-watch ]]; then systemctl enable fire-watch.service; fi
+)
 
 smoke() {
   local deadline=$((SECONDS + SMOKE_DEADLINE_S))

@@ -1,0 +1,6 @@
+[Unit]
+Description=Report failure of %i to the operator pager
+# Must never itself be the thing that fails silently.
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/fw-notify-failure %i

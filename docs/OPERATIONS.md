@@ -697,12 +697,15 @@ the drill in §6.3 is what catches drift.
 option 1; [founder decision record](decisions/founder-2026-10-30/governance-product.md),
 GP-1). `cloud-init.yaml` keeps only what must exist before the first deploy can run:
 users, SSH hardening, the firewall (with `fw-cloudflare-ips`), Docker, unattended
-upgrades and the deploy user. The operational scripts (`fw-backup`, `fw-restore-drill`,
-`fw-diskguard`, `fw-notify-failure`, `fw-provision`) and their systemd units move to
-`infra/host/`, delivered by `deploy.sh` with a sha256 manifest that the deploy
-verifies before it installs anything. A script fix then ships with a deploy, not with a
-rebuilt VM, and first-boot `user_data` stays well under its 32 KiB limit. Until that move
-lands, the scripts stay in `user_data` (22,184 bytes gzip+base64, TASKS B9).
+upgrades and the deploy user. The first boot ends with the bootstrap marker in
+`/var/lib/fire-watch/bootstrap-complete`. The release supplies `fw-provision`
+(host tools), `fw-restore-drill` (stub), `fw-diskguard`, `fw-notify-failure`, stack
+and support units and the non-secret backup defaults from `infra/host/`.
+The production backup CLI and its timer keep their separate post-smoke installation
+(§6.2). Before installing stack files, deploy checks the release manifest and compares
+the installed files against `/etc/fire-watch/host.sha256`. Any mismatch stops the
+deploy. See [host delivery](../infra/README.md#host-delivery) for recovery.
+The B9-F1 dry run used 15,124 bytes of first-boot `user_data` (17,644 bytes spare).
 
 #### PostgreSQL connection budget
 

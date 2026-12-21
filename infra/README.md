@@ -7,7 +7,7 @@ directory is its executable half.
 
 | File | What it is |
 | --- | --- |
-| `cloud-init.yaml` | The host contract (§9): users, SSH policy, firewall, Docker, backup settings, host tuning. Applied exactly once, at first boot. |
+| `cloud-init.yaml` | The host contract (§9): users, SSH policy, firewall, Docker, host tuning. Applied exactly once, at first boot. |
 | `provision.sh` | The B9 driver: renders `cloud-init.yaml`, creates the server, waits for cloud-init, hands off to the deploy path, verifies migrations. |
 | `metrics/` | The Grafana Cloud leg (§3, C5): Alloy config and alert rules. See [`metrics/README.md`](metrics/README.md). |
 
@@ -32,9 +32,8 @@ What one run does, in order:
 2. **Create** — `hcloud server create` with the rendered user_data. Refuses if
    a server with that name already exists (see `--force-new` below).
 3. **Wait** — polls SSH as `deploy` (the only login the box has), then
-   `cloud-init status --wait`, then confirms `fire-watch.service` is enabled
-   (the unprivileged proxy for the `fw-provision` completion marker, which
-   lives in a root-only directory).
+   `cloud-init status --wait`, then checks the root-written bootstrap marker
+   `/var/lib/fire-watch/bootstrap-complete`. The first deploy installs the stack unit.
 4. **First deploy** — hands off to *the* deploy path (§9.3): it prints the
    `gh workflow run deploy.yml …` dispatch and exits 1. It never triggers it: the
    dispatch carries the L-12 attestations, which a human ticks. It never deploys by
@@ -80,11 +79,11 @@ The Hetzner Cloud API caps `user_data` at **32,768 bytes** ("limited to 32KiB"
 in the API reference; "Length must be between 0 and 32768" from the API).
 `cloud-init.yaml` alone is well over that, so the render compresses it:
 
-| Artifact | Size (2026-10-10) |
+| Artifact | Size (2026-12-21) |
 | --- | --- |
-| `infra/cloud-init.yaml` raw | 59,806 bytes |
-| Comment-stripped, deploy key substituted | 49,449 bytes |
-| **Sent: gzip -9n, then base64 on one line** | **22,184 bytes** (margin 10,584, 32%) |
+| `infra/cloud-init.yaml` raw | 41,064 bytes |
+| Comment-stripped, deploy key substituted | 32,047 bytes |
+| **Sent: gzip -9n, then base64 on one line** | **15,124 bytes** (margin 17,644, 53%) |
 | API cap | 32,768 bytes |
 
 How it reaches the box unchanged:
@@ -124,11 +123,34 @@ Per-file `write_files` `encoding: gz+b64` was measured first and rejected: it
 still came to 33,761 bytes. Each file compresses alone, so the vocabulary the
 scripts share is never reused, and the YAML around them stays uncompressed.
 
-What compression does **not** settle: whether the large on-box scripts
-(`fw-restore-drill`, `fw-provision`) belong in first-boot
-user_data at all, or should come with the deploy pipeline instead. That is a
-§9 ownership question for the founder (TASKS 21 E1/Q1). Compression only removes
-the size pressure that forced the question.
+## Host delivery
+
+The release image carries `host/` and `install-host.sh`. With the normal compose
+directory (`/srv/fire-watch`), each deploy and rollback verifies the incoming files
+against `host/SHA256SUMS` and the installed copies against the previous release's
+`/etc/fire-watch/host.sha256`. The installer uses a fixed list of destinations. It
+rejects missing files, untracked first-install collisions and symlinks. It replaces
+each file atomically and verifies the installed hashes before updating the baseline.
+The checksum detects drift. Trust in the release comes from the deployment pipeline.
+
+A mismatch stops before Compose or migrations. Compare the host with the previously
+verified image. Restore the matching files from that release or reprovision the
+host if its state is unknown. A partially installed set or a legacy host without
+a baseline requires the same review. Never regenerate the baseline from the host.
+
+After changing a managed file, regenerate the manifest in the repository and review
+the diff. Adding or removing paths also requires updating the installer and planning
+the transition from the previous inventory.
+
+```sh
+cd infra/host
+LC_ALL=C sha256sum backup.conf fire-watch* fw-* > SHA256SUMS
+```
+
+The verified `fw-provision` installs the host Node and PostgreSQL client tools
+when missing. Deploy activates the disk guard and enables the boot unit.
+The backup job and its timer install only after production smoke checks pass.
+An alternate compose directory skips system-level installation for local rehearsals.
 
 ## What "migrations applied" looks like
 
@@ -166,7 +188,7 @@ override with `FW_PGUSER` / `FW_PGDATABASE` if the deploy decides otherwise.
 
 1. `deploy-gate` — the L-12 boxes (J4).
 2. `image` — builds `linux/amd64` and pushes `ghcr.io/<owner>/fire-watch:<sha>`. The
-   image carries the stack: `/app/stack/{compose.yaml,deploy.sh,proxy/,metrics/,backup/}`.
+   image carries the stack: `/app/stack/{compose.yaml,deploy.sh,install-host.sh,host/,proxy/,metrics/,backup/}`.
 3. `host` — renders the `production` Environment into a bundle (`app.env`,
    `secrets.env`, `secrets/*`) and pipes it to
    `ssh deploy@$DEPLOY_HOST sudo /usr/local/sbin/fw-deploy <sha> --secrets --registry-login <user>`.
@@ -179,7 +201,7 @@ override with `FW_PGUSER` / `FW_PGDATABASE` if the deploy decides otherwise.
 `deploy.sh <sha>` pulls the image, unpacks the stack into `/srv/fire-watch`, runs the
 `migrate` one-shot, restarts `worker` then `api`, smoke-tests (deploy-smoke CLI inside
 the worker, then `/healthz` through the proxy), installs the [production backup timer](backup/README.md), and writes `last_good` plus the
-`fire_watch_deploy_timestamp_seconds` textfile metric. A failed step redeploys the sha
+`fire_watch_deploy_timestamp_seconds` textfile metric. A failed migration, restart or smoke check redeploys the sha
 in `last_good` with *that* release's `deploy.sh` and exits 1; the very first deploy has
 no `last_good` and leaves the stack as it is. Rollback by hand is the same command:
 `fw-deploy <previous-sha>` (the image is still local, no registry needed).

@@ -1,0 +1,8 @@
+[Unit]
+OnFailure=fw-notify-failure@%n.service
+Description=Fire Watch disk-space guard (OPERATIONS 7 U-3)
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/local/sbin/fw-diskguard

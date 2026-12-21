@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Report a failed host unit to the operator pager.
+#
+# OPERATIONS §3: three legs, all off-box. The host's own leg is
+# healthchecks.io — a scheduled job that stops pinging is already an
+# alert, but a unit that fails *between* scheduled runs (the stack unit
+# hitting its start limit, the firewall refresher falling open) would
+# otherwise be silent until someone looked. §3 rule 4: ping URLs are
+# secrets, so they come from secrets.env and are never logged.
+set -uo pipefail
+unit="${1:-unknown.unit}"
+
+logger -p daemon.err -t fire-watch "unit failed: ${unit}"
+
+SECRETS=/etc/fire-watch/secrets.env
+[[ -r "$SECRETS" ]] || exit 0
+# shellcheck disable=SC1090
+set -a; . "$SECRETS"; set +a
+url="${HEALTHCHECKS_HOST_URL:-}"
+[[ -n "$url" ]] || exit 0
+
+body="$(journalctl -u "$unit" -n 40 --no-pager 2>/dev/null | tail -c 8000)"
+# Never `set -e` around this: the notifier must not itself fail loudly.
+curl -fsS --max-time 15 --retry 3 --data-raw "$body" "${url}/fail" >/dev/null 2>&1 || true

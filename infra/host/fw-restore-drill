@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Restore-drill helper — STUB (TASKS B9 "restore path stub").
+#
+# OPERATIONS §6.3: "The drill is the only proof a backup exists. An
+# untested backup is a rumor." Quarterly, plus once inside the pre-season
+# drill; NEVER against the production database — always a scratch
+# container or scratch VM (§6.3 rule 1).
+set -euo pipefail
+
+cat <<'EOF'
+fw-restore-drill is a stub. It exists so the drill has a home on the box
+and so the two blockers below are visible before the drill night, not
+during it.
+
+BLOCKER 1 — no read credential.
+  OPERATIONS §8.1 lists exactly one R2 backup token and §6.2 rule 2 makes
+  it WRITE-ONLY. Nothing on this host can fetch a backup back. The drill
+  therefore needs a separate, read-capable credential that must NOT live
+  on the production VM (a compromised VM must not be able to read the
+  backup history either).
+  TODO(OPERATIONS §8.1): add the restore-side credential to the secrets
+  inventory, with its holder (the operator's workstation, not this box)
+  and its rotation row.
+
+BLOCKER 2 — the drill runs elsewhere.
+  §6.3 rule 1 forbids restoring against production, so the real procedure
+  belongs in runbook RB-2 (§5) and executes on a scratch VM. This script
+  must never grow the ability to restore in place.
+
+Procedure per §6.3 rule 2, for the record:
+  1. restore the latest artifact          4. restore secrets from the
+  2. apply migrations                        password manager (§5 rule 4)
+  3. run the row-count/consistency        5. boot far enough to answer
+     script against the gauges                /readyz (§2.2)
+     recorded at dump time
+Record per §6.3 rule 3: date, artifact id + timestamp, wall-clock minutes
+to a serving stack, migration version, row counts vs expected, secrets
+restored yes/no, defects found. The recorded wall clock IS the real RTO
+(§6.3 rule 4).
+EOF
+exit 64

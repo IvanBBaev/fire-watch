@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Install host-side backup and recovery dependencies on the first deploy.
+# A rollback must not need package repositories when the tools are present.
+set -euo pipefail
+install -d -m 0700 /var/backups/fire-watch
+if [[ -x /usr/lib/postgresql/16/bin/pg_restore && -x /usr/bin/node ]] &&
+   [[ "$(/usr/bin/node -p 'process.versions.node.split(".")[0]')" == 22 ]]; then
+  exit 0
+fi
+export DEBIAN_FRONTEND=noninteractive
+. /etc/os-release
+CODENAME="${VERSION_CODENAME:?}"
+curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
+  | gpg --batch --yes --dearmor -o /usr/share/keyrings/nodesource.gpg
+chmod 0644 /usr/share/keyrings/nodesource.gpg
+cat >/etc/apt/sources.list.d/nodesource.list <<'EOF'
+deb [arch=amd64,arm64 signed-by=/usr/share/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main
+EOF
+cat >/etc/apt/preferences.d/nodejs <<'EOF'
+Package: nodejs
+Pin: version 22.*
+Pin-Priority: 1001
+EOF
+
+curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+  | gpg --batch --yes --dearmor -o /usr/share/keyrings/pgdg.gpg
+chmod 0644 /usr/share/keyrings/pgdg.gpg
+cat >/etc/apt/sources.list.d/pgdg.list <<EOF
+deb [signed-by=/usr/share/keyrings/pgdg.gpg] https://apt.postgresql.org/pub/repos/apt ${CODENAME}-pgdg main
+EOF
+
+apt-get -o DPkg::Lock::Timeout=600 update
+apt-get -y -o DPkg::Lock::Timeout=600 install nodejs postgresql-client-16

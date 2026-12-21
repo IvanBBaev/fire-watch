@@ -1,0 +1,12 @@
+[Unit]
+Description=Periodic disk-space guard
+
+[Timer]
+OnBootSec=10min
+# TODO(OPERATIONS §7): cadence is not specified. 15 min is chosen to be
+# faster than a log flood can fill the remaining 20% of the disk.
+OnUnitActiveSec=15min
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

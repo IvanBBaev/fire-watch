@@ -42,8 +42,8 @@
 #     handler below for the two documented blockers (§6.2 rule 2, §6.3).
 #
 # SIZE: the Hetzner Cloud API caps user_data at 32,768 bytes ("Length must be
-# between 0 and 32768"). infra/cloud-init.yaml is ~58 KiB raw and ~49 KiB with
-# YAML comments stripped, so the render gzips the whole document and sends it
+# between 0 and 32768"). The raw contract exceeds this limit.
+# The render strips YAML comments, gzips the whole document and sends it
 # as one base64 line, which cloud-init's Hetzner datasource decodes and
 # cloud-init gunzips (cloud-init >= 20.3; Debian 12 ships 22.4.2). The encoded
 # form is generated here at render time, never committed. It fits with a wide
@@ -54,7 +54,7 @@
 # misconfiguration names every missing thing at once):
 #   0  success                2  misconfiguration — ALL problems named at once
 #   1  runtime failure       64  not-implemented stub (--restore-from; the same
-#                                code fw-restore-drill uses in cloud-init.yaml)
+#                                code infra/host/fw-restore-drill uses)
 # =============================================================================
 set -euo pipefail
 
@@ -194,7 +194,7 @@ done
 # --- Restore stub — before anything else -------------------------------------
 # OPERATIONS §5 puts restore-from-backup on the RTO path of a VM loss, so the
 # hook must exist here rather than be silently ignored. It is a stub for the
-# same two reasons fw-restore-drill (cloud-init.yaml) is one:
+# same two reasons infra/host/fw-restore-drill is one:
 #   1. No read credential exists: §8.1 lists exactly one R2 backup token and
 #      §6.2 rule 2 makes it WRITE-ONLY, precisely so a compromised VM cannot
 #      destroy history. The restore-side credential is owed to the §8.1
@@ -212,7 +212,7 @@ provision: --restore-from is not implemented until TASKS C6.
   runbook RB-2 (§5), and land with TASKS C6. Until then a fresh VM starts
   empty and the migrate one-shot applies migrations to an empty database (§9.3 rule 3).
 EOF
-  exit 64   # same "stub" code as fw-restore-drill in cloud-init.yaml
+  exit 64   # same "stub" code as infra/host/fw-restore-drill
 fi
 
 # --- Preflight — every problem named at once (exit 2) ------------------------
@@ -582,7 +582,7 @@ wait_cloud_init() {
   if [[ "$DRY_RUN" -eq 1 ]]; then
     plan "ssh deploy@<ip> true   # retry up to ${SSH_WAIT_TIMEOUT}s, every ${SSH_WAIT_INTERVAL}s"
     plan "ssh deploy@<ip> cloud-init status --wait   # blocks until first boot finishes"
-    plan "ssh deploy@<ip> systemctl is-enabled fire-watch.service   # fw-provision's completion proxy"
+    plan "ssh deploy@<ip> test -s /var/lib/fire-watch/bootstrap-complete"
     return 0
   fi
 
@@ -609,11 +609,9 @@ wait_cloud_init() {
     die "cloud-init failed (rc=${rc}) — inspect via the provider console; /var/log/cloud-init-output.log is root-readable only"
   fi
 
-  # fw-provision's last acts are `systemctl enable fire-watch.service` and the
-  # /etc/fire-watch/provisioned marker. The marker sits in a 0750 root dir the
-  # deploy user cannot read, so the enabled unit is the unprivileged proxy.
-  if ! ssh_deploy "$ip" 'systemctl is-enabled fire-watch.service' >/dev/null 2>&1; then
-    die 'cloud-init reported done but fire-watch.service is not enabled — fw-provision did not complete; inspect via the provider console'
+  # The release installs the stack unit only after bootstrap has finished.
+  if ! ssh_deploy "$ip" 'test -s /var/lib/fire-watch/bootstrap-complete'; then
+    die 'cloud-init reported done but fw-bootstrap did not complete; inspect via the provider console'
   fi
   say 'cloud-init complete; host contract applied (OPERATIONS §9)'
 }
