@@ -215,7 +215,12 @@ async function attempt(budget: MapReadyBudget): Promise<Attempt> {
       throw new Error(
         `map-ready ${budget.id}: ${what}\n` +
           `  observed marks: ${lastMarks.join(', ') || 'none'}\n` +
-          `  pending request types: ${Array.from(pending, (request) => request.resourceType()).join(', ') || 'none'}\n` +
+          `  pending request types: ${
+            Array.from(pending, (request) => {
+              const path = new URL(request.url()).pathname;
+              return /^\/assets\/[\w.-]+\.m?js$/.test(path) ? path : request.resourceType();
+            }).join(', ') || 'none'
+          }\n` +
           `  failed requests: ${failedRequests.join(' | ') || 'none'}\n` +
           `  console errors: ${instrumented.consoleErrors.join(' | ') || 'none'}\n` +
           `  page errors: ${instrumented.pageErrors.join(' | ') || 'none'}`,

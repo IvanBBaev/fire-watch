@@ -108,23 +108,29 @@ export async function openInstrumentedPage(
   const pageErrors: string[] = [];
   const reachable = new Set([originBase, ...(options.extraOrigins ?? [])]);
 
-  await page.setRequestInterception(true);
-  page.on('request', (request) => {
-    const substitute = options.rewrite?.[request.url()];
-    if (substitute !== undefined) {
-      void request.continue({ url: substitute });
-      return;
-    }
-    const url = new URL(request.url());
-    // `data:`/`blob:` never leave the process; only network schemes are gated.
+  // Resume each paused request on its own CDP session. Waiting for a
+  // matching Network.requestWillBeSent can leave a worker module paused
+  // across the page-to-worker handoff. Keep Puppeteer's network events for
+  // observation only, including the timing suite's pending-request counts.
+  // The page Fetch domain covers dedicated worker traffic as well.
+  const session = await page.createCDPSession();
+  session.on('Fetch.requestPaused', ({ requestId, request }) => {
+    const substitute = options.rewrite?.[request.url];
+    const url = new URL(substitute ?? request.url);
     const network = url.protocol === 'http:' || url.protocol === 'https:';
-    if (!network || reachable.has(url.origin)) {
-      void request.continue();
-      return;
-    }
-    blocked.push(url.href);
-    void request.abort('blockedbyclient');
+    const allowed = !network || reachable.has(url.origin);
+    if (!allowed) blocked.push(request.url);
+    const response = allowed
+      ? session.send('Fetch.continueRequest', {
+          requestId,
+          ...(substitute === undefined ? {} : { url: substitute }),
+        })
+      : session.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
+    void response.catch((error: unknown) => {
+      if (!session.detached && !page.isClosed()) pageErrors.push(String(error));
+    });
   });
+  await session.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
   page.on('console', (message) => {
     if (message.type() === 'error') consoleErrors.push(message.text());
   });

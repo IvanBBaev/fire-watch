@@ -209,6 +209,38 @@ afterEach(async () => {
   }
 });
 
+it('blocks a worker request before it reaches an unlisted loopback origin', async () => {
+  const app = await startHarness('fresh');
+  const outside = await startHarness('fresh');
+  const { page, blocked, pageErrors } = await openPage(app);
+  await page.goto(app.baseUrl + '/');
+  const target = outside.baseUrl + DEFAULT_CONFIG.snapshotUrl;
+  const result = await page.evaluate(async (url: string) => {
+    const script = new Blob(
+      [
+        "onmessage = ({ data }) => fetch(data, { mode: 'no-cors' }).then(() => postMessage('sent'), () => postMessage('blocked'));",
+      ],
+      { type: 'text/javascript' },
+    );
+    const source = URL.createObjectURL(script);
+    const worker = new Worker(source);
+    try {
+      return await new Promise<string>((resolve, reject) => {
+        worker.onmessage = (event: MessageEvent<string>) => resolve(event.data);
+        worker.onerror = (event) => reject(new Error(event.message));
+        worker.postMessage(url);
+      });
+    } finally {
+      worker.terminate();
+      URL.revokeObjectURL(source);
+    }
+  }, target);
+  expect(result).toBe('blocked');
+  expect(blocked).toContain(target);
+  expect(outside.requests).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});
+
 it('ignores opaque setup documents but seeds the application before boot', async () => {
   const origin = await startHarness('fresh');
   const { page, pageErrors } = await openPage(origin);
