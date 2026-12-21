@@ -89,6 +89,8 @@ export const LAZY_ROLES: readonly { readonly role: LazyRole; readonly src: RegEx
   // Founder decision 2026-10-30 (F8-a): reference pages leave the entry instead of the
   // critical-path budget being raised.
   { role: 'page', src: /^src\/ui\/pages\/(settings|privacy|accessibility)\.tsx$/ },
+  // The Layers disclosure stays in the entry. Only the opt-in panel loads on opening.
+  { role: 'page', src: /^src\/ui\/layers-panel\.tsx$/ },
   // Same decision: the F15 passes section, fetched the first time the Layers panel opens.
   { role: 'page', src: /^src\/ui\/satellite-passes\.tsx$/ },
   // TASKS V2-D1: code that runs only when a reader presses a button, loaded at the press —

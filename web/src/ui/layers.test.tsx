@@ -15,9 +15,11 @@ import type { FireEventStore, SnapshotSourceRow } from '../core/types.js';
 import { AppContext } from './context.js';
 import type { AppServices } from './context.js';
 import { activeCreditConditions } from './logic/credits.js';
-import { LayersPanel, LayersToggle, LAYERS_PANEL_ID } from './layers-panel.js';
+import { LayersPanel } from './layers-panel.js';
+import { LayersToggle } from './layers-toggle.js';
 import {
   FWI_CLASSES,
+  LAYERS_PANEL_ID,
   LAYERS_STORAGE_KEY,
   OVERLAY_REFETCH_AFTER_MS,
   OVERLAY_URLS,

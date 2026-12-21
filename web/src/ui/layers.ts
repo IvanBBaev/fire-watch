@@ -43,6 +43,7 @@ export const OVERLAY_IDS: readonly OverlayId[] = [
 /** The EFFIS overlays; `wind` (F14, ECMWF) and `swaths` (F15, CelesTrak) are not EFFIS's. */
 export const EFFIS_OVERLAY_IDS: readonly OverlayId[] = ['fwi', 'ba'];
 
+export const LAYERS_PANEL_ID = 'fw-layers-panel';
 export const LAYERS_STORAGE_KEY = 'fw:layers';
 export const LAYERS_PANEL_STORAGE_KEY = 'fw:layers-panel';
 

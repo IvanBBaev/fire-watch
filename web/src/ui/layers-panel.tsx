@@ -1,12 +1,8 @@
 /**
- * The Layers panel (TASKS G4): a disclosure button among the map controls and the panel it
- * opens — the basemap choice, the EFFIS context overlays, the FWI legend and the EFFIS
- * credit.
+ * The Layers panel (TASKS G4) contains the basemap choice, EFFIS context overlays,
+ * the FWI legend and the EFFIS credit.
  *
- * Two components because they live in two places: the button sits in the controls' button
- * row (after Home and Locate, whose positions tests and the a11y suite rely on), the panel
- * below the row. Both read the same `layersPanelOpen` signal. The panel is always in the
- * DOM, `hidden` when closed, so `aria-controls` never points at nothing.
+ * Once loaded the panel stays mounted, hidden when closed.
  *
  * Every date shown is the data's own: FWI says which day the index is *for* (and says so
  * when that is not today in Sofia, or for a forecast day ahead, not the day picked — the
@@ -35,12 +31,12 @@ import { SwathLegend } from './pass-swaths-option.js';
 import { LightningLegend } from './lightning-legend.js';
 import { eumetsatCreditText } from './lightning.js';
 import { celestrakCredit } from './passes.js';
-import { playbackPanelOpen } from './playback.js';
 import { MeteoalarmWarnings } from './meteoalarm-warnings.js';
 import { ProtectedSitesOption } from './protected-sites-option.js';
 import { StaticSourcesOption } from './static-sources-option.js';
 import { useStoreState } from './use-store.js';
 import {
+  LAYERS_PANEL_ID,
   FWI_CLASSES,
   FWI_FORECAST_DAYS,
   type FwiForecastDay,
@@ -60,34 +56,11 @@ import {
   outlinesChosen,
   overlayStatus,
   setFwiDay,
-  setLayersPanelOpen,
   swathsChosen,
   toggleOverlay,
   windChosen,
   windOverlayPayload,
 } from './layers.js';
-
-export const LAYERS_PANEL_ID = 'fw-layers-panel';
-
-export function LayersToggle() {
-  const { messages } = useApp();
-  const open = layersPanelOpen.value;
-  return (
-    <button
-      type="button"
-      class="map-control"
-      aria-expanded={open}
-      aria-controls={LAYERS_PANEL_ID}
-      onClick={() => {
-        // One panel hangs under the controls at a time (V2-A1).
-        if (!open) playbackPanelOpen.value = false;
-        setLayersPanelOpen(!open);
-      }}
-    >
-      {messages.layers.toggle}
-    </button>
-  );
-}
 
 /** A time today in Sofia, or a short date and time when it is not today. */
 function sofiaTime(iso: string, locale: Locale, todayIso: string): string {

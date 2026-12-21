@@ -395,6 +395,9 @@ describe('CI-7 map roadmap (F10–F13)', () => {
 
     const toggle = 'button.map-control[aria-controls="fw-layers-panel"]';
     await page.page.waitForSelector(toggle, { timeout: 15_000 });
+    // The closed disclosure must have an accessible target without loading the options.
+    expect(await page.page.$('#fw-layers-panel[hidden]')).not.toBeNull();
+    expect(await page.page.$('#fw-layers-panel .layers-option')).toBeNull();
     await page.page.click(toggle);
     await page.page.waitForSelector('#fw-layers-panel:not([hidden])', { timeout: 5_000 });
     expect(await page.page.$('#fw-layers-panel .layers-credit')).toBeNull();

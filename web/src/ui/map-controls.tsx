@@ -20,7 +20,7 @@ import { useCallback, useRef, useState } from 'preact/hooks';
 import { resolveLocateOutcome } from '../core/geo/locate.js';
 import type { MapCamera } from '../core/geo/viewport.js';
 import { useApp } from './context.js';
-import { LayersPanel, LayersToggle } from './layers-panel.js';
+import { LayersPanelHost, LayersToggle } from './layers-toggle.js';
 import { HOME_CAMERA } from './map-camera.js';
 import { PlaybackPanel, PlaybackToggle } from './playback-panel.js';
 import { MeasurePanelHost, MeasureToggle } from './measure-control.js';
@@ -87,7 +87,7 @@ export function MapControls({ onMove }: { readonly onMove: (camera: MapCamera) =
         {/* Fifth: the measure tool (V2-D3), after the replay. */}
         <MeasureToggle />
       </div>
-      <LayersPanel />
+      <LayersPanelHost />
       <PlaybackPanel />
       <MeasurePanelHost />
       {/* Always rendered so a screen reader announces into an existing region. */}
