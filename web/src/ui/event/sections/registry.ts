@@ -7,8 +7,8 @@
  *
  * Each file is its own lazy chunk (one `LAZY_ROLES` rule covers the directory, CI-12), so
  * none of the panel's sections is on the first-render or map path. The panel waits for all
- * of them and then renders them together: a section never jumps into place above one that
- * is already on screen. Once loaded they stay loaded, so the next event renders at once.
+ * of them to settle and renders the successful ones together, in slot order. The next
+ * event reuses those components and retries only the missing chunks.
  *
  * A file name that does not parse, or two files at one slot, is a programming error and
  * throws when this module loads: the order is a contract, never a tie broken by chance.
@@ -81,42 +81,35 @@ export interface LoadedEventSection {
 const loaded = new WeakMap<readonly EventSectionEntry[], readonly LoadedEventSection[]>();
 const pending = new WeakMap<readonly EventSectionEntry[], Promise<readonly LoadedEventSection[]>>();
 
-/** The sections' components if every chunk has loaded, else `null`. */
+/** Successful sections from the last settled load, or `null` before the first load. */
 export function loadedSections(
   entries: readonly EventSectionEntry[] = EVENT_SECTIONS,
 ): readonly LoadedEventSection[] | null {
   return loaded.get(entries) ?? null;
 }
 
-/**
- * Loads every section's chunk, once. A failed load is not cached, so the next event page
- * tries again; until then the panel shows the timeline alone.
- */
+/** Share concurrent requests and retain successful chunks across retries. */
 export function loadSections(
   entries: readonly EventSectionEntry[] = EVENT_SECTIONS,
 ): Promise<readonly LoadedEventSection[]> {
   const done = loaded.get(entries);
-  if (done !== undefined) return Promise.resolve(done);
-  let inFlight = pending.get(entries);
-  if (inFlight === undefined) {
-    inFlight = Promise.all(
-      entries.map(async (entry) => ({
-        slot: entry.slot,
-        name: entry.name,
-        Section: (await entry.load()).default,
-      })),
-    ).then(
-      (sections) => {
-        loaded.set(entries, sections);
-        pending.delete(entries);
-        return sections;
-      },
-      (error: unknown) => {
-        pending.delete(entries);
-        throw error;
-      },
+  if (done?.length === entries.length) return Promise.resolve(done);
+  const inFlight = pending.get(entries);
+  if (inFlight !== undefined) return inFlight;
+
+  const request = Promise.allSettled(
+    entries.map(async ({ slot, name, load }) => {
+      const cached = done?.find((section) => section.slot === slot);
+      return cached ?? { slot, name, Section: (await load()).default };
+    }),
+  ).then((results) => {
+    const sections = results.flatMap((result) =>
+      result.status === 'fulfilled' ? [result.value] : [],
     );
-    pending.set(entries, inFlight);
-  }
-  return inFlight;
+    loaded.set(entries, sections);
+    pending.delete(entries);
+    return sections;
+  });
+  pending.set(entries, request);
+  return request;
 }

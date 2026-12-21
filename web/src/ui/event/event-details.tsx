@@ -1,7 +1,7 @@
 /**
  * The event panel's rich half: identity, satellite timeline, then the sections in
- * `sections/` (static source, protected site, land cover, lightning, outline, CEMS, FRP and
- * sensors, before/after, where). Everything here is a fact the data carries; anything the
+ * `sections/` (where, static source, protected site, land cover, lightning, outline, CEMS, FRP and
+ * sensors, before/after). Everything here is a fact the data carries; anything the
  * detections file cannot support is left out and said so.
  *
  * V3-P2: this file is not edited to add a section. A section is a
@@ -72,7 +72,7 @@ export interface EventDetailsProps {
   readonly sections?: readonly EventSectionEntry[];
 }
 
-/** The registry's sections in slot order, rendered together once every chunk has loaded. */
+/** The registry's sections in slot order, rendered together once the imports settle. */
 function EventSections({
   sections,
   ...props
@@ -81,20 +81,15 @@ function EventSections({
     loadedSections(sections),
   );
   useEffect(() => {
-    if (ready !== null) return undefined;
+    // Retry missing chunks on navigation, never in a loop on the same event.
     let live = true;
-    loadSections(sections).then(
-      (loaded) => {
-        if (live) setReady(loaded);
-      },
-      () => {
-        // A failed chunk load leaves the timeline alone; the next event page tries again.
-      },
-    );
+    void loadSections(sections).then((loaded) => {
+      if (live) setReady(loaded);
+    });
     return () => {
       live = false;
     };
-  }, [sections, ready]);
+  }, [sections, props.event.id]);
   if (ready === null) return null;
   return (
     <>

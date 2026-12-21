@@ -76,6 +76,7 @@ const noop = (): Promise<EventSectionModule> => Promise.resolve({ default: () =>
 describe('event section registry', () => {
   it('finds the existing sections at their slots, in order', () => {
     expect(EVENT_SECTIONS.map(({ slot, name }) => `${String(slot)}-${name}`)).toEqual([
+      '50-where',
       '100-static-source',
       '200-protected-site',
       '300-land-cover',
@@ -84,7 +85,6 @@ describe('event section registry', () => {
       '600-cems',
       '700-detections',
       '800-before-after',
-      '900-where',
     ]);
   });
 
@@ -120,9 +120,36 @@ describe('event section registry', () => {
         return calls === 1 ? Promise.reject(new Error('chunk')) : noop();
       },
     });
-    await expect(loadSections(flaky)).rejects.toThrow('chunk');
-    expect(loadedSections(flaky)).toBeNull();
+    expect(await loadSections(flaky)).toEqual([]);
     expect((await loadSections(flaky)).map(({ slot }) => slot)).toEqual([100]);
+  });
+
+  it('renders both neighbours of a failed import and retries only that slot', async () => {
+    let calls = 0;
+    let attempts = 0;
+    const sections = orderSections({
+      './050-first.section.tsx': () => {
+        calls += 1;
+        return Promise.resolve({ default: () => <p>first section</p> });
+      },
+      './100-flaky.section.tsx': () => {
+        attempts += 1;
+        return attempts === 1 ? Promise.reject(new Error('chunk')) : noop();
+      },
+      './200-last.section.tsx': () => Promise.resolve({ default: () => <p>last section</p> }),
+    });
+    const first = loadSections(sections);
+    expect(loadSections(sections)).toBe(first);
+    expect((await first).map(({ slot }) => slot)).toEqual([50, 200]);
+    const { html } = await prerender(
+      <AppContext.Provider value={SERVICES}>
+        <EventDetails event={EVENT} nowMs={NOW_MS} detail={READY} sections={sections} />
+      </AppContext.Provider>,
+    );
+    expect(html).toMatch(/Satellite timeline.*first section.*last section/s);
+    expect((await loadSections(sections)).map(({ slot }) => slot)).toEqual([50, 100, 200]);
+    expect(calls).toBe(1);
+    expect(attempts).toBe(2);
   });
 
   it('renders a new section file at its slot, between its neighbours', async () => {
@@ -131,7 +158,7 @@ describe('event section registry', () => {
         Promise.resolve({ default: () => <p data-probe="750">probe</p> }),
     };
     for (const entry of EVENT_SECTIONS) {
-      files[`./${String(entry.slot)}-${entry.name}.section.tsx`] = entry.load;
+      files[`./${String(entry.slot).padStart(3, '0')}-${entry.name}.section.tsx`] = entry.load;
     }
     const sections = orderSections(files);
     await loadSections(sections);
@@ -145,7 +172,9 @@ describe('event section registry', () => {
     const beforeAfter = html.indexOf(`>${en.beforeAfter.open}</button>`);
     const timeline = html.indexOf('Satellite timeline');
     expect(timeline).toBeGreaterThanOrEqual(0);
-    expect(sensors).toBeGreaterThan(timeline);
+    const where = html.indexOf('id="event-where-title"');
+    expect(where).toBeGreaterThan(timeline);
+    expect(sensors).toBeGreaterThan(where);
     expect(probe).toBeGreaterThan(sensors);
     expect(beforeAfter).toBeGreaterThan(probe);
   });

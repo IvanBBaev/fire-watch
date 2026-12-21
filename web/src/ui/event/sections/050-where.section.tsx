@@ -1,5 +1,5 @@
 /**
- * Slot 900: an orientation-only "where" — the rounded centre, a distance on the reader's
+ * Slot 050: an orientation-only "where" — the rounded centre, a distance on the reader's
  * press, and an OpenStreetMap *area* view.
  *
  * GLOSSARY §5.2 ("no routing, ever"): no marker, no directions, no navigation apps. Only a

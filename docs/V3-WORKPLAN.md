@@ -144,8 +144,8 @@ append-only block that merges as "keep both sides"*.
 
 *Owns* lists paths created by the item that nobody else edits. *i18n after* is the anchor
 namespace for the item's own namespace. *Slot* is the event-detail section order. Existing
-sections sit at 100 (static source), 200 (protected site), 300 (land cover), 400 (lightning), 500
-(fire outline), 600 (CEMS), 700 (detections), 800 (before/after) and 900 (where).
+sections sit at 050 (where), 100 (static source), 200 (protected site), 300 (land cover), 400 (lightning), 500
+(fire outline), 600 (CEMS), 700 (detections) and 800 (before/after).
 
 | ID | Owns | i18n namespace (after) | Slot |
 |---|---|---|---|
