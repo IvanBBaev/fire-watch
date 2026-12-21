@@ -354,6 +354,7 @@ describe('applyFireLayers', () => {
     const ring = host.layers.get(SELECTED_RING_LAYER_ID) as LayerSpecification;
     expect(ring).toMatchObject({ type: 'circle', source: FIRE_EVENTS_SOURCE_ID });
     expect(JSON.stringify(ring)).toContain('"feature-state","selected"');
+    expect(JSON.stringify(ring)).toContain('"feature-state","unseen"');
     // No zoom bounds: the ring survives every band of the zoom ladder.
     expect(ring).not.toHaveProperty('minzoom');
     expect(ring).not.toHaveProperty('maxzoom');

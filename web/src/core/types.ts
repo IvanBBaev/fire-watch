@@ -312,6 +312,8 @@ export interface MapControllerDeps {
 export interface MapController {
   setTheme(theme: ThemeName): void;
   setSelected(publicId: string | null): void;
+  /** Static rings for unseen events and updates, independent of selection. */
+  setUnseen(ids: ReadonlySet<string>): void;
   flyToEvent(publicId: string): void;
   /** Move the camera outright — the "Balkans" and "my location" controls. */
   flyTo(camera: MapCamera): void;

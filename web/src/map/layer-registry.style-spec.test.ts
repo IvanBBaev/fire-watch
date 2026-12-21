@@ -72,6 +72,23 @@ describe('layer registry — MapLibre style-spec validity', () => {
     },
   );
 
+  it('draws a static ring for unseen signals and gives selection priority', () => {
+    const layer = style.layers.find((candidate) => candidate.id === SELECTED_RING_LAYER_ID);
+    const paint = layer?.type === 'circle' ? layer.paint : undefined;
+    const parsed = createPropertyExpression(
+      paint?.['circle-stroke-width'],
+      'circle-stroke-width',
+      latest.paint_circle['circle-stroke-width'] as Parameters<typeof createPropertyExpression>[2],
+    );
+    if (parsed.result !== 'success') throw new Error(JSON.stringify(parsed.value));
+    const width = (state: Record<string, boolean>) =>
+      parsed.value.evaluate({ zoom: 6 }, { type: 'Point', properties: {} }, state) as number;
+    expect(width({})).toBe(0);
+    expect(width({ unseen: true })).toBe(2);
+    expect(width({ unseen: true, selected: true })).toBe(3);
+    expect(width({ selected: true })).toBe(3);
+  });
+
   /**
    * The restructure must not move a single pixel: the radius the old nested form meant —
    * `offset + unverified × area(ha) × k(zoom)`, `k` linear between its stops and clamped

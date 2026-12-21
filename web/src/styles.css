@@ -1005,6 +1005,13 @@ button {
   background: var(--color-bg-raised);
 }
 
+/* Static even when motion is allowed. A new observation can belong to an existing fire. */
+.event-row-new {
+  font-weight: 600;
+  border-inline-start: 0.25rem solid currentColor;
+  padding-inline-start: 0.5rem;
+}
+
 .event-row-title {
   font-weight: 600;
 }

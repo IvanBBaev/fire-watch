@@ -15,7 +15,7 @@
  * counter component only reads the signals and calls the actions below.
  */
 
-import { signal } from '@preact/signals';
+import { computed, signal } from '@preact/signals';
 
 import type { ServerNow } from '../core/ports.js';
 import {
@@ -64,6 +64,9 @@ export interface NewSignalsDeps {
 
 /** Current signals, newest observation first. */
 export const newSignals = signal<readonly NewSignal[]>([]);
+export const unseenIds = computed<ReadonlySet<string>>(
+  () => new Set(newSignals.value.map(({ id }) => id)),
+);
 
 export const newSignalSound = signal<boolean>(readStorage(SOUND_STORAGE_KEY) === 'on');
 

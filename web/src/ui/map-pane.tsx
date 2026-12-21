@@ -22,6 +22,7 @@ import { eventPath } from './logic/event-resolution.js';
 import { ageWindow } from './age-window.js';
 import { cameraRequest } from './camera-request.js';
 import { useApp } from './context.js';
+import { unseenIds } from './new-signals.js';
 import { MapControls } from './map-controls.js';
 import { measureOverlay } from './measure-state.js';
 import { initialCamera, publishViewport } from './map-camera.js';
@@ -163,6 +164,7 @@ export function MapPane({ selectedId }: { readonly selectedId: string | null }) 
         controller.setFireOutlines(fireOutlineDrawRef.current);
         controller.setPlayback(playbackDrawRef.current);
         controller.setMeasure(measureOverlay.peek());
+        controller.setUnseen(unseenIds.peek());
         // The route may already name an event — a permalink opened cold.
         const selected = selectedIdRef.current;
         if (selected !== null) {
@@ -186,6 +188,11 @@ export function MapPane({ selectedId }: { readonly selectedId: string | null }) 
       controllerRef.current = null;
     };
   }, [store, config]);
+
+  const unseen = unseenIds.value;
+  useEffect(() => {
+    controllerRef.current?.setUnseen(unseen);
+  }, [unseen]);
 
   // Selection follows the URL: a tap, a list row and a pasted permalink all arrive here.
   // The controller decides whether to move — a fire the user just tapped stays put.

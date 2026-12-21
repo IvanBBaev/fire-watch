@@ -2845,7 +2845,7 @@ The open programming work across this track and Group FD is ordered in Group ENG
 - [ ] **R5-UX-9 — PWA minimal shell: manifest, icons, service worker, offline snapshot.** Spec: review 31 E-9. Writes: `web/index.html`, `web/public/manifest.webmanifest`, `web/src/sw/`, `web/e2e/offline.e2e.ts`. Done when: an e2e loads once, goes offline, reloads and sees the last snapshot with an "as of" stamp. Est: 12 h. Status: open.
 - [ ] **R5-UX-10 — Skip link and `<h1>`.** Spec: review 31 E-10. Writes: `web/src/ui/app.tsx`, `web/src/ui/pages/home.tsx`, catalogs, `web/e2e/a11y.e2e.ts`. Done when: the keyboard walk reaches the first row within 5 stops and axe reports no `page-has-heading-one`. Est: 1 h. Status: blocked-owner.
 - [ ] **R5-UX-11 — Timing gate on real tiles, slow 3G, one real device.** Spec: review 31 E-11. Writes: `web/e2e/map-ready.timing.ts`, `web/e2e/timing/`, `docs/accessibility/records/`. Done when: the gate runs on the real tile fixture with a slow-3G advisory leg and one real-device record is filed. Est: 4 h. Status: blocked-external.
-- [ ] **R5-UX-12 — Static "new" marker under reduced motion.** Spec: review 31 E-12. Writes: `web/src/styles.css`, map layer paint. Done when: with `prefers-reduced-motion`, new detections show a static marker, asserted in e2e. Est: 1 h. Status: open.
+- [x] **R5-UX-12 — Static "new" marker under reduced motion.** Spec: review 31 E-12. Writes: `web/src/styles.css`, map layer paint. Done when: with `prefers-reduced-motion`, new detections show a static marker, asserted in e2e. Est: 1 h. Done 2026-12-21 — The map ring and localized row label share the counter’s seen state and require no animation.
 
 ### Group R5-BIZ — legal & business (review 32)
 
@@ -2909,7 +2909,7 @@ of this list until their blocker clears.
    - R5-QA-3, 4, 5, 6.
    - R5-ARCH-6, 7, 8.
    - R5-SRE-8, 10.
-   - R5-UX-1, 8, 12.
+   - R5-UX-1, 8.
 
 - [x] **ENG-1 — Register or ledger the staff and curation routes.** 2026-12-20 — [Registration conditions](DARK-CODE.md#staff-access) recorded for all three adapters. The public API integration suite checks isolation with account sign-in both off and on. Staff activation remains under I1 and L15.
 

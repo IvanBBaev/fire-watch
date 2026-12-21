@@ -422,17 +422,28 @@ function fireLayers(): readonly LayerSpecification[] {
       },
     },
     {
-      // Selection emphasis, driven purely by feature-state {selected} on the PUBLIC id —
-      // no data re-upload on selection (review 08 §5.3.2). Invisible until selected;
-      // no zoom bounds, so the ring survives every band of the zoom ladder.
+      // A static ring marks unseen observations at every zoom, including under reduced
+      // motion. Selection takes precedence. Neither state requires a data upload.
       id: SELECTED_RING_LAYER_ID,
       type: 'circle',
       source: FIRE_EVENTS_SOURCE_ID,
       paint: {
         'circle-color': 'rgba(0, 0, 0, 0)',
         'circle-radius': SELECTED_RING_RADIUS,
-        'circle-stroke-color': '#ffffff',
-        'circle-stroke-width': ['case', ['boolean', ['feature-state', 'selected'], false], 3, 0],
+        'circle-stroke-color': [
+          'case',
+          ['boolean', ['feature-state', 'selected'], false],
+          '#ffffff',
+          '#164e63',
+        ],
+        'circle-stroke-width': [
+          'case',
+          ['boolean', ['feature-state', 'selected'], false],
+          3,
+          ['boolean', ['feature-state', 'unseen'], false],
+          2,
+          0,
+        ],
       },
     },
   ];

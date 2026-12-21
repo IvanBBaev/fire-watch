@@ -31,6 +31,7 @@ import {
 } from './filters.js';
 import { useApp } from './context.js';
 import { DownloadMenu } from './export/download-menu.js';
+import { unseenIds } from './new-signals.js';
 import { mapViewport } from './map-camera.js';
 import { useNow } from './use-now.js';
 import { useStoreState } from './use-store.js';
@@ -40,6 +41,9 @@ function EventRow({ event, nowMs }: { readonly event: FireEvent; readonly nowMs:
   return (
     <li>
       <a class="event-row" href={eventPath(event.id)}>
+        {unseenIds.value.has(event.id) && (
+          <span class="event-row-new">{messages.newSignals.regionLabel}</span>
+        )}
         <span class="event-row-title key-fact">
           {messages.eventNearPlace(placeName(event, locale))}
         </span>

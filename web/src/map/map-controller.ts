@@ -166,6 +166,7 @@ export function createMapController(deps: MapControllerDeps): MapController {
   const uninstallInspection = installMapInspection(map);
 
   let selectedId: string | null = null;
+  let unseenIds: ReadonlySet<string> = new Set();
   let snapshotMarked = false;
   /** Whether a non-empty snapshot has been handed to a live fire-events source. */
   let fireDataOnMap = false;
@@ -331,11 +332,11 @@ export function createMapController(deps: MapControllerDeps): MapController {
    * is a deferred one rather than a lost one: that same handler re-applies the selection
    * when a style does arrive, and when none ever does there is no dot to highlight.
    */
-  const setEventSelected = (publicId: string, selected: boolean): void => {
+  const setEventState = (publicId: string, key: 'selected' | 'unseen', enabled: boolean): void => {
     if (map.getSource(FIRE_EVENTS_SOURCE_ID) === undefined) return;
     const feature = { source: FIRE_EVENTS_SOURCE_ID, id: publicId };
-    if (selected) map.setFeatureState(feature, { selected: true });
-    else map.removeFeatureState(feature, 'selected');
+    if (enabled) map.setFeatureState(feature, { [key]: true });
+    else map.removeFeatureState(feature, key);
   };
 
   /**
@@ -475,8 +476,9 @@ export function createMapController(deps: MapControllerDeps): MapController {
   // The store may already hold a snapshot by the time the lazy map chunk arrives.
   throttle.request();
 
-  const reapplySelectedFeatureState = (): void => {
-    if (selectedId !== null) setEventSelected(selectedId, true);
+  const reapplyFeatureState = (): void => {
+    if (selectedId !== null) setEventState(selectedId, 'selected', true);
+    for (const id of unseenIds) setEventState(id, 'unseen', true);
   };
 
   // Fires on the initial style and after every setStyle — including error recovery
@@ -488,7 +490,7 @@ export function createMapController(deps: MapControllerDeps): MapController {
     applyFireImages(map);
     applyFireLayers(map);
     pushFireEvents();
-    reapplySelectedFeatureState();
+    reapplyFeatureState();
     // A style swap drops the imagery raster; put it back if the shell still wants it.
     applyImageryLayer(map, imageryTilesUrl);
     // And the EFFIS overlays, which sit between the imagery and the fire layers.
@@ -626,16 +628,22 @@ export function createMapController(deps: MapControllerDeps): MapController {
       });
     },
 
+    setUnseen(ids: ReadonlySet<string>): void {
+      for (const id of unseenIds) if (!ids.has(id)) setEventState(id, 'unseen', false);
+      for (const id of ids) if (!unseenIds.has(id)) setEventState(id, 'unseen', true);
+      unseenIds = ids;
+    },
+
     setSelected(publicId: string | null): void {
       if (selectedId === publicId) return;
-      if (selectedId !== null) setEventSelected(selectedId, false);
+      if (selectedId !== null) setEventState(selectedId, 'selected', false);
       selectedId = publicId;
       // No source reset and no fetch here: detections belong to the *frame*, not to the
       // selection (that is what puts points on old fires nobody selected). Selection only
       // widens the frame — `eventsInFrame` always includes it — so the push below covers it.
       // The new selection may also be older than the current window; re-pushing redraws it.
       throttle.request();
-      if (publicId !== null) setEventSelected(publicId, true);
+      if (publicId !== null) setEventState(publicId, 'selected', true);
     },
 
     flyToEvent(publicId: string): void {

@@ -298,7 +298,13 @@ describe('CI-7 map roadmap (F10–F13)', () => {
   it('counts new signals in the side panel, badges the hidden tab, shows and clears', async () => {
     // The first arrival is opened, so it is a real fixture event, withheld until then.
     const opened = 'fw-2026-b2n5c';
-    const { origin, page } = await boot({ withhold: [opened] });
+    const { origin, page } = await boot({
+      withhold: [opened],
+      beforeGoto: (tab) =>
+        tab.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]),
+    });
+    const marker = `${ROW_SELECTOR}[href="${eventPath(opened)}"] .event-row-new`;
+    expect(await page.page.$('.event-row-new')).toBeNull();
     const baseTitle = await page.page.title();
     // A first visit is quiet: everything already on the map counts as seen.
     expect(await text(page.page, `${SIDE_PANEL_COUNTER} .new-signals-count`)).toBe('');
@@ -321,6 +327,12 @@ describe('CI-7 map roadmap (F10–F13)', () => {
     });
     expect(await text(page.page, `${SIDE_PANEL_COUNTER} .new-signals-count`)).toBe(
       EN.newSignals.count(1),
+    );
+
+    await page.page.waitForSelector(marker, { visible: true, timeout: 5_000 });
+    expect(await text(page.page, marker)).toBe(EN.newSignals.regionLabel);
+    expect(await page.page.$eval(marker, (node) => getComputedStyle(node).animationName)).toBe(
+      'none',
     );
 
     // "Show newest" opens the event, and seeing it clears the counter.
@@ -346,6 +358,7 @@ describe('CI-7 map roadmap (F10–F13)', () => {
       { timeoutMs: 5_000, what: 'the counter cleared by Mark all seen' },
     );
     expect(await page.page.$(`${SIDE_PANEL_COUNTER} .new-signals-show`)).toBeNull();
+    expect(await page.page.$('.event-row-new')).toBeNull();
 
     await expectQuietPage(page);
   });
