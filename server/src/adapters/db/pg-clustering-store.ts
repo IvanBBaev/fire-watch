@@ -53,6 +53,7 @@
  * shape; the integration test is what proves the SQL against the real schema.
  */
 
+import { LIVE_RUN_LOCK_KEY } from './lock-classes.js';
 import { assertSourceId, isLifecycleState } from '@fire-watch/contracts';
 
 import type { ClusteringConfig, ClusteringDetection } from '../../core/clustering/types.js';
@@ -102,11 +103,7 @@ export interface PgClusteringPool {
   connect(): Promise<PgClusteringClient>;
 }
 
-/**
- * Serialises live-run creation. An arbitrary constant: advisory keys are a namespace
- * shared by the whole database, and this is the only one the application takes.
- */
-export const LIVE_RUN_LOCK_KEY = 7_331_002;
+export { LIVE_RUN_LOCK_KEY };
 
 /**
  * Margin on the reignition radius, in metres. The core re-tests every candidate against

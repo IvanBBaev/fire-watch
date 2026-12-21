@@ -20,6 +20,7 @@
  * Tokens reach this module as SHA-256 hashes only (`bytea`, 32 bytes, CHECKed by 007).
  */
 
+import { LOCK_CLASSES } from './lock-classes.js';
 import type { EpochMs } from '../../core/ports/clock.js';
 import type {
   AccountIdentityStore,
@@ -61,7 +62,7 @@ export interface PgAuthPool extends PgAuthQueryable {
  * apart from any other advisory lock the codebase takes later; `hashtext` collisions only
  * ever over-serialize two addresses, never under-serialize one.
  */
-export const AUTH_LINK_LOCK_CLASS = 7007;
+export const AUTH_LINK_LOCK_CLASS = LOCK_CLASSES.authLink;
 
 const LOCK_ADDRESS = `SELECT pg_advisory_xact_lock(${AUTH_LINK_LOCK_CLASS}, hashtext($1::text))`;
 

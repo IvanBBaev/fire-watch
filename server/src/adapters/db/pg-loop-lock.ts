@@ -28,12 +28,13 @@
  * strings could.
  */
 
+import { LOCK_CLASSES } from './lock-classes.js';
 import type { LockedLoop, LoopLock, LoopLocks, Exclusive } from '../../core/ports/loop-lock.js';
 import { LOCKED_LOOPS } from '../../core/ports/loop-lock.js';
 import { boolean, field } from './pg-rows.js';
 
 /** The advisory-lock class for worker loops; sign-in's is 7007, the opt-in's 7012. */
-export const WORKER_LOOP_LOCK_CLASS = 7020;
+export const WORKER_LOOP_LOCK_CLASS = LOCK_CLASSES.worker;
 
 /** The second key per loop. Append only: renumbering one lets an old and a new worker overlap. */
 export const LOOP_LOCK_KEYS: Readonly<Record<LockedLoop, number>> = {

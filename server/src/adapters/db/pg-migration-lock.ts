@@ -20,8 +20,9 @@
  * unlock cannot leave the lock behind.
  */
 
-/** Sign-in's class is 7007, the opt-in's 7012, worker loops' 7020, webhooks 7035, meta-alerts 7036. */
-export const MIGRATION_LOCK_CLASS = 7040;
+import { LOCK_CLASSES } from './lock-classes.js';
+/** Serialize concurrent deploys for the entire migration run. */
+export const MIGRATION_LOCK_CLASS = LOCK_CLASSES.migrations;
 
 /** The default wait for a concurrent migration to finish. */
 export const DEFAULT_MIGRATION_LOCK_TIMEOUT_MS = 300_000;

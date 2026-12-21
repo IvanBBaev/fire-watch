@@ -10,6 +10,7 @@
  * The write is one statement over `unnest` arrays — eight keys today, one round trip.
  */
 
+import { LOCK_CLASSES } from './lock-classes.js';
 import type { MetaAlertState } from '../../core/monitoring/meta-alert-evaluator.js';
 import type {
   StoredMetaAlertState,
@@ -22,8 +23,8 @@ import type {
 } from '../../core/ports/meta-alert-state-store.js';
 import { boolean, epochMs, field, number, string } from './pg-rows.js';
 
-/** Migration number, like 7007/7012/7020/7035: one class per guarded purpose. */
-export const META_ALERT_STATE_LOCK_CLASS = 7036;
+/** Serialize the state transition across all meta-alert evaluators. */
+export const META_ALERT_STATE_LOCK_CLASS = LOCK_CLASSES.metaAlertState;
 
 /** The slice of `pg` this module uses. Redeclared rather than imported. */
 export interface PgMetaAlertStateQueryable {

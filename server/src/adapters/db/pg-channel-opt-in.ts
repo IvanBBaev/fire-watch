@@ -25,6 +25,7 @@
  * an `unarmed` refusal, so only confirm and unlink ever reach these transactions.
  */
 
+import { LOCK_CLASSES } from './lock-classes.js';
 import {
   acknowledgeTelegramLink,
   ChannelOptInRefusal,
@@ -69,7 +70,7 @@ export interface PgOptInPool extends PgOptInQueryable {
 }
 
 /** The advisory-lock class for confirmation issuance; sign-in's is 7007. */
-export const OPT_IN_LOCK_CLASS = 7012;
+export const OPT_IN_LOCK_CLASS = LOCK_CLASSES.channelOptIn;
 
 const LOCK_SCOPE = `SELECT pg_advisory_xact_lock(${OPT_IN_LOCK_CLASS}, hashtext($1::text))`;
 

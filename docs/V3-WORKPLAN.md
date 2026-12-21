@@ -124,7 +124,7 @@ append-only block that merges as "keep both sides"*.
 
 | Shared file | Rule | On rebase conflict |
 |---|---|---|
-| `server/db/migrations/NNN_*.sql` | Use **only** the number reserved in §2. 037–059 stay for wave-0 / v2 work; 072–079 are spare and handed out by editing §2 on `main` first. Gaps are fine: `checkMigrations` is set-based. An advisory lock class follows the number (`pg_advisory_xact_lock(7063, …)` for 063). | None expected. Before launch (K4) out-of-order merges are fine. After K4, renumber at merge to the next free number above the highest applied one. |
+| `server/db/migrations/NNN_*.sql` | Use **only** the number reserved in §2. 037–059 stay for wave-0 / v2 work; 072–079 are spare and handed out by editing §2 on `main` first. Gaps are fine: `checkMigrations` is set-based. Assign advisory lock classes independently in `server/src/adapters/db/lock-classes.ts`. | Never renumber an assigned migration. A late merge retains its number. Review the strict-order failure and explicitly approve the out-of-order upgrade before proceeding. |
 | `server/src/db/types.generated.ts` | Never hand-edited. Regenerate with `pnpm --filter server run db:codegen` against a database with all migrations applied. | Take either side, re-run codegen after the rebase, commit the result. |
 | `server/src/db/schema.integration.test.ts` | Do not add to it. Each item adds `server/src/db/<item>.schema.integration.test.ts`. | — |
 | `web/src/core/i18n/{messages,en,bg}.ts` | Each item adds **one new top-level namespace**, inserted directly after the anchor namespace assigned in §4. All three files use the same anchor. Never edit keys inside another namespace. New strings go into `PENDING_FOUNDER_REVIEW` as one block, with a `// V3-XX` comment. Frozen glossary strings (CI-10/11) are not touched. Once V3-P1 lands, a fragment file replaces all of this. | Keep both sides. Anchors are distinct, so a conflict means two items picked the same anchor: move the later one. |
@@ -139,6 +139,18 @@ append-only block that merges as "keep both sides"*.
 | `server/src/core/observability/metric-catalog.ts` | New descriptors in one block per item, with names prefixed by the feature. | Keep both sides. |
 | `server/src/core/erasure/erasure-plan.ts`, `account-export/export-schema.ts`, `docs/legal/README.md` | An item that stores personal data (C1, C5, D4, G1, G3, I3) adds its tables to the plan and the export, and bumps the plan version (currently v8) **in its last commit before merge**. | Both sides bumped: keep both tables, set the version to one above `main`'s, re-run the erasure tests. |
 | `docs/TASKS.md`, `docs/V3-FEATURES.md` | Not edited in item branches (see §1, step 3). | — |
+
+**Upgrade check.** The integration suite runs `dbmate up --strict` against
+a disposable PostGIS database initialized from `server/db/migration-baseline.txt`.
+Before the first release the baseline is commit `612a980` (through 061).
+After each release regenerate the list from the latest released tag for the
+next development cycle. The manifest allows the shallow CI checkout to
+verify and replay the original migration files by Git blob ID. Never refresh it from
+a candidate to clear an order failure. Deployment stays set-based.
+
+```sh
+git ls-tree --format='%(objectname) %(path)' "<released-tag>:server/db/migrations" | grep '\.sql$' > server/db/migration-baseline.txt
+```
 
 ## 4. Ownership per item
 

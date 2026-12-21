@@ -21,6 +21,7 @@
  * re-enable the endpoint by clearing `revoked_at` again.
  */
 
+import { LOCK_CLASSES } from './lock-classes.js';
 import type { EpochMs } from '../../core/ports/clock.js';
 import type {
   SealedSecret,
@@ -52,7 +53,7 @@ export interface PgWebhookPool extends PgWebhookQueryable {
 }
 
 /** The advisory-lock class for endpoint creation; sign-in's is 7007, opt-in's 7012. */
-export const WEBHOOK_LOCK_CLASS = 7035;
+export const WEBHOOK_LOCK_CLASS = LOCK_CLASSES.webhook;
 
 const LOCK_ACCOUNT = `SELECT pg_advisory_xact_lock(${WEBHOOK_LOCK_CLASS}, hashtext($1::text))`;
 
