@@ -9,6 +9,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { fetchAccountExport } from '../../core/auth/account-export.js';
 import { downloadBlob } from '../share/share-image.js';
+import { zonePreviewEnabled } from '../../core/watch-zones.js';
+import { lazy } from 'preact-iso';
 import { SIGN_IN_PATH } from '../../core/auth/entry.js';
 import type { Locale } from '../../core/types.js';
 import type { ThemePreference } from '../logic/theme.js';
@@ -16,6 +18,12 @@ import { setThemePreference, themePreference } from '../theme.js';
 import { authClient, authSession, noteSession, refreshSession } from '../auth.js';
 import { useApp } from '../context.js';
 import { newSignalSound, setNewSignalSound } from '../new-signals.js';
+
+declare const __LOCAL_ZONE_PREVIEW__: boolean;
+const WatchZones =
+  typeof __LOCAL_ZONE_PREVIEW__ !== 'undefined' && __LOCAL_ZONE_PREVIEW__
+    ? lazy(() => import('./watch-zones.js').then((m) => m.WatchZones))
+    : null;
 
 const exportStatus = {
   idle: '',
@@ -115,6 +123,9 @@ function AccountSection() {
           <button type="button" class="button-secondary" onClick={onSignOut}>
             {messages.signIn.signOut}
           </button>
+          {WatchZones &&
+            typeof window !== 'undefined' &&
+            zonePreviewEnabled(__LOCAL_ZONE_PREVIEW__, window.location.origin) && <WatchZones />}
           <AccountDownload />
         </>
       ) : (

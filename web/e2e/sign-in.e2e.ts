@@ -76,6 +76,7 @@ const BANNER_SELECTOR = '.fw-banner[role="status"]';
 const AUTH_PREFIX = '/api/v1/auth/';
 const ACCOUNT_PATH = '/api/v1/account';
 const EXPORT_PATH = ACCOUNT_PATH + '/export';
+const TEST_ZONE = '12345678-0000-4000-8000-000000000001';
 
 /** How the fake auth routes answer. */
 type AuthMode =
@@ -215,6 +216,36 @@ async function startAuthProxy(upstream: string): Promise<AuthProxy> {
         body,
       });
       const path = url.split('?')[0] ?? url;
+      if (session.signedIn && path === '/api/zones/choices') {
+        response.writeHead(200, { 'content-type': 'application/json' });
+        response.end(JSON.stringify({ zones: [] }));
+        return;
+      }
+      if (session.signedIn && path === '/api/v1/zones' && incoming.method === 'POST') {
+        const data = JSON.parse(body) as { name: string; radius_m: number; coarsen: boolean };
+        response.writeHead(201, { 'content-type': 'application/json' });
+        response.end(
+          JSON.stringify({
+            zone: {
+              id: TEST_ZONE,
+              name: data.name,
+              radius_m: data.radius_m,
+              coarsened: data.coarsen,
+            },
+            onboarding: [{ event_id: 'fw-2026-q7f3d', distance_km: 2.6 }],
+          }),
+        );
+        return;
+      }
+      if (
+        session.signedIn &&
+        path === '/api/v1/zones/' + TEST_ZONE &&
+        incoming.method === 'DELETE'
+      ) {
+        response.writeHead(204);
+        response.end();
+        return;
+      }
       if (path.startsWith(AUTH_PREFIX) || path === ACCOUNT_PATH || path === EXPORT_PATH) {
         answerAuth(mode, session, path, body, response);
         return;
@@ -574,6 +605,39 @@ describe('I1 sign-in — the signed-in indicator', SCENARIO, () => {
       { timeout: within(PAGE_BOUND_MS) },
       en.signIn.signedIn,
     );
+    const preview = '.settings-account details';
+    if (
+      process.env['FIRE_WATCH_ZONE_PREVIEW'] === '1' &&
+      (process.env['FIRE_WATCH_DEPLOY_ENV'] ?? 'local') === 'local'
+    ) {
+      const tab = page.page;
+      const wait = { timeout: within(PAGE_BOUND_MS) };
+      await tab.waitForSelector(preview, wait);
+      expect(proxy.requests.some((r) => r.url === '/api/zones/choices')).toBe(false);
+      await tab.click(preview + ' summary');
+      await tab.waitForSelector(preview + ' input[type=search]', wait);
+      await tab.type(preview + ' input[type=search]', 'Sofia');
+      const match = preview + ' fieldset > div button';
+      await tab.waitForSelector(match, wait);
+      await tab.click(match);
+      await tab.click(preview + ' .button-primary');
+      await tab.waitForSelector(preview + ' a[href="/event/fw-2026-q7f3d"]', wait);
+      const writes = proxy.requests.filter((r) => r.url === '/api/v1/zones');
+      expect(writes).toHaveLength(1);
+      expect(JSON.parse(writes[0]?.body ?? '{}')).toMatchObject({
+        radius_m: 10000,
+        min_score: 0.75,
+        coarsen: true,
+      });
+      tab.once('dialog', (dialog) => void dialog.accept());
+      await tab.click(preview + ' li button');
+      await tab.waitForSelector(preview + ' li', { ...wait, hidden: true });
+      expect(
+        proxy.requests.some((r) => r.method === 'DELETE' && r.url === '/api/v1/zones/' + TEST_ZONE),
+      ).toBe(true);
+    } else {
+      expect(await page.page.$(preview)).toBeNull();
+    }
     expect(proxy.requests.filter((r) => r.url === EXPORT_PATH)).toHaveLength(0);
     // Observe the browser handoff without writing a file on the runner.
     await page.page.evaluate(() => {

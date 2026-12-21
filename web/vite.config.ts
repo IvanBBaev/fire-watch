@@ -275,6 +275,12 @@ function offlineShell(): Plugin {
 // No Preact plugin needed: Vite picks up `jsx`/`jsxImportSource` from tsconfig.
 // The dev proxy forwards the API routes and the live snapshot to the local API.
 export default defineConfig({
+  define: {
+    __LOCAL_ZONE_PREVIEW__: JSON.stringify(
+      process.env['FIRE_WATCH_ZONE_PREVIEW'] === '1' &&
+        (process.env['FIRE_WATCH_DEPLOY_ENV'] ?? 'local') === 'local',
+    ),
+  },
   plugins: [
     offlineShell(),
     fixturesOutOfProduction(process.env['FIRE_WATCH_DEPLOY_ENV']),
