@@ -216,3 +216,40 @@ Run it after step 5 against the deployed config, in **both light and dark** them
   text; `terrarium-usgs` is only part of the required line; the joerd page requires "Mapzen"
   when the hosted tiles are used; ETOPO1 has its own formal NCEI citation; the map-corner
   "Terrain: Tilezen/Mapzen" vs `terrarium-short` mismatch is already a CI-13 finding.
+
+## Offline recovery and integrity checks (R5-SRE-12)
+
+Use a quiescent copy of the inputs. Keep one extract per tier in
+`tiles/extracts/extract-<tier name>.pmtiles` and no other entries there. Use the same
+tier file throughout, or omit `--tiers` throughout for the default plan. Record a
+candidate **outside** the asset directories only after validating the source build,
+DEM mirror and caches. Recording refuses to overwrite an existing file.
+
+```bash
+pnpm exec tsc --build infra/tiles
+cli=infra/tiles/dist/cli.js
+version=20261010
+pin=./tiles/candidate.json
+node "$cli" assets --mode record --manifest "$pin" --version "$version" \
+  --work ./tiles --tiers ./tiers.json --dem ./tiles-dem/dem/terrarium --data ./data
+
+# Choose a new directory. No source download, font build or upload is involved.
+fresh=$(mktemp -d)
+cp -R ./tiles/extracts "$fresh/"
+infra/tiles/build.sh --pinned "$pin" --work "$fresh" --version "$version" --tiers ./tiers.json
+node "$cli" assets --mode verify --manifest "$pin" --version "$version" \
+  --work "$fresh" --tiers ./tiers.json --dem ./tiles-dem/dem/terrarium --data ./data
+```
+
+Rebuild checks the version, tiers and extract fingerprint before writing, processes
+extracts in sorted order and checks the resulting vector tree. Existing output trees
+and build reports are refused. Verify also checks the DEM and cache files. To validate
+a restored second copy, point all three directories at the restore. A match proves
+byte identity with the recorded inventory, not coverage or backup availability.
+
+Each nonempty tree is represented by file count, total bytes and SHA-256 over
+newline-terminated JSON tuples of relative path, byte count and file SHA-256 in
+depth-first order (names sorted by UTF-16 code unit within each directory). Timestamps
+and empty directories are ignored. Symlinks and special files are rejected. Only
+aggregate digests and tier definitions enter the pin. Review the real candidate before
+copying it to `infra/tiles/manifest.json`. Keep synthetic test pins out of that path.

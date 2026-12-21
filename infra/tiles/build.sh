@@ -7,6 +7,7 @@
 #       --fonts <flat dir of .ttf/.otf named by stem, e.g. NotoSans-Regular.ttf> \
 #       --remote r2:fire-watch-tiles --public-base https://tiles.example.org [--apply]
 #
+#   infra/tiles/build.sh --pinned <manifest.json> --work <fresh-dir> --version 20260924 [--tiers <json>]
 # Needs: node 22, pnpm install done, `pmtiles` (go-pmtiles) and — for the glyph step —
 # `build_pbf_glyphs` (github.com/stadiamaps/sdf_font_tools) on PATH; `rclone` for upload.
 # Everything is written under ./tiles/ (git-ignored) unless --work says otherwise.
@@ -15,13 +16,14 @@ set -euo pipefail
 
 usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
-SOURCE="" VERSION="" FONTS="" REMOTE="" PUBLIC_BASE="" TIERS="" APPLY=0
+PINNED="" SOURCE="" VERSION="" FONTS="" REMOTE="" PUBLIC_BASE="" TIERS="" APPLY=0
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK="$REPO_ROOT/tiles"
 GLYPH_TOOL="${GLYPH_TOOL:-build_pbf_glyphs}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --pinned) PINNED="$2"; shift 2 ;;
     --source) SOURCE="$2"; shift 2 ;;
     --version) VERSION="$2"; shift 2 ;;
     --fonts) FONTS="$2"; shift 2 ;;
@@ -34,6 +36,16 @@ while [[ $# -gt 0 ]]; do
     *) echo "build.sh: unknown argument $1" >&2; usage ;;
   esac
 done
+if [[ -n "$PINNED" ]]; then
+  [[ "$APPLY" == 0 && -z "$SOURCE$REMOTE$PUBLIC_BASE$FONTS" ]] || {
+    echo "build.sh: --pinned is an offline vector rebuild only" >&2
+    exit 2
+  }
+  pnpm exec tsc --build "$REPO_ROOT/infra/tiles"
+  ARGS=(assets --mode rebuild --work "$WORK" --version "$VERSION" --manifest "$PINNED")
+  [[ -n "$TIERS" ]] && ARGS+=(--tiers "$TIERS")
+  exec node "$REPO_ROOT/infra/tiles/dist/cli.js" "${ARGS[@]}"
+fi
 [[ -n "$SOURCE" && -n "$VERSION" ]] || { echo "build.sh: --source and --version are required" >&2; usage; }
 
 run() {

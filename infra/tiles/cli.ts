@@ -26,6 +26,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
+import { assets } from './asset-manifest.js';
 import {
   DEM_MAXZOOM,
   DEM_SOURCE,
@@ -476,6 +477,8 @@ function commandDemVerify(args: string[]): number {
 async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
   switch (command) {
+    case 'assets':
+      return assets(rest, loadTiers, commandExplode);
     case 'plan':
       return commandPlan(rest);
     case 'explode':
@@ -494,7 +497,7 @@ async function main(argv: string[]): Promise<number> {
       return commandDemVerify(rest);
     default:
       throw new UsageError(
-        `unknown command ${JSON.stringify(command ?? '')} — plan | explode | glyph-plan | glyph-combinations | verify-glyphs | upload-plan | dem-mirror | dem-verify`,
+        `unknown command ${JSON.stringify(command ?? '')} — assets | plan | explode | glyph-plan | glyph-combinations | verify-glyphs | upload-plan | dem-mirror | dem-verify`,
       );
   }
 }
