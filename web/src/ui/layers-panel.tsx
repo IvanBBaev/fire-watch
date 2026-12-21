@@ -13,6 +13,8 @@
 import { signal } from '@preact/signals';
 import type { ComponentType } from 'preact';
 
+import { servesFixtures } from '../core/config.js';
+
 import {
   formatDateSofia,
   formatShortDateTimeSofia,
@@ -255,7 +257,8 @@ function ViirsQuietNote() {
 }
 
 export function LayersPanel() {
-  const { messages, locale, clock, serverNow } = useApp();
+  const { messages, locale, clock, serverNow, config } = useApp();
+  const showPasses = servesFixtures(config);
   const open = layersPanelOpen.value;
   const chosen = chosenOverlays.value;
   const statuses = overlayStatus.value;
@@ -274,6 +277,7 @@ export function LayersPanel() {
       <fieldset class="layers-group">
         <legend class="layers-group-title">{messages.layers.overlaysTitle}</legend>
         {OVERLAY_IDS.map((id) => {
+          if (id === 'swaths' && !showPasses) return null;
           const paused =
             playbackActive.value && (id === 'outlines' || id === 'lightning' || id === 'swaths');
           const on = !paused && chosen.includes(id);
@@ -326,7 +330,7 @@ export function LayersPanel() {
           ))
         : null}
       {/* F15: the orbital elements behind the swaths are CelesTrak's (CI-13). */}
-      {swathsChosen.value ? (
+      {showPasses && swathsChosen.value ? (
         <p class="layers-credit">{celestrakCredit(clock, messages)?.text}</p>
       ) : null}
       {/* F18: EUMETSAT Data Policy Art. 6.3 — the credit while the layer is on (CI-13). */}
@@ -337,7 +341,7 @@ export function LayersPanel() {
       {outlinesChosen.value ? (
         <p class="layers-credit">{firmsCreditText(clock, messages)}</p>
       ) : null}
-      <LazySatellitePasses />
+      {showPasses ? <LazySatellitePasses /> : null}
       <MeteoalarmWarnings />
     </section>
   );

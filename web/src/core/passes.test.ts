@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_CONFIG, LIVE_PASSES_URL_TEMPLATE, withDataSource } from './config.js';
+import { DEFAULT_CONFIG, withDataSource } from './config.js';
 import { POLLING_AREA } from './geo/coverage.js';
 import {
   PASS_CELL_DEG,
@@ -101,9 +101,9 @@ describe('passesUrl and the configured template', () => {
     );
   });
 
-  it('serves the fixture by default and the route in live mode', () => {
+  it('drops the fixture without publishing a live pass route', () => {
     expect(DEFAULT_CONFIG.passesUrlTemplate).toBe('/fixtures/passes/sample.json');
-    expect(withDataSource(DEFAULT_CONFIG, 'live').passesUrlTemplate).toBe(LIVE_PASSES_URL_TEMPLATE);
+    expect(withDataSource(DEFAULT_CONFIG, 'live').passesUrlTemplate).toBeUndefined();
   });
 });
 

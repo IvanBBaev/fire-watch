@@ -14,7 +14,10 @@
  */
 
 import { execFile, execFileSync } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -295,6 +298,27 @@ describe.skipIf(!hasDocker)('the API process against real PostGIS', () => {
       const publicMetrics = await fetch(`${off.base}/metrics`, { headers: client('metrics') });
       expect(publicMetrics.status).toBe(404);
     });
+  });
+
+  it('keeps CelesTrak predictions off the public API even with a worker state directory', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'fw-internal-passes-'));
+    try {
+      const live = await boot({
+        ...baseEnv(databaseUrl, await freePort()),
+        FIRE_WATCH_STATE_DIR: dir,
+      });
+      try {
+        for (const path of ['/api/v1/passes/42.75_23.25', '/overlays/passes/swaths.json']) {
+          const response = await fetch(live.base + path);
+          expect(response.status, path).toBe(404);
+          await response.body?.cancel();
+        }
+      } finally {
+        await live.api.close();
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it('runs the polling-only journey behind the web origin contract', async () => {

@@ -77,7 +77,6 @@ import { createHealthServer } from '../adapters/http/health-server.js';
 import type { ProblemLogEntry } from '../adapters/http/problem.js';
 import { createFsFeedStatusStore } from '../adapters/storage/fs-feed-status-store.js';
 import { createFsImageryMeterStore } from '../adapters/storage/fs-imagery-meter-store.js';
-import { createFsPayloadStore } from '../adapters/storage/fs-payload-store.js';
 import {
   createEventLoopLagSampler,
   type EventLoopLagSampler,
@@ -384,19 +383,7 @@ export function wireHealthServer(
     ...(config.stateDir === null
       ? {}
       : { windOverlay: { stateDir: config.stateDir, clock: systemClock, onProblem } }),
-    // F15: the worker's TLE refresh writes the elements under the same state dir.
-    ...(config.stateDir === null
-      ? {}
-      : {
-          passes: {
-            reader: createFsPayloadStore(config.stateDir),
-            clock: systemClock,
-            onProblem,
-            onElementsProblem: (problems: readonly string[]) => {
-              log.note({ passes_elements_unverified: problems });
-            },
-          },
-        }),
+    // R5-BIZ-6: keep the internal TLE refresh off both public prediction routes.
     // F18: the worker's lightning job writes under the same state dir. Registered with the
     // state dir alone: without EUMETSAT credentials no document exists and it answers 503.
     ...(config.stateDir === null

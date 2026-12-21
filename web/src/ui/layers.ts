@@ -367,6 +367,7 @@ export interface OverlayLoaderDeps {
   readonly now: () => number;
   /** Per-overlay URL overrides — the fixtures build points `wind` at a committed file. */
   readonly urls?: Readonly<Partial<Record<OverlayId, string>>> | undefined;
+  readonly allowSwaths?: boolean;
 }
 
 /** The real browser seams; `now` is monotonic — it only ever measures a copy's age. */
@@ -380,6 +381,7 @@ export const browserOverlayLoader = (
     URL.revokeObjectURL(url);
   },
   now: () => clock.monotonicNow(),
+  allowSwaths: urls?.swaths !== undefined,
   urls,
 });
 
@@ -409,6 +411,10 @@ export async function loadOverlay(id: OverlayId, deps: OverlayLoaderDeps): Promi
     return;
   }
   if (id === 'swaths') {
+    if (deps.allowSwaths === false) {
+      setStatus(id, { kind: 'unavailable' });
+      return;
+    }
     await loadSwaths(deps);
     return;
   }

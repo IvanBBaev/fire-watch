@@ -1,10 +1,16 @@
 # CelesTrak — GP orbital elements (satellite-pass predictions)
 
+**Internal only (R5-BIZ-6, 2026-12-21).** The worker may refresh elements.
+The public API does not register cell predictions or swaths, even with a
+state directory. Live map controls omit both. Keep the fixture build private.
+Before enabling public use, record written permission covering predictions
+and footprints and review any cache or mirror serving old responses.
+
 | Field | Value |
 |---|---|
 | Source | CelesTrak General Perturbations (GP) element sets, OMM as JSON: `https://celestrak.org/NORAD/elements/gp.php?CATNR=<norad>&FORMAT=JSON` |
 | Canonical source id (A10) | none — an input to a derived product (pass times), not a detection feed |
-| Used by | `server/src/core/passes/tle-refresh.ts` (fetch every 12 h), `server/src/adapters/celestrak/celestrak-http-client.ts`; derived output `/api/v1/passes/<cell>` (TASKS F15; `docs/DATA-SOURCES.md` §F15) |
+| Used by | `server/src/core/passes/tle-refresh.ts` (fetch every 12 h), `server/src/adapters/celestrak/celestrak-http-client.ts`; internal route implementation `/api/v1/passes/<cell>` (TASKS F15; `docs/DATA-SOURCES.md` §F15) |
 | Licence identifier | **None published** — no licence or terms-of-use page was found (see Open items) |
 | Usage policy retrieved from | https://celestrak.org/NORAD/documentation/gp-data-formats.php |
 | Policy retrieved | 2026-09-30 |
@@ -31,14 +37,14 @@ must be re-checked against the page before being quoted anywhere:
 - **Stop on error:** any non-200 answer writes the halt latch `tle/celestrak/halt.json` and
   no further request is made — across restarts — until an operator reads the reason and
   deletes the file. Redirects are not followed, so a 301 also latches.
-- **No redistribution:** raw elements never leave the server. The public document carries
-  derived pass times, the element epoch and its age only.
+- **No redistribution:** raw elements never leave the server. Predictions and swath
+  footprints stay off the public API pending clearance.
 - **Citation:** requested, not required; see below.
 
 ## Attribution we display
 
-Our chosen form (CelesTrak prescribes no sentence), on `/credits` and in the Layers
-panel's pass section (`credits.ts` id `celestrak`, `required: false`,
+Our chosen form (CelesTrak prescribes no sentence), on `/credits` and in the fixture
+build's pass section (`credits.ts` id `celestrak`, `required: false`,
 `docs/DATA-SOURCES.md` attribution row 25):
 
 `Orbital elements: CelesTrak (celestrak.org)` — hyperlinked to `https://celestrak.org/`.

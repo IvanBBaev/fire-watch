@@ -61,12 +61,8 @@ export interface ClientConfig {
    * mode. Optional so older literal configs still type-check (absent = the API's route).
    */
   readonly windOverlayUrl?: string;
-  /**
-   * The F15 satellite swaths over the polled box: a committed fixture by default, the
-   * API's route in live mode. Optional so older literal configs still type-check (absent =
-   * the API's route).
-   */
-  readonly passSwathsUrl?: string;
+  /** Fixture-only swaths until redistribution is cleared (R5-BIZ-6). */
+  readonly passSwathsUrl?: string | undefined;
   /**
    * The F18 recent lightning flashes: a committed fixture by default, the API's route in
    * live mode. Optional so older literal configs still type-check (absent = the API's route).
@@ -89,12 +85,8 @@ export interface ClientConfig {
    * the badge.
    */
   readonly cemsActivationsUrl?: string;
-  /**
-   * The F15 satellite-pass document for one grid cell: `{cell}` is replaced with the cell id.
-   * The default is one committed fixture (no `{cell}`, so every cell reads the same file);
-   * live mode is the API's route. Optional so older literal configs still type-check.
-   */
-  readonly passesUrlTemplate?: string;
+  /** Fixture-only pass predictions. */
+  readonly passesUrlTemplate?: string | undefined;
   /**
    * V2-A1 playback: one history window, `{range}` being `24h`, `3d` or `7d`. Committed
    * fixtures by default, the API's route in live mode. Optional; absent uses the API's route.
@@ -241,9 +233,6 @@ export function withLocalTiles(
  */
 export const LIVE_DETECTIONS_URL_TEMPLATE = '/api/v1/events/{id}/detections';
 
-/** The API's satellite-pass route (`server/src/adapters/http/passes-route.ts`). */
-export const LIVE_PASSES_URL_TEMPLATE = '/api/v1/passes/{cell}';
-
 /** The API's playback history route (`server/src/adapters/http/history-route.ts`). */
 export const LIVE_HISTORY_URL_TEMPLATE = '/api/v1/history?range={range}';
 /** The API's MeteoAlarm warnings route (`server/src/adapters/http/meteoalarm-overlay-route.ts`). */
@@ -262,12 +251,12 @@ export function withDataSource(config: ClientConfig, source: DataSource): Client
     snapshotUrl: '/snapshot.json',
     detectionsUrlTemplate: LIVE_DETECTIONS_URL_TEMPLATE,
     windOverlayUrl: '/overlays/wind/latest.json',
-    passSwathsUrl: '/overlays/passes/swaths.json',
+    passSwathsUrl: undefined,
     lightningOverlayUrl: '/overlays/lightning/recent.json',
     lightningContextUrlTemplate: '/api/v1/events/{id}/lightning-context',
     fireOutlineOverlayUrl: '/overlays/outlines/active.json',
     cemsActivationsUrl: '/overlays/cems/activations.json',
-    passesUrlTemplate: LIVE_PASSES_URL_TEMPLATE,
+    passesUrlTemplate: undefined,
     historyUrlTemplate: LIVE_HISTORY_URL_TEMPLATE,
     meteoalarmUrl: LIVE_METEOALARM_URL,
     outlineSeriesUrlTemplate: OUTLINE_SERIES_URL_TEMPLATE, // V3-P3

@@ -30,6 +30,7 @@ import {
   resetOverlaysForTest,
   setLayersPanelOpen,
   setOverlays,
+  browserOverlayLoader,
   swathsChosen,
 } from './layers.js';
 import { nearestPasses } from './pass-swaths-option.js';
@@ -115,7 +116,7 @@ describe('loading the swath layer', () => {
     expect(passSwathsPayload.value).toEqual(FIXTURE);
   });
 
-  it('follows the configured URL: the committed fixture, or the live route', async () => {
+  it('loads only the fixture and ignores a saved swath choice in live mode', async () => {
     const requested: string[] = [];
     await loadOverlay('swaths', {
       ...deps(fixtureAnswer, requested),
@@ -123,7 +124,11 @@ describe('loading the swath layer', () => {
     });
     expect(requested).toEqual(['/fixtures/passes/swaths.json']);
     expect(DEFAULT_CONFIG.passSwathsUrl).toBe('/fixtures/passes/swaths.json');
-    expect(withDataSource(DEFAULT_CONFIG, 'live').passSwathsUrl).toBe(OVERLAY_URLS.swaths);
+    expect(withDataSource(DEFAULT_CONFIG, 'live').passSwathsUrl).toBeUndefined();
+    const browser = browserOverlayLoader({ monotonicNow: () => 0 }, {});
+    await loadOverlay('swaths', { ...browser, fetch: deps(fixtureAnswer, requested).fetch });
+    expect(requested).toEqual(['/fixtures/passes/swaths.json']);
+    expect(overlayStatus.value.swaths.kind).toBe('unavailable');
   });
 
   it('is unavailable, and draws nothing, for an error or a body it cannot draw', async () => {

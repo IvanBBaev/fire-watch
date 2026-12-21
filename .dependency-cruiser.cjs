@@ -15,6 +15,13 @@ const { entries, support, exceptions } = require('./scripts/server-modules.cjs')
 module.exports = {
   forbidden: [
     {
+      name: 'firesat-evaluation-only',
+      severity: 'error',
+      comment: 'R5-BIZ-6: no runtime consumer of the reserved FireSat adapter.',
+      from: { pathNot: ['^server/src/adapters/firesat/', '[.]test[.]tsx?$'] },
+      to: { path: '^server/src/adapters/firesat/' },
+    },
+    {
       name: 'no-circular',
       severity: 'error',
       comment: 'A cycle makes initialization order load-bearing and replay order fragile.',

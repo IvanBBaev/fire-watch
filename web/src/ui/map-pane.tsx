@@ -15,7 +15,7 @@ import { useLocation } from 'preact-iso';
 import type { MapCamera } from '../core/geo/viewport.js';
 import { scopePredicate } from '../core/filter/event-filter.js';
 import { ageCutoffMs } from '../core/time/age-filter.js';
-import { LIVE_HISTORY_URL_TEMPLATE } from '../core/config.js';
+import { LIVE_HISTORY_URL_TEMPLATE, servesFixtures } from '../core/config.js';
 import type { EffisOverlayDraw, MapController } from '../core/types.js';
 import { mapCornerAttribution } from './logic/credits.js';
 import { eventPath } from './logic/event-resolution.js';
@@ -101,7 +101,7 @@ export function MapPane({ selectedId }: { readonly selectedId: string | null }) 
   const replaying = playbackActive.value;
   // The F15 swaths, re-decided recent/next once a minute against the server clock.
   const liveSwathDraw = useSwathDraw();
-  const swathDraw = replaying ? null : liveSwathDraw;
+  const swathDraw = replaying || !servesFixtures(config) ? null : liveSwathDraw;
   const swathDrawRef = useRef(swathDraw);
   swathDrawRef.current = swathDraw;
   // The F18 lightning flashes, re-classed by age once a minute against the server clock.
@@ -305,10 +305,10 @@ export function MapPane({ selectedId }: { readonly selectedId: string | null }) 
       }),
     [],
   );
-  // The fixtures build reads wind, swaths and lightning from committed files; live reads the API's routes.
+  // Swaths are fixture-only, including when a saved URL requests the layer.
   const overlayUrls = {
     wind: config.windOverlayUrl ?? OVERLAY_URLS.wind,
-    swaths: config.passSwathsUrl ?? OVERLAY_URLS.swaths,
+    ...(servesFixtures(config) ? { swaths: config.passSwathsUrl ?? OVERLAY_URLS.swaths } : {}),
     lightning: config.lightningOverlayUrl ?? OVERLAY_URLS.lightning,
     outlines: config.fireOutlineOverlayUrl ?? OVERLAY_URLS.outlines,
   };
