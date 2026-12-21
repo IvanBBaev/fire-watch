@@ -17,8 +17,8 @@
 ## How claims are cited
 
 Every statement about what the system stores cites where it comes from, in the form
-`server/db/migrations/<file>.sql:<line>` or a source path. Line numbers are those of the
-migrations as of 2026-09-24 (migrations 001–012). A statement without a citation is a
+`server/db/migrations/<file>.sql:<line>` or a source path. The original column references cover 001–012. The 2026-12-21 inventory
+checks the migrations present through 062, including the gap after 036. A statement without a citation is a
 position or a plan, not a fact about the system.
 
 Short names used throughout:
@@ -30,23 +30,28 @@ Short names used throughout:
 - **Erasure plan** — `server/src/core/erasure/erasure-plan.ts` (`erasure_plan_v9`).
 - **Export schema** — `server/src/core/account-export/export-schema.ts` (`account_export_v1`).
 
-## What the code already guarantees
+## Implementation scope on 2026-12-21
 
-- **One list of personal tables.** The `personal` backup class (`table_backup_class`,
-  `server/db/migrations/001_initial_schema.sql:47`), the erasure plan and the export schema
-  cover the same ten tables. A unit test (`server/src/adapters/db/pg-account-export.test.ts`)
-  holds the export statements to the erasure plan. An integration test
-  (`server/src/adapters/db/pg-account-export.integration.test.ts`) holds both to the live
-  schema: every column of every personal table is either exported or withheld with a reason.
-  A new personal column therefore cannot ship without appearing in this RoPA's source list.
-- **Erasure** is implemented (`server/src/core/erasure/erase-account.ts`); the ledger is
-  `erasure_requests` (`server/db/migrations/010_account_erasure.sql:106`).
-- **Export** (Art. 15/20) is implemented but **not mounted**
-  (`server/src/adapters/http/account-export-route.ts`). No user can sign in until the mailer
-  is live, so no personal data is collected in production today.
+- [RoPA §3](ropa.md) maps 15 account tables and eight staff tables. The
+  `personal` backup class spans both. The account export and erasure plan
+  share the account subset. Staff offboarding has its own lifecycle.
+  See `server/src/adapters/db/pg-account-export.integration.test.ts` and
+  `ERASURE_OUT_OF_SCOPE` in the erasure plan.
+- `server/src/app/auth-wiring.ts` registers rate-limited export when the
+  zone service and cipher are available. The webhook surface separately
+  requires a sealer. Route registration does not establish deployment.
+- [RoPA §4](ropa.md) distinguishes scheduled purges from retention proposals.
+  Verify production execution, backup expiry and contracts before sign-off.
 
-## Status
+## Notice text for review
 
-Accounts, zones and alerts are **not live**. No production database has run migrations
-005–012 yet. This set exists so that the v1 gate (09 §1, [GATE-v1]) is not blocked on paperwork
-when the code is ready.
+> When your browser loads the base map, OpenFreeMap (tiles.openfreemap.org)
+> receives your IP address and requests for the area you view. When you
+> compare satellite images, your browser requests tiles from NASA GIBS
+> (gibs.earthdata.nasa.gov). Those requests also identify the imagery date.
+> If Esri World Imagery is enabled and you select it, Esri receives your
+> IP address and requests for the area you view.
+
+Check against the deployed style and browser network trace before publishing
+either language. The current [recipient inventory](dpa-inventory.md) separates
+the allowed GIBS and OpenFreeMap origins from conditional Esri access.

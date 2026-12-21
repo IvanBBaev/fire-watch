@@ -26,7 +26,7 @@ posture (05 §5.3.4).
 | Element            | Description                                                                                                  |
 | ------------------ | ------------------------------------------------------------------------------------------------------------ |
 | Nature             | A user signs in by magic link, draws a zone (a centre and radius, 2–30 km), and chooses channels (Web Push, e-mail, Telegram). A worker matches fire events against zones and sends alerts. |
-| Scope              | Ten tables (the `personal` backup class): see [ropa.md](ropa.md) §3.                                          |
+| Scope              | 15 account and eight staff tables in the `personal` backup class: see [ropa.md](ropa.md) §3.                                          |
 | Context            | Free public fire map; accounts and alerts are the v1 feature. Users expect alerts, not tracking.             |
 | Purposes           | Deliver the alerts the user configured (6(1)(b)); keep evidence of what was sent (6(1)(f)).                   |
 | Recipients         | See [dpa-inventory.md](dpa-inventory.md).                                                                     |
@@ -51,10 +51,11 @@ posture (05 §5.3.4).
    - the browser's push service, RFC 8291 encrypted
      (`server/src/adapters/alerts/channels/web-push/encrypt.ts`);
    - the Telegram Bot API (`server/src/adapters/alerts/channels/telegram/telegram-channel.ts`).
-5. **Retention.** After 24 months an outbox row is pseudonymized in place: the zone and
+5. **Retention policy (jobs unarmed).** The 24-month target is pseudonymization in place: the zone and
    subscription links are removed and zone-derived parameters are dropped. The row is then
    kept to 5 years (001:511–512).
-6. **Erasure.** A single transaction deletes zones, states, shadow rows, confirmations,
+6. **Erasure.** A single transaction removes preferences, webhook attempts and endpoints,
+   decision and digest logs, zones, states, shadow rows, confirmations,
    subscriptions, sessions and link requests. It pseudonymizes the outbox, tombstones the
    account and writes a ledger row (`server/src/core/erasure/erasure-plan.ts`). Triggers
    refuse any later write under the erased account (010:56–103).
@@ -122,6 +123,43 @@ Likelihood (L) and severity (S) are rated before controls, then the residual lev
 Prior consultation (Art. 36) is **not expected**: no residual risk remains high (05 §5.3.4;
 09 §5.7).
 
+### 5.1 Webhook recipients (P12, D14)
+
+The endpoint URL can identify a tenant or contain sensitive path components.
+A recipient can associate a delivery time and rendered alert with an account
+or place. A forwarded copy may persist after the sender deletes its own
+delivery record. See `server/src/core/webhooks/webhook-payload.ts` and
+[RoPA §3.14](ropa.md). A signature does not establish who operates the URL.
+
+Before enabling an integration, test the destination with a ping, inspect
+the rendered fields and verify that logs omit URLs and signing material.
+Record who determines the purpose and how the recipient handles deletion,
+access and forwarding. **⚖ LEGAL:** assess the role for each arrangement.
+Keep an unreviewed integration disabled. A 30-day local attempt history
+cannot bound the recipient's storage.
+
+### 5.2 Staff identity and attribution (P11)
+
+An operator's email, role, IP, authentication times and incident history
+can reveal work patterns. Joining contributor IDs to public incident
+versions can identify an author even after access is removed. A stolen
+session or pending enrollment could also let someone act in that name.
+
+Trace offboarding against [RoPA §3.13](ropa.md), including removal of active
+sessions, factors and the enrollment grant. Verify a disabled member cannot
+resume an existing session. Review contributor links and audit access
+separately. The 24-month audit target still needs an execution record
+([LIA-6](lia.md)). Confirm a staff access-request path outside the consumer
+account export. Residual risk and acceptable retention await review.
+
+### 5.3 Browser and telemetry recipients
+
+Check a clean browser trace for base tiles, the before/after comparison and
+optional imagery separately. Requests expose a viewport even without a saved
+watch zone. Match the deployed origins to the [notice draft](README.md).
+Inspect metrics labels and sample error events for location or account
+identifiers before enabling external collection (D11–D13).
+
 ## 6. Positions in the self-serve export that need review
 
 The export (`account_export_v1`) lists every withheld column, with its reason, inside the
@@ -141,7 +179,8 @@ document itself. These positions are engineering's choices:
 1. Arm the retention jobs, or record why not ([ropa.md](ropa.md) §7).
 2. Encrypt channel endpoints at rest (R4), or accept the risk in writing.
 3. Write the restore-replay runbook for the erasure ledger (R8).
-4. Rate-limit the export route and mount it with auth (currently it is unregistered).
+4. Verify authenticated export and its rate limit on the configured host
+   (`server/src/app/auth-wiring.ts` registers both with the zone service).
 5. Privacy policy that names every recipient in [dpa-inventory.md](dpa-inventory.md),
    including the viewport leak (05 §5.3.6) and Telegram (09 §5.3).
 6. Choose the DB host in an EU region and sign its DPA.
@@ -152,8 +191,8 @@ Extend or redo this DPIA before shipping any of the following:
 
 - crowdsourced geotagged photos (09 §5.7, §8);
 - a new alert channel (Viber, SMS);
-- B2B recipients registered by a customer, where the role flips to processor and an
-  Art. 28 template is needed (09 §5.7, §10 Q12);
+- B2B recipients registered by a customer, where counsel needs to assess the role
+  and potential agreement (09 §5.7, §10 Q12);
 - any "everyone in this area" broadcast (05 §5.3.3);
 - analytics of any kind that touches accounts.
 

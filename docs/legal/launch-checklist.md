@@ -43,9 +43,9 @@ Status legend:
 | V11  | DPIA before v1 (§5.7; risk 5)                                         | [dpia.md](dpia.md), sign-off table empty                                                                    | DRAFT ⚖ |
 | V12  | Processor DPAs signed (Art. 28)                                       | [dpa-inventory.md](dpa-inventory.md) §3, all unchecked                                                      | FOUNDER |
 | V13  | Breach runbook + КЗЛД 72 h templates (05 §5.3.7)                      | [breach-runbook.md](breach-runbook.md); BG texts are skeletons                                              | DRAFT ⚖ |
-| V14  | Right of access / portability (Art. 15, 20)                           | `server/src/adapters/http/account-export-route.ts`: built, **not registered** (waits on I1 auth + mailer)   | BUILT |
+| V14  | Right of access / portability (Art. 15, 20)                           | `server/src/app/auth-wiring.ts` registers rate-limited export with the zone service. Verify behind live auth.   | BUILT |
 | V15  | Right to erasure (Art. 17)                                            | `server/src/core/erasure/erase-account.ts` (TASKS I4). Grace period and restore-replay runbook still open   | BUILT |
-| V16  | Retention enforced (05 §5.3.3)                                        | Outbox pseudonymization jobs are **unarmed** until ratified (`server/src/app/worker.ts:34`); several purges are not built ([ropa.md](ropa.md) §7) | OPEN / FOUNDER |
+| V16  | Retention enforced (05 §5.3.3)                                        | Verify six configured daily targets on host. Outbox and staff audit schedules remain open ([ropa.md](ropa.md) §§4, 7). | OPEN / FOUNDER |
 | V17  | Evidence file: dispatch and provenance logs (§3.6; risk 2; Q5)        | `alert_outbox` send log (001), [lia.md](lia.md) LIA-2                                                       | BUILT ⚖ |
 | V18  | Never-all-clear invariant (risk 2)                                    | `server/db/migrations/001_initial_schema.sql:461–463`                                                      | DONE |
 | V19  | Double opt-in on channels (05 §5.3)                                   | `012_channel_opt_in.sql`, TASKS I3 (built, not ticked)                                                      | BUILT |

@@ -51,3 +51,16 @@ The primary basis is compliance (Art. 17 together with Art. 5(2) accountability)
 | Necessity   | A restore inside the 28-day window would otherwise resurrect the account. The ledger stores only `sha256(account id)`, timestamps and counts (010:106–119). |
 | Balancing   | The hash links to nothing live. The rows are purgeable after the 30-day horizon through `purge_erasure_ledger` (010:123). |
 | Result      | Applies. **FOUNDER DECISION**: the purge age (the proposal is horizon + 30 days), and the backup class, which is `personal` today (010:170). |
+
+## LIA-6 — Staff audit and contributor retention (RoPA P11)
+
+| Test | Assessment for review |
+| --- | --- |
+| Purpose | Reconstruct who changed or approved an incident entry, investigate account misuse and distinguish edits from publication. |
+| Necessity | The public text alone cannot attribute a disputed edit. Contributor links provide attribution. The audit trail also records actions and state hashes. Assess separately whether full IP addresses are needed beyond initial investigation. |
+| Balancing | Named actions and timestamps can reveal shifts and working patterns. Restrict review to incident investigation, log access, exclude productivity scoring and explain the scope to staff. Consider a shorter IP window and a separate end date for contributor links. |
+| Retention | The proposed audit limit is 24 months. `026_staff_plane_and_incident_log.sql` defines a bounded purge function, but the daily account purge does not call it. Disabling a member retains their record, audit trail and contributor links. The outbox period in LIA-3 does not set these periods. |
+| Open | **FOUNDER DECISION / ⚖ LEGAL** Review the purpose, IP minimization, access roles and each retention window. Assign a purge owner and verify oldest retained dates before promising a deletion deadline. |
+
+Sources: `server/src/core/erasure/erasure-plan.ts`,
+`server/src/core/erasure/purge-plan.ts` and [RoPA §3.13](ropa.md).
