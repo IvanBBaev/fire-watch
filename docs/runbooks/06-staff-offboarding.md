@@ -94,8 +94,22 @@ live role set, so a dropped role stops working on the next request.
    member signs in with a recovery code, enrolls a new factor, then removes the old
    one. Without a recovery code: **off-board**, then **re-admit** (§2) with the
    member's roles. They come back with no second factor; their next primary sign-in
-   opens a pending session from which they enroll a fresh one, as a new member would.
+   opens a pending session. Follow the first enrollment procedure below.
    The member row and email stay the same, so the trail stays theirs.
+
+#### First enrollment and re-admission
+
+A verified admin calls `POST /api/v1/staff/members/:staffId/enrollment-code` for
+a different member with no factors. Verify the recipient independently and give
+them the single-use code over a separate channel from their primary sign-in.
+Never put it in a ticket, URL or log. It expires in 24 hours. Issuing another
+invalidates the previous unused code. Disabling the member clears it.
+
+Include `enrollment_code` in the JSON body when starting TOTP enrollment or
+requesting a WebAuthn registration challenge. This consumes the code. Complete
+the challenge in the same session within five minutes. If abandoned, wait for
+that window to end before requesting a fresh code. The first admin must use
+the offline bootstrap ceremony. The web endpoint cannot authorize itself.
 
 ### 3.4 Suspected compromise
 

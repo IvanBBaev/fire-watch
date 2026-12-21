@@ -102,7 +102,8 @@ describe('usableChallenge', () => {
 
 describe('mayEnrollSecondFactor', () => {
   it('lets a pending session enroll only the first factor', () => {
-    expect(mayEnrollSecondFactor('pending_second_factor', 0)).toBe(true);
+    expect(mayEnrollSecondFactor('pending_second_factor', 0)).toBe(false);
+    expect(mayEnrollSecondFactor('pending_second_factor', 0, true)).toBe(true);
     expect(mayEnrollSecondFactor('pending_second_factor', 1)).toBe(false);
     expect(mayEnrollSecondFactor('verified', 3)).toBe(true);
     expect(mayEnrollSecondFactor('expired', 0)).toBe(false);

@@ -28,6 +28,7 @@ import { hashEntityState } from '../../core/staff/staff-audit.js';
 import { STAFF_SESSION_POLICY } from '../../core/staff/staff-session-policy.js';
 import {
   beginTotpEnrollment,
+  issueStaffEnrollmentCode,
   finishTotpEnrollment,
   startStaffSession,
   useTotpCode,
@@ -319,11 +320,60 @@ describe.skipIf(!dockerAvailable())('staff TOTP sign-in, removal and off-boardin
     ).toEqual({ kind: 'not_found' });
   });
 
+  it('binds the code to a member, replaces it, expires it and admits a single concurrent claimant', async () => {
+    const actorId = await fixture.newMember(['admin']);
+    const id = await fixture.newMember();
+    const other = await fixture.newMember();
+    const issue = async () => {
+      const { hash } = deps.tokens.mint();
+      expect(await staff.issueEnrollmentCode(id, hash, AT + 86400000, { actorId, at: AT })).toBe(
+        true,
+      );
+      return hash;
+    };
+    const previous = await issue();
+    const current = await issue();
+    const take = (target: string, hash: Uint8Array, at = AT) =>
+      staff.consumeEnrollmentCode(target, hash, at, at + 300000);
+    expect(await take(id, previous)).toBe(false);
+    expect(await take(other, current)).toBe(false);
+    expect(await take(id, current, AT + 86400000)).toBe(false);
+    const results = await Promise.all([take(id, current), take(id, current)]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(await staff.issueEnrollmentCode(id, previous, AT + 86400000, { actorId, at: AT })).toBe(
+      false,
+    );
+    expect(await fixture.auditActions(id)).toEqual([
+      'staff.manage',
+      'staff.manage',
+      'staff.manage',
+    ]);
+  });
+
+  it('does not restore an outstanding grant on re-admission', async () => {
+    const actorId = await fixture.newMember(['admin']);
+    const id = await fixture.newMember();
+    const { hash } = deps.tokens.mint();
+    expect(await staff.issueEnrollmentCode(id, hash, AT + 86400000, { actorId, at: AT })).toBe(
+      true,
+    );
+    await staff.offboardMember(id, { actorId, at: AT + 1 });
+    expect(await staff.readmitMember(id, ['editor'], { actorId, at: AT + 2 })).toEqual({
+      kind: 'readmitted',
+    });
+    expect(await staff.consumeEnrollmentCode(id, hash, AT + 3, AT + 300000)).toBe(false);
+  });
+
   it('enrolls TOTP through the challenge slot and signs in with it afterwards', async () => {
     const id = await fixture.newMember();
     const enrollDeps = { ...deps, recoveryCodes: createStaffRecoveryCodes() };
     const session = await pendingSession(id);
-    const begun = await beginTotpEnrollment(enrollDeps, session, AT);
+    const admin = await fixture.newMember(['admin']);
+    const actor = { staffId: admin, roles: ['admin'], secondFactorVerified: true } as const;
+    const grant = await issueStaffEnrollmentCode(deps, actor, id, { at: AT });
+    if (grant.kind !== 'issued') throw new Error('no enrollment grant');
+    const begun = await beginTotpEnrollment(enrollDeps, session, AT, grant.code);
+    expect((await beginTotpEnrollment(enrollDeps, session, AT, grant.code)).kind).toBe('refused');
     if (begun.kind !== 'secret') throw new Error('no secret issued');
     const { rows: parked } = await pool.query<{ purpose: string; key_id: string; len: number }>(
       `SELECT challenge_purpose AS purpose, challenge_key_id AS key_id,

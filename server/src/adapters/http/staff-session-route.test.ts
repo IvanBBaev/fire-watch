@@ -39,7 +39,7 @@ afterEach(async () => {
  * A member with a TOTP factor ('123456' is the current code) and a passkey (id `[7]`)
  * whose ceremony the fake never accepts.
  */
-async function build() {
+async function build(firstEnrollment = false) {
   const clock = new VirtualClock('2026-10-27T08:00:00Z');
   let tokenSeq = 0;
   let lastStep: number | null = null;
@@ -121,8 +121,11 @@ async function build() {
           ? { staffId, email: 'a@example.org', displayName: 'A', roles: [], disabled: false }
           : null,
       ),
-    countSecondFactors: () => Promise.resolve(2),
-    listWebAuthnCredentials: () => Promise.resolve([{ credentialId: new Uint8Array([7]) }]),
+    countSecondFactors: () => Promise.resolve(firstEnrollment ? 0 : 2),
+    consumeEnrollmentCode: (id: string, hash: Uint8Array) =>
+      Promise.resolve(id === STAFF && hex(hash) === hex(encode('approved'))),
+    listWebAuthnCredentials: () =>
+      Promise.resolve(firstEnrollment ? [] : [{ credentialId: new Uint8Array([7]) }]),
     // Any other id is unknown; `[7]` fails its ceremony.
     findWebAuthnCredential: (id: Uint8Array) =>
       Promise.resolve(
@@ -215,6 +218,20 @@ function setCookie(response: { headers: Record<string, unknown> }): string {
 const tokenOf = (cookie: string) => /^fw_staff=([^;]*);/.exec(cookie)?.[1];
 
 describe('staff session routes', () => {
+  it('requires an out-of-band grant before a pending session can start first enrollment', async () => {
+    const { call, token, challenges } = await build(true);
+    const path = '/webauthn/challenge';
+    expect((await call(token, 'POST', '/totp/enrollment')).statusCode).toBe(403);
+    expect((await call(token, 'POST', path, { purpose: 'register' })).statusCode).toBe(403);
+    expect(challenges.size).toBe(0);
+    const allowed = await call(token, 'POST', path, {
+      purpose: 'register',
+      enrollment_code: 'approved',
+    });
+    expect(allowed.statusCode).toBe(200);
+    expect(challenges.size).toBe(1);
+  });
+
   it('reads a pending session, then elevates it with a TOTP code and rotates the cookie', async () => {
     const { call, token } = await build();
     const before = await call(token, 'GET', '');

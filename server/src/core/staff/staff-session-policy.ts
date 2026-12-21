@@ -33,6 +33,7 @@ export const STAFF_SESSION_POLICY = {
   secondFactorWindowMs: 10 * MINUTE_MS,
   idleMs: 30 * MINUTE_MS,
   absoluteMs: 12 * HOUR_MS,
+  enrollmentCodeTtlMs: 24 * HOUR_MS,
   challengeTtlMs: 5 * MINUTE_MS,
   maxSecondFactorFailures: 5,
 } as const;
@@ -142,15 +143,18 @@ export function usableChallenge(
 
 /**
  * Enrolling a factor needs a verified session — except the very first one: a member with
- * no second factor at all enrolls it from the pending session, and that enrollment is
+ * no second factor needs a code-authorized pending challenge, and that enrollment is
  * what verifies the session. Anyone else adding a key must prove the factor they have.
  */
 export function mayEnrollSecondFactor(
   state: StaffSessionState,
   existingSecondFactors: number,
+  authorizedFirstEnrollment = false,
 ): boolean {
   if (state === 'verified') return true;
-  return state === 'pending_second_factor' && existingSecondFactors === 0;
+  return (
+    state === 'pending_second_factor' && existingSecondFactors === 0 && authorizedFirstEnrollment
+  );
 }
 
 export type StaffChangeDecision =

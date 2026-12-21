@@ -155,6 +155,20 @@ export interface StaffStore {
    */
   countSecondFactors(staffId: string): Promise<number>;
 
+  issueEnrollmentCode(
+    staffId: string,
+    hash: Uint8Array,
+    expiresAt: EpochMs,
+    context: StaffActionContext,
+  ): Promise<boolean>;
+  /** Claim one live code, reserving the pending ceremony until its challenge expires. */
+  consumeEnrollmentCode(
+    staffId: string,
+    hash: Uint8Array,
+    at: EpochMs,
+    challengeUntil: EpochMs,
+  ): Promise<boolean>;
+
   /**
    * Removes one of `staffId`'s credentials, ends the sessions it let in (migration 029) and
    * audits `staff.second_factor_removed`, in one transaction under the member's row lock.

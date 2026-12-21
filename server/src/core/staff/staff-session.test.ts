@@ -139,6 +139,8 @@ function world(
           ? { staffId, email: 'a@example.org', displayName: 'A', roles: [], disabled: false }
           : null,
       ),
+    consumeEnrollmentCode: (_id: string, hash: Uint8Array) =>
+      Promise.resolve(hex(hash) === hex(new TextEncoder().encode('approved'.padEnd(32, '.')))),
     countSecondFactors: () => Promise.resolve(options.factors ?? credentials.length),
     listWebAuthnCredentials: () => Promise.resolve(credentials),
     findWebAuthnCredential: (id: Uint8Array) =>
@@ -299,6 +301,23 @@ const assertion = {
 };
 
 describe('staff session flows', () => {
+  it('denies both first enrollment paths without an authorized code', async () => {
+    const { deps, totp, challenges, calls } = world({ factors: 0, credential: false });
+    const session = await pendingSession(deps);
+    for (const code of [undefined, 'wrong']) {
+      expect(await beginWebAuthn(deps, session, 'webauthn.register', AT, code)).toEqual({
+        kind: 'refused',
+        reason: 'not_allowed',
+      });
+      expect(await beginTotpEnrollment({ ...deps, totp }, session, AT, code)).toEqual({
+        kind: 'refused',
+        reason: 'not_allowed',
+      });
+    }
+    expect(challenges.size).toBe(0);
+    expect(calls).toEqual([]);
+  });
+
   it('withholds the token when off-boarding wins the session insert race', async () => {
     const { deps } = world();
     const sessions = { ...deps.sessions, insert: () => Promise.resolve(false) };
@@ -354,7 +373,7 @@ describe('staff session flows', () => {
     ).toEqual({ kind: 'refused', reason: 'challenge_expired' });
     const fresh = world({ factors: 0, credential: false });
     const pending = await pendingSession(fresh.deps);
-    await beginWebAuthn(fresh.deps, pending, 'webauthn.register', AT);
+    await beginWebAuthn(fresh.deps, pending, 'webauthn.register', AT, 'approved');
     expect(await finishWebAuthnAssertion(fresh.deps, pending, assertion, { at: AT })).toEqual({
       kind: 'refused',
       reason: 'wrong_purpose',
@@ -375,7 +394,9 @@ describe('staff session flows', () => {
   it('enrolls the first key from a pending session, prints codes and elevates', async () => {
     const { deps, calls } = world({ factors: 0, credential: false });
     const session = await pendingSession(deps);
-    expect((await beginWebAuthn(deps, session, 'webauthn.register', AT)).kind).toBe('challenge');
+    expect((await beginWebAuthn(deps, session, 'webauthn.register', AT, 'approved')).kind).toBe(
+      'challenge',
+    );
     const result = await finishWebAuthnRegistration(
       deps,
       session,
@@ -389,7 +410,7 @@ describe('staff session flows', () => {
   it('does not let a pending session add a second key', async () => {
     const { deps } = world({ factors: 1 });
     const session = await pendingSession(deps);
-    expect(await beginWebAuthn(deps, session, 'webauthn.register', AT)).toEqual({
+    expect(await beginWebAuthn(deps, session, 'webauthn.register', AT, 'approved')).toEqual({
       kind: 'refused',
       reason: 'not_allowed',
     });
@@ -595,7 +616,7 @@ describe('TOTP enrollment', () => {
   it('enrolls a first factor from a pending session, prints codes and elevates', async () => {
     const { deps, calls, totp, challenges } = world({ factors: 0, credential: false });
     const session = await pendingSession(deps);
-    const begun = await beginTotpEnrollment({ ...deps, totp }, session, AT);
+    const begun = await beginTotpEnrollment({ ...deps, totp }, session, AT, 'approved');
     expect(begun.kind === 'secret' ? begun.secret : null).toBe('JBSWY3DPEHPK3PXP');
     expect(begun.kind === 'secret' ? begun.otpauthUri : '').toContain('a%40example.org');
     const parked = challenges.get(session.id);
@@ -622,7 +643,7 @@ describe('TOTP enrollment', () => {
   it('keeps the pending secret after a wrong code and does not count it', async () => {
     const { deps, calls, totp, challenges } = world({ factors: 0, credential: false });
     const session = await pendingSession(deps);
-    await beginTotpEnrollment({ ...deps, totp }, session, AT);
+    await beginTotpEnrollment({ ...deps, totp }, session, AT, 'approved');
     const parked = challenges.get(session.id);
     for (const code of ['999999', '12ab']) {
       expect(
@@ -654,7 +675,7 @@ describe('TOTP enrollment', () => {
   it('refuses a pending session of a member who already has a factor', async () => {
     const { deps, totp, challenges } = world();
     const session = await pendingSession(deps);
-    expect(await beginTotpEnrollment({ ...deps, totp }, session, AT)).toEqual({
+    expect(await beginTotpEnrollment({ ...deps, totp }, session, AT, 'approved')).toEqual({
       kind: 'refused',
       reason: 'not_allowed',
     });
@@ -668,13 +689,13 @@ describe('TOTP enrollment', () => {
       kind: 'refused',
       reason: 'no_challenge',
     });
-    await beginTotpEnrollment({ ...deps, totp }, session, AT);
+    await beginTotpEnrollment({ ...deps, totp }, session, AT, 'approved');
     const late = AT + STAFF_SESSION_POLICY.challengeTtlMs;
     expect(await finishTotpEnrollment({ ...deps, totp }, session, '123456', { at: late })).toEqual({
       kind: 'refused',
       reason: 'challenge_expired',
     });
-    await beginWebAuthn(deps, session, 'webauthn.register', AT);
+    await beginWebAuthn(deps, session, 'webauthn.register', AT, 'approved');
     expect(await finishTotpEnrollment({ ...deps, totp }, session, '123456', { at: AT })).toEqual({
       kind: 'refused',
       reason: 'wrong_purpose',

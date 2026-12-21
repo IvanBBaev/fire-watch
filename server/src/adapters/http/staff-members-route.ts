@@ -4,6 +4,7 @@
  *
  *   * `DELETE /:staffId/webauthn/:credentialId` — remove a passkey (base64url id).
  *   * `DELETE /:staffId/totp`                   — remove the TOTP factor.
+ *   * `POST /:staffId/enrollment-code`          — authorize one first enrollment.
  *   * `POST /:staffId/disable`                  — disable a member, ending their sessions.
  *   * `POST /:staffId/offboard`                 — runbook 06 §3: take everything away.
  *   * `POST /:staffId/readmit`                  — `{roles}`: runbook 06 §3.3.
@@ -19,11 +20,13 @@
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
+import type { AuthTokens } from '../../core/ports/auth-stores.js';
 import type { Clock } from '../../core/ports/clock.js';
 import type { StaffStore } from '../../core/ports/staff-stores.js';
 import { isStaffRole, type StaffPrincipal, type StaffRole } from '../../core/staff/staff-policy.js';
 import {
   disableStaffMember,
+  issueStaffEnrollmentCode,
   offboardStaffMember,
   readmitStaffMember,
   removeStaffTotpFactor,
@@ -107,6 +110,7 @@ export const STAFF_MEMBERS_PROBLEMS: readonly CodedProblemSpec[] = [
 ];
 
 export interface StaffMembersRouteDeps {
+  readonly tokens: AuthTokens;
   readonly authenticate: StaffAuthenticator;
   readonly staff: StaffStore;
   readonly allowedOrigins: readonly string[];
@@ -157,6 +161,16 @@ export function registerStaffMembersRoutes(
       const result = await removeStaffTotpFactor(deps, actor, { staffId }, context);
       return send(reply, result, FACTOR_NOT_FOUND, (done) => ({
         sessions_revoked: done.sessionsRevoked,
+      }));
+    });
+
+    scope.post(`${member}/enrollment-code`, async (request: MemberRequest, reply) => {
+      const staffId = staffIdOf(request, MEMBER_NOT_FOUND);
+      const { actor, context } = await requireStaff(request, deps);
+      const result = await issueStaffEnrollmentCode(deps, actor, staffId, context);
+      return send(reply, result, MEMBER_NOT_FOUND, (done) => ({
+        enrollment_code: done.code,
+        expires_at_ms: done.expiresAt,
       }));
     });
 

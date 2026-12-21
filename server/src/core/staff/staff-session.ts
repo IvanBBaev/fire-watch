@@ -17,7 +17,7 @@
  *      `useRecoveryCode` with a recovery code instead. Wrong codes count against the
  *      session; `STAFF_SESSION_POLICY.maxSecondFactorFailures` of them end it.
  *   3. A member with no second factor at all enrolls the first one from the pending
- *      session (`finishWebAuthnRegistration`, or `beginTotpEnrollment` then
+ *      session with a separate admin-issued code (`finishWebAuthnRegistration`, or `beginTotpEnrollment` then
  *      `finishTotpEnrollment`): that enrollment prints the recovery codes and elevates
  *      the session. Later factors need a verified session. A TOTP enrollment keeps the
  *      new secret sealed in the session's challenge slot (migration 031) until the member
@@ -151,16 +151,39 @@ export type BeginWebAuthnResult =
     }
   | { readonly kind: 'refused'; readonly reason: 'not_allowed' | 'session_ended' };
 
+/** First enrollment consumes the grant before issuing any challenge or TOTP secret.
+ * Only the resulting session-bound challenge authorizes completion and TOTP retries. */
+async function authorizeEnrollment(
+  deps: Pick<StaffSessionDeps, 'staff' | 'tokens'>,
+  session: StoredStaffSession,
+  at: EpochMs,
+  code: string | undefined,
+): Promise<boolean> {
+  const state = staffSessionState(session, at);
+  if (state === 'verified') return true;
+  if (state !== 'pending_second_factor' || !code) return false;
+  const hash = deps.tokens.hash(code);
+  if (!hash || (await deps.staff.countSecondFactors(session.staffId)) !== 0) return false;
+  const claimed = await deps.staff.consumeEnrollmentCode(
+    session.staffId,
+    hash,
+    at,
+    challengeExpiry(at),
+  );
+  return mayEnrollSecondFactor(state, 0, claimed);
+}
+
 /**
  * Issues the ceremony's challenge and stores it on the session, replacing any earlier
  * one. Authenticating is for a pending session; registering follows
  * `mayEnrollSecondFactor`.
  */
 export async function beginWebAuthn(
-  deps: Pick<StaffSessionDeps, 'sessions' | 'staff' | 'ceremonies'>,
+  deps: Pick<StaffSessionDeps, 'sessions' | 'staff' | 'ceremonies' | 'tokens'>,
   session: StoredStaffSession,
   purpose: StaffWebAuthnPurpose,
   at: EpochMs,
+  enrollmentCode?: string,
 ): Promise<BeginWebAuthnResult> {
   const state = staffSessionState(session, at);
   const credentials = await deps.staff.listWebAuthnCredentials(session.staffId);
@@ -168,7 +191,7 @@ export async function beginWebAuthn(
     if (state !== 'pending_second_factor' || credentials.length === 0) {
       return { kind: 'refused', reason: 'not_allowed' };
     }
-  } else if (!mayEnrollSecondFactor(state, await deps.staff.countSecondFactors(session.staffId))) {
+  } else if (!(await authorizeEnrollment(deps, session, at, enrollmentCode))) {
     return { kind: 'refused', reason: 'not_allowed' };
   }
   const challenge = deps.ceremonies.challenge();
@@ -308,7 +331,8 @@ export async function finishWebAuthnRegistration(
   }
   const state = staffSessionState(session, context.at);
   const existing = await deps.staff.countSecondFactors(session.staffId);
-  if (!mayEnrollSecondFactor(state, existing)) return { kind: 'refused', reason: 'not_allowed' };
+  if (!mayEnrollSecondFactor(state, existing, true))
+    return { kind: 'refused', reason: 'not_allowed' };
   const verdict = deps.ceremonies.verifyRegistration({
     clientDataJSON: response.clientDataJSON,
     attestationObject: response.attestationObject,
@@ -417,12 +441,12 @@ export type BeginTotpEnrollmentResult =
  * Allowed as `mayEnrollSecondFactor` says; on a verified session it re-enrolls the factor.
  */
 export async function beginTotpEnrollment(
-  deps: Pick<StaffSessionDeps, 'sessions' | 'staff'> & { readonly totp: StaffTotpCodes },
+  deps: Pick<StaffSessionDeps, 'sessions' | 'staff' | 'tokens'> & { readonly totp: StaffTotpCodes },
   session: StoredStaffSession,
   at: EpochMs,
+  enrollmentCode?: string,
 ): Promise<BeginTotpEnrollmentResult> {
-  const state = staffSessionState(session, at);
-  if (!mayEnrollSecondFactor(state, await deps.staff.countSecondFactors(session.staffId))) {
+  if (!(await authorizeEnrollment(deps, session, at, enrollmentCode))) {
     return { kind: 'refused', reason: 'not_allowed' };
   }
   const member = await deps.staff.findMember(session.staffId);
@@ -465,7 +489,7 @@ export async function finishTotpEnrollment(
     return { kind: 'refused', reason: 'wrong_purpose' };
   }
   const state = staffSessionState(session, context.at);
-  if (!mayEnrollSecondFactor(state, await deps.staff.countSecondFactors(session.staffId))) {
+  if (!mayEnrollSecondFactor(state, await deps.staff.countSecondFactors(session.staffId), true)) {
     return { kind: 'refused', reason: 'not_allowed' };
   }
   const factor = {
@@ -536,6 +560,27 @@ export type StaffChangeResult<Done> =
         | 'already_live'
         | 'not_offboarded';
     };
+
+export async function issueStaffEnrollmentCode(
+  deps: Pick<StaffSessionDeps, 'staff' | 'tokens'>,
+  actor: StaffPrincipal,
+  staffId: string,
+  context: StaffRequestContext,
+): Promise<
+  StaffChangeResult<{ readonly kind: 'issued'; readonly code: string; readonly expiresAt: EpochMs }>
+> {
+  const decision = decideMemberChange(actor, staffId);
+  if (decision.kind === 'refused') return decision;
+  const minted = deps.tokens.mint();
+  const expiresAt = context.at + STAFF_SESSION_POLICY.enrollmentCodeTtlMs;
+  const issued = await deps.staff.issueEnrollmentCode(staffId, minted.hash, expiresAt, {
+    ...context,
+    actorId: actor.staffId,
+  });
+  return issued
+    ? { kind: 'issued', code: minted.token, expiresAt }
+    : { kind: 'refused', reason: 'not_permitted' };
+}
 
 export async function removeWebAuthnCredential(
   deps: Pick<StaffSessionDeps, 'staff'>,

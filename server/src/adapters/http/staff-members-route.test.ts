@@ -4,6 +4,7 @@
  * `staff-session-policy.ts`'s, so these tests pin the wire: paths, bodies and codes.
  */
 
+import { createAuthTokens } from '../crypto/auth-tokens.js';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -42,6 +43,15 @@ function build() {
           : { kind: 'removed' as const, sessionsRevoked: 1 },
     );
   const staff = {
+    issueEnrollmentCode: (
+      id: string,
+      hash: Uint8Array,
+      expiresAt: number,
+      context: { actorId: string; at: number },
+    ) => {
+      calls.push([id, context.actorId, hash.length, expiresAt - context.at].join(':'));
+      return Promise.resolve(true);
+    },
     removeWebAuthnCredential: (staffId: string, id: Uint8Array) => {
       calls.push(`removeWebAuthn:${staffId}:${[...id].join(',')}`);
       return removal(staffId);
@@ -94,6 +104,7 @@ function build() {
       return Promise.resolve(who === undefined ? null : (PRINCIPALS[who] ?? null));
     },
     staff,
+    tokens: createAuthTokens(),
     allowedOrigins: [ORIGIN],
     clock: new VirtualClock('2026-10-27T08:00:00Z'),
   });
@@ -114,6 +125,25 @@ function build() {
 }
 
 describe('staff member routes', () => {
+  it('only lets a verified admin issue a one-day code to someone else', async () => {
+    const { call, calls } = build();
+    const path = `/${EDITOR}/enrollment-code`;
+    for (const [actor, target] of [
+      ['pending', path],
+      ['editor', `/${ADMIN}/enrollment-code`],
+      ['admin', `/${ADMIN}/enrollment-code`],
+    ] as const) {
+      expect((await call(actor, 'POST', target)).statusCode).toBe(403);
+    }
+    const issued = await call('admin', 'POST', path);
+    expect(issued.statusCode).toBe(200);
+    expect(issued.headers['cache-control']).toBe('no-store');
+    expect(issued.json<{ enrollment_code: string }>().enrollment_code).toMatch(
+      /^[a-zA-Z0-9_-]{43}$/,
+    );
+    expect(calls).toEqual([`${EDITOR}:${ADMIN}:32:86400000`]);
+  });
+
   it('lets a member remove their own passkey, and maps the store refusals', async () => {
     const { call, calls } = build();
     const own = await call('editor', 'DELETE', `/${EDITOR}/webauthn/Bwc`);

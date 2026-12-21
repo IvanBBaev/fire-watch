@@ -183,6 +183,11 @@ interface Authenticated {
   readonly ip: string;
 }
 
+function enrollmentCode(body: unknown): string | undefined {
+  if (!body || typeof body !== 'object' || !('enrollment_code' in body)) return undefined;
+  return stringMember(body, 'enrollment_code', 64);
+}
+
 export function registerStaffSessionRoutes(
   app: FastifyInstance,
   deps: StaffSessionRouteDeps,
@@ -220,7 +225,13 @@ export function registerStaffSessionRoutes(
         throw new ProblemError(INVALID_BODY);
       }
       const { session, at } = await requireSession(request, reply);
-      const begun = await beginWebAuthn(deps, session, `webauthn.${purpose}`, at);
+      const begun = await beginWebAuthn(
+        deps,
+        session,
+        `webauthn.${purpose}`,
+        at,
+        enrollmentCode(request.body),
+      );
       if (begun.kind === 'refused') throw refusal(reply, deps.cookie, begun.reason);
       return reply.code(200).send({
         challenge: b64(begun.challenge),
@@ -261,7 +272,7 @@ export function registerStaffSessionRoutes(
 
     scope.post(`${STAFF_SESSION_PATH}/totp/enrollment`, async (request, reply) => {
       const { session, at } = await requireSession(request, reply);
-      const issued = await beginTotpEnrollment(deps, session, at);
+      const issued = await beginTotpEnrollment(deps, session, at, enrollmentCode(request.body));
       if (issued.kind === 'refused') throw refusal(reply, deps.cookie, issued.reason);
       return reply.code(200).send({
         secret: issued.secret,

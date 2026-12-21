@@ -212,7 +212,7 @@ const DELETE_MEMBER_ROLES = `
 DELETE FROM staff_role_grants WHERE staff_id = $1::uuid RETURNING role`;
 
 const DISABLE_MEMBER = `
-UPDATE staff_members SET disabled_at = $2::timestamptz
+UPDATE staff_members SET disabled_at = $2::timestamptz, enrollment_hash = NULL, enrollment_until = NULL
 WHERE id = $1::uuid AND disabled_at IS NULL`;
 
 const REVOKE_MEMBER_SESSIONS = `
@@ -504,6 +504,53 @@ export function createPgStaffStore(
         String(signCount),
         isoFromEpochMs(at),
       ]);
+      return result.rowCount === 1;
+    },
+
+    issueEnrollmentCode: (staffId, hash, expiresAt, context) =>
+      inTransaction(pool, async (client) => {
+        const live = await client.query(LOCK_LIVE_MEMBER, [staffId]);
+        if (live.rowCount !== 1) return false;
+        const issued = await client.query(
+          `UPDATE staff_members m SET enrollment_hash = $2::bytea, enrollment_until = $3::timestamptz
+           WHERE m.id = $1::uuid AND m.id <> $4::uuid AND m.disabled_at IS NULL
+             AND (enrollment_hash IS NOT NULL OR enrollment_until IS NULL OR enrollment_until <= $5::timestamptz)
+             AND EXISTS (SELECT 1 FROM staff_role_grants g JOIN staff_members a ON a.id = g.staff_id
+                         WHERE g.staff_id = $4::uuid AND g.role = 'admin' AND a.disabled_at IS NULL)
+             AND NOT EXISTS (SELECT 1 FROM staff_webauthn_credentials WHERE staff_id = m.id)
+             AND NOT EXISTS (SELECT 1 FROM staff_totp_factors WHERE staff_id = m.id)`,
+          [
+            staffId,
+            Buffer.from(hash),
+            isoFromEpochMs(expiresAt),
+            context.actorId,
+            isoFromEpochMs(context.at),
+          ],
+        );
+        if (issued.rowCount !== 1) return false;
+        await insertAuditRecord(
+          client,
+          buildStaffAuditRecord(
+            {
+              ...context,
+              action: 'staff.manage',
+              entity: { kind: 'staff_member', id: staffId },
+              before: null,
+              after: { enrollmentCodeIssued: true, expiresAt },
+            },
+            sha256Hex,
+          ),
+        );
+        return true;
+      }),
+
+    async consumeEnrollmentCode(staffId, hash, at, challengeUntil) {
+      const result = await pool.query(
+        `UPDATE staff_members SET enrollment_hash = NULL, enrollment_until = $4::timestamptz
+         WHERE id = $1::uuid AND disabled_at IS NULL AND enrollment_hash = $2::bytea
+           AND enrollment_until > $3::timestamptz`,
+        [staffId, Buffer.from(hash), isoFromEpochMs(at), isoFromEpochMs(challengeUntil)],
+      );
       return result.rowCount === 1;
     },
 
