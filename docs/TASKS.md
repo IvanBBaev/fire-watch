@@ -2574,6 +2574,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   *2026-09-25 (wave C) — channel routes registered **unarmed**: request email / Telegram link → 503 before any row is written; webhook 404 (no secret); confirm (token-only, no session, by design) and unlink live. `ChannelConfirmationMailer` and `TelegramBotApi` remain explicitly unwired ports.*
   *2026-12-21 — Implemented the GP-19 SES confirmation adapter with a separate `#confirm-email=` fragment, explicit UTC expiry and an English draft. Tested provider refusal, rollback and single-use confirmation against disposable PostGIS with a simulated SES transport. Delivery stays disabled pending the landing flow, localization, copy approval and sender provisioning.*
   *2026-12-21 — The I3 landing page removes the confirmation fragment synchronously, rejects mixed links and requires an explicit click before the sessionless POST. English draft only. Delivery stays disabled pending localization, copy approval and sender provisioning.*
+  *2026-12-21 — Browser channel endpoints set a no-store policy. The production routing test covers disabled issuance without writes, sessionless single-use confirmation and owner-only unlink against PostGIS with in-memory delivery.*
 - [ ] **I4 — Erasure pipeline.** Spec: ADR-004 D8 + A16 (14 M3). Needs: I1, H1.
   ≤30 d incl. backups; deletion cancels pending outbox in-transaction.
   **Done when:** the erasure drill (I7) passes incl. the outbox case.

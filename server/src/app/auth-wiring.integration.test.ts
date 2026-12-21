@@ -24,6 +24,9 @@ import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createAesGcmZoneCipher } from '../adapters/crypto/aes-gcm-zone-cipher.js';
+import { createAuthTokens } from '../adapters/crypto/auth-tokens.js';
+import { createPgChannelOptInFlows } from '../adapters/db/pg-channel-opt-in.js';
+import { createPgPool } from '../adapters/db/pg-pool.js';
 import { createPgAlertDecisionLog } from '../adapters/db/pg-alert-decision-log.js';
 import { ACCOUNT_EXPORT_PATH } from '../adapters/http/account-export-route.js';
 import { ACCOUNT_PATH } from '../adapters/http/account-route.js';
@@ -130,6 +133,87 @@ describe.skipIf(!hasDocker)('account routes through the production wiring', () =
     expect(me.json()).toMatchObject({ signed_in: true });
     const anonymous = await server.inject({ method: 'GET', url: ACCOUNT_PATH });
     expect(anonymous.statusCode).toBe(401);
+  });
+
+  it('keeps delivery disabled but confirms a pending channel once and only lets its owner unlink it', async () => {
+    const owner = await signedInAccount();
+    const other = await signedInAccount();
+    const email = 'alerts-' + randomUUID() + '@example.org';
+    const disabled = await server.inject({
+      method: 'POST',
+      url: '/api/v1/channels/email',
+      headers: { origin: ORIGIN, cookie: owner.cookie },
+      payload: { email },
+    });
+    expect(disabled.statusCode).toBe(503);
+    expect(
+      (
+        await db.query(
+          'SELECT 1 FROM channel_subscriptions WHERE account_id=$1 UNION ALL SELECT 1 FROM channel_confirmations WHERE account_id=$1',
+          [owner.accountId],
+        )
+      ).rows,
+    ).toHaveLength(0);
+
+    // Seed via the actual issuance transaction, with in-memory delivery only.
+    // No production configuration flag or mail transport is needed to exercise the receiver.
+    const pool = createPgPool({
+      databaseUrl: container.getConnectionUri() + '?sslmode=disable',
+      role: 'fire_watch_app',
+      applicationName: 'channel-test',
+      max: 1,
+    });
+    let token = '';
+    const flows = createPgChannelOptInFlows(pool, {
+      tokens: createAuthTokens(),
+      mailer: {
+        sendConfirmation(message) {
+          token = message.token;
+          return Promise.resolve();
+        },
+      },
+      bot: { acknowledgeLink: () => Promise.reject(new Error('Unexpected bot call')) },
+    });
+    const issued = await flows
+      .requestEmail({ accountId: owner.accountId, email }, Date.now())
+      .finally(() => pool.end());
+    expect(issued.status).toBe('pending');
+    expect(token).toHaveLength(43);
+    const confirm = (origin: string) =>
+      server.inject({
+        method: 'POST',
+        url: '/api/v1/channels/email/confirm',
+        headers: { origin },
+        payload: { token },
+      });
+    expect((await confirm('https://foreign.example.invalid')).statusCode).toBe(403);
+    const success = await confirm(ORIGIN);
+    expect(success.statusCode).toBe(200);
+    expect(success.headers['cache-control']).toBe('private, no-store');
+    expect(success.headers['set-cookie']).toBeUndefined();
+    expect(success.json()).toStrictEqual({
+      status: 'confirmed',
+      channel_id: issued.subscriptionId,
+    });
+    const reused = await confirm(ORIGIN);
+    expect(reused.statusCode).toBe(400);
+    expect(reused.json()).toMatchObject({ code: 'link_used' });
+    expect(reused.body).not.toContain(token);
+    const unlink = (cookie: string) =>
+      server.inject({
+        method: 'DELETE',
+        url: '/api/v1/channels/' + issued.subscriptionId,
+        headers: { origin: ORIGIN, cookie },
+      });
+    expect((await unlink(other.cookie)).statusCode).toBe(404);
+    const removed = await unlink(owner.cookie);
+    expect(removed.statusCode).toBe(204);
+    expect(removed.headers['cache-control']).toBe('private, no-store');
+    const stored = await db.query(
+      'SELECT 1 FROM channel_subscriptions WHERE id=$1 AND confirmed_at IS NOT NULL AND revoked_at IS NOT NULL',
+      [issued.subscriptionId],
+    );
+    expect(stored.rows).toHaveLength(1);
   });
 
   it('reveals only the latest evaluation for a live zone owned by the session', async () => {

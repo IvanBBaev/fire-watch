@@ -81,6 +81,7 @@ describe(`POST ${CHANNEL_EMAIL_PATH}`, () => {
       payload: { email: 'person@example.org' },
     });
     expect(response.statusCode).toBe(202);
+    expect(response.headers['cache-control']).toBe('private, no-store');
     expect(response.json()).toEqual({
       status: 'pending',
       channel_id: CHANNEL,
@@ -188,6 +189,7 @@ describe(`POST ${CHANNEL_TELEGRAM_LINK_PATH}`, () => {
       headers: browser,
     });
     expect(response.statusCode).toBe(201);
+    expect(response.headers['cache-control']).toBe('private, no-store');
     expect(response.json()).toEqual({
       link: `https://t.me/FireWatchTestBot?start=${'T'.repeat(43)}`,
       expires_at: '2026-09-23T09:00:00Z',

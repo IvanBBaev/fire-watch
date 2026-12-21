@@ -116,7 +116,9 @@ export function registerChannelOptInRoutes(
   // The browser routes: C1's Origin check on every state change.
   void app.register((scope, _options, done) => {
     scope.setErrorHandler(createProblemHandler(deps.onProblem));
-    scope.addHook('onRequest', (request, _reply, next) => {
+    scope.addHook('onRequest', (request, reply, next) => {
+      // Responses can contain a private channel ID or a single-use Telegram link.
+      reply.header('cache-control', 'private, no-store');
       refuseForeignOrigin(request, deps.allowedOrigins);
       next();
     });
