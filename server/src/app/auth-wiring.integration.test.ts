@@ -23,6 +23,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { createAesGcmZoneCipher } from '../adapters/crypto/aes-gcm-zone-cipher.js';
 import { createPgAlertDecisionLog } from '../adapters/db/pg-alert-decision-log.js';
 import { ACCOUNT_EXPORT_PATH } from '../adapters/http/account-export-route.js';
 import { ACCOUNT_PATH } from '../adapters/http/account-route.js';
@@ -77,6 +78,7 @@ describe.skipIf(!hasDocker)('account routes through the production wiring', () =
   let db: Client;
   let server: FastifyInstance;
   let wiring: AuthWiring;
+  const zoneKeyring = { active: { id: 'itest-1', key: randomBytes(32) }, retired: [] };
 
   /** An account with a live session; returns the cookie a browser would send. */
   async function signedInAccount(): Promise<{ accountId: string; cookie: string }> {
@@ -109,7 +111,7 @@ describe.skipIf(!hasDocker)('account routes through the production wiring', () =
     server = Fastify({ logger: false });
     wiring = wireAuthRoutes(server, loadConfig(env(databaseUrl), 'fire-watch-api-test'), {
       onProblem: () => undefined,
-      zoneKeyring: { active: { id: 'itest-1', key: randomBytes(32) }, retired: [] },
+      zoneKeyring,
     });
     await server.ready();
   }, 180_000);
@@ -229,16 +231,52 @@ describe.skipIf(!hasDocker)('account routes through the production wiring', () =
     expect((await read(owner.cookie)).statusCode).toBe(404);
   });
 
-  it('creates a zone, lists it and exports it, decrypted, for its owner only', async () => {
+  it('enforces the radius floor and stores only the encrypted, snapped centre by default', async () => {
     const owner = await signedInAccount();
     const other = await signedInAccount();
-    const created = await server.inject({
-      method: 'POST',
-      url: ZONES_PATH,
-      headers: { origin: ORIGIN, cookie: owner.cookie },
-      payload: { name: 'Home', lat: 42.58, lon: 23.28 },
-    });
+    const create = (radius_m: number) =>
+      server.inject({
+        method: 'POST',
+        url: ZONES_PATH,
+        headers: { origin: ORIGIN, cookie: owner.cookie },
+        payload: { name: 'Home', lat: 42.58123, lon: 23.28789, radius_m },
+      });
+    const tooSmall = await create(1999);
+    expect(tooSmall.statusCode).toBe(400);
+    expect(tooSmall.json()).toMatchObject({ code: 'zone_radius_invalid' });
+    const created = await create(2000);
     expect(created.statusCode).toBe(201);
+    const centre = { lat: 42.585, lon: 23.285 };
+    const zone = created.json<{ zone: { id: string } }>().zone;
+    expect(zone).toMatchObject({ name: 'Home', coarsened: true, centre, radius_m: 2000 });
+
+    // Read the persisted row independently of the response and the list decoder.
+    const { rows } = await db.query<{
+      id: string;
+      area: unknown;
+      centre_ciphertext: Buffer;
+      centre_key_id: string;
+      centre_coarsened: boolean;
+    }>(
+      `SELECT id, area, centre_ciphertext, centre_key_id, centre_coarsened
+       FROM watch_zones WHERE account_id = $1`,
+      [owner.accountId],
+    );
+    expect(rows).toHaveLength(1);
+    const row = rows[0];
+    if (!row) throw new Error('Missing watch zone');
+    expect(row).toMatchObject({
+      id: zone.id,
+      area: null,
+      centre_coarsened: true,
+      centre_key_id: zoneKeyring.active.id,
+    });
+    expect(
+      createAesGcmZoneCipher(zoneKeyring).open(row.id, {
+        keyId: row.centre_key_id,
+        ciphertext: row.centre_ciphertext,
+      }),
+    ).toEqual(centre);
 
     const listed = await server.inject({
       method: 'GET',
@@ -246,14 +284,15 @@ describe.skipIf(!hasDocker)('account routes through the production wiring', () =
       headers: { cookie: owner.cookie },
     });
     expect(listed.statusCode).toBe(200);
-    expect(JSON.stringify(listed.json())).toContain('Home');
+    expect(listed.json()).toEqual({ zones: [zone] });
 
     const othersList = await server.inject({
       method: 'GET',
       url: ZONES_PATH,
       headers: { cookie: other.cookie },
     });
-    expect(JSON.stringify(othersList.json())).not.toContain('Home');
+    expect(othersList.statusCode).toBe(200);
+    expect(othersList.json()).toEqual({ zones: [] });
 
     const exported = await server.inject({
       method: 'GET',
@@ -261,7 +300,15 @@ describe.skipIf(!hasDocker)('account routes through the production wiring', () =
       headers: { cookie: owner.cookie },
     });
     expect(exported.statusCode).toBe(200);
-    expect(exported.body).toContain('Home');
+    expect(exported.json()).toMatchObject({
+      tables: { watch_zones: [{ id: zone.id, centre, centre_status: 'opened' }] },
+    });
+    for (const response of [created, listed, exported]) {
+      expect(response.body).not.toContain('42.58123');
+      expect(response.body).not.toContain('23.28789');
+      // The export names the omitted column in its metadata.
+      expect(response.body).not.toMatch(/"centre_ciphertext"\s*:/u);
+    }
   });
 
   it('erases through createPgAccountEraser: tombstone, ledger row, and a dead cookie', async () => {

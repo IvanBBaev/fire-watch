@@ -166,6 +166,7 @@ describe(`POST ${ZONES_PATH}`, () => {
       },
     });
     expect(response.statusCode).toBe(201);
+    expect(response.headers['cache-control']).toBe('private, no-store');
     expect(created).toEqual([
       {
         accountId: ACCOUNT,

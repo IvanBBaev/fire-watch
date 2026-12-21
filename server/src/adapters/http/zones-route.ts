@@ -137,6 +137,7 @@ export function registerZonesRoutes(app: FastifyInstance, deps: ZonesRouteDeps):
     );
 
     scope.post(ZONES_PATH, async (request, reply) => {
+      reply.header('cache-control', 'private, no-store');
       const { accountId, at } = await requireSession(request, reply, deps);
       const zoneRequest = parseCreate(request.body, accountId);
       const created = await mapZoneRefusal(deps.create(zoneRequest, at));
