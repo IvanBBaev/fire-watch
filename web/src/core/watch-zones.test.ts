@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { zoneChoices, ZoneSessionExpired } from './alert-explanation.js';
 import { removeZone, saveZone, zonePreviewEnabled, type ZoneDraft } from './watch-zones.js';
 
 const id = '12345678-0000-4000-8000-000000000001';
@@ -67,6 +68,20 @@ describe('local watch-zone preview', () => {
     await expect(saveZone(draft, signal, request)).rejects.toThrow();
     expect(request).toHaveBeenCalledTimes(1);
   });
+  it.each([401, 429, 503])(
+    'distinguishes expired zone sessions from errors (%i)',
+    async (status) => {
+      const request = () => Promise.resolve(new Response(null, { status }));
+      for (const action of [
+        () => zoneChoices(signal, request),
+        () => saveZone(draft, signal, request),
+        () => removeZone(id, signal, request),
+      ]) {
+        if (status === 401) await expect(action()).rejects.toBeInstanceOf(ZoneSessionExpired);
+        else await expect(action()).rejects.not.toBeInstanceOf(ZoneSessionExpired);
+      }
+    },
+  );
   it('requires a confirmed removal', async () => {
     const request = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
     await removeZone(id, signal, request);

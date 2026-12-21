@@ -5,6 +5,8 @@ import {
   type ExplanationCode,
 } from '@fire-watch/contracts';
 
+export class ZoneSessionExpired extends Error {}
+
 export interface ZoneChoice {
   readonly id: string;
   readonly name: string;
@@ -30,6 +32,7 @@ async function read(path: string, signal: AbortSignal, request: typeof fetch): P
     referrerPolicy: 'no-referrer',
     headers: { accept: 'application/json' },
   });
+  if (response.status === 401) throw new ZoneSessionExpired();
   if (response.status !== 200) throw new Error('Private lookup unavailable');
   return response.json();
 }

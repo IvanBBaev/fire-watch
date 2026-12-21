@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 
-import { zoneChoices, type ZoneChoice } from '../../core/alert-explanation.js';
+import { ZoneSessionExpired, zoneChoices, type ZoneChoice } from '../../core/alert-explanation.js';
 import { oblastName } from '../../core/filter/oblasts.js';
 import { EmailChannel } from './email-channel.js';
 import { ZoneMap } from './zone-map.js';
 import type { LatLon } from '../../core/search/coordinates.js';
 import type { Place } from '../../core/search/gazetteer.js';
 import { removeZone, saveZone, zoneCentre, type ZoneDraft } from '../../core/watch-zones.js';
+import { noteSession } from '../auth.js';
 import { eventPath } from '../logic/event-resolution.js';
 import { gazetteer, gazetteerState, loadGazetteer } from '../place-search-data.js';
 
@@ -33,8 +34,12 @@ function ZoneEditor() {
       const apply = await action(controller.signal);
       if (controller.signal.aborted) throw new Error('Cancelled');
       apply();
-    } catch {
+    } catch (error) {
       if (current.current === controller) {
+        if (error instanceof ZoneSessionExpired && !controller.signal.aborted) {
+          noteSession('signed-out');
+          return;
+        }
         setFailed(true);
         setZones(null);
         setEvents(null);

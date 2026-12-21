@@ -85,6 +85,7 @@ type AuthMode =
   | { readonly kind: 'disabled' }
   | {
       readonly kind: 'enabled';
+      readonly zoneFailure?: 401 | 503;
       readonly link?: 'sent' | 'rate-limited';
       /** Refuse `continue` with this problem, as the server's `AUTH_REFUSALS` would. */
       readonly continueRefusal?: { readonly title: string; readonly code: ProblemCode };
@@ -229,6 +230,10 @@ async function startAuthProxy(upstream: string): Promise<AuthProxy> {
         return;
       }
       if (session.signedIn && path === '/api/zones/choices') {
+        if (mode.kind === 'enabled' && mode.zoneFailure) {
+          problem(response, mode.zoneFailure, 'Zone lookup failed', undefined);
+          return;
+        }
         response.writeHead(200, { 'content-type': 'application/json' });
         response.end(JSON.stringify({ zones: [] }));
         return;
@@ -631,18 +636,30 @@ describe('I1 sign-in — the request form', SCENARIO, () => {
 });
 
 describe('I1 sign-in — the signed-in indicator', SCENARIO, () => {
-  it('shows the account state in Settings, and signs out from there', async () => {
-    const { proxy, page } = await open({ kind: 'enabled' });
-
-    await page.page.goto(`${proxy.baseUrl}/settings`, {
-      waitUntil: 'load',
-      timeout: within(PAGE_BOUND_MS),
+  if (
+    process.env['FIRE_WATCH_ZONE_PREVIEW'] === '1' &&
+    (process.env['FIRE_WATCH_DEPLOY_ENV'] ?? 'local') === 'local'
+  ) {
+    it('keeps settings after a temporary zone error and clears them after a 401', async () => {
+      const { proxy, page } = await open({ kind: 'enabled', zoneFailure: 503 });
+      const wait = { timeout: within(PAGE_BOUND_MS) };
+      await enterSettings(proxy, page);
+      const tab = page.page;
+      await tab.waitForSelector('.settings-account details summary', wait);
+      await tab.click('.settings-account details summary');
+      const retry = '.settings-account details [role=status] button';
+      await tab.waitForSelector(retry, wait);
+      expect(await tab.$('.account-download')).not.toBeNull();
+      proxy.setMode({ kind: 'enabled', zoneFailure: 401 });
+      await tab.click(retry);
+      await tab.waitForSelector('.settings-account a[href="/sign-in"]', wait);
+      expect(await tab.$('.settings-account details')).toBeNull();
+      expect(await tab.$('.account-download')).toBeNull();
+      expect(authRequests(proxy, 'logout')).toHaveLength(0);
     });
-    await page.page.waitForSelector('.settings-account a[href="/sign-in"]', {
-      timeout: within(PAGE_BOUND_MS),
-    });
-    expect(await textOf(page, '.settings-account')).toContain(en.signIn.accountNote);
+  }
 
+  async function enterSettings(proxy: AuthProxy, page: Session['page']) {
     await page.page.goto(`${proxy.baseUrl}/#token=${TOKEN}`, {
       waitUntil: 'load',
       timeout: within(PAGE_BOUND_MS),
@@ -662,6 +679,21 @@ describe('I1 sign-in — the signed-in indicator', SCENARIO, () => {
       { timeout: within(PAGE_BOUND_MS) },
       en.signIn.signedIn,
     );
+  }
+
+  it('shows the account state in Settings, and signs out from there', async () => {
+    const { proxy, page } = await open({ kind: 'enabled' });
+
+    await page.page.goto(`${proxy.baseUrl}/settings`, {
+      waitUntil: 'load',
+      timeout: within(PAGE_BOUND_MS),
+    });
+    await page.page.waitForSelector('.settings-account a[href="/sign-in"]', {
+      timeout: within(PAGE_BOUND_MS),
+    });
+    expect(await textOf(page, '.settings-account')).toContain(en.signIn.accountNote);
+
+    await enterSettings(proxy, page);
     const preview = '.settings-account details';
     if (
       process.env['FIRE_WATCH_ZONE_PREVIEW'] === '1' &&

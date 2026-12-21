@@ -1,4 +1,4 @@
-import type { ZoneChoice } from './alert-explanation.js';
+import { ZoneSessionExpired, type ZoneChoice } from './alert-explanation.js';
 import type { LatLon } from './search/coordinates.js';
 
 export function zonePreviewEnabled(flag: unknown, origin: string): boolean {
@@ -29,6 +29,7 @@ function options(signal: AbortSignal): RequestInit {
 export async function removeZone(id: string, signal: AbortSignal, request: typeof fetch = fetch) {
   if (!validId.test(id)) throw new Error('Invalid zone');
   const response = await request(path + '/' + id, { ...options(signal), method: 'DELETE' });
+  if (response.status === 401) throw new ZoneSessionExpired();
   if (response.status !== 204) throw new Error('Zone removal unconfirmed');
 }
 
@@ -73,6 +74,7 @@ export async function saveZone(
       min_score: sensitivity === 'confirmed' ? 0.75 : 0.45,
     }),
   });
+  if (response.status === 401) throw new ZoneSessionExpired();
   if (response.status !== 201) throw new Error('Zone creation unconfirmed');
   const data: unknown = await response.json();
   if (!record(data) || !record(data['zone']) || !Array.isArray(data['onboarding']))
