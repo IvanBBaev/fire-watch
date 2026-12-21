@@ -706,7 +706,7 @@ lands, the scripts stay in `user_data` (22,184 bytes gzip+base64, TASKS B9).
 
 #### PostgreSQL connection budget
 
-Compose pins `max_connections=100`. The API checks the configured ceiling
+Compose pins `max_connections=58`. The API checks the configured ceiling
 before wiring listeners. The worker checks the actual server setting before
 taking the start lock. Both count all optional features, even when disabled.
 
@@ -731,10 +731,48 @@ taking the start lock. Both count all optional features, even when disabled.
 
 One API (16) and one worker (20) need at most 36 connections. Reserve 12
 more for PostgreSQL administration, dbmate, backup snapshots and dumps,
-probes and interactive psql. The minimum is 48, leaving 52 spare at the
-Compose setting. This assumes one instance of each process. Recalculate
+probes and interactive psql. The minimum is 48. Adding 20% and rounding up gives 58,
+leaving 10 spare at the Compose setting. This assumes one instance of each process. Recalculate
 before scaling the API. The reporting pool shares standard query timeouts.
 Monitoring and mirror reads retain independent pools and latency budgets.
+
+#### Memory budget for a 4 GB host (R5-SRE-9)
+
+The first sizing pass assumes 3,814 MiB of RAM (4 GB decimal, rounded down).
+Compose limits include the migration job because it may run alongside the
+previous release. The values below are ceilings to validate on a rehearsal host.
+They are **not measured peaks**.
+
+| Service | Container MiB | Node old space MiB | What shares the limit |
+|---|---:|---:|---|
+| PostgreSQL | 1,536 | — | 1,024 MiB shared buffers, backends, cache and query memory |
+| Worker | 640 | 384 | Decoders, buffers, native allocations and all enabled loops |
+| API | 384 | 224 | Streams, sockets, snapshots and native allocations |
+| Alloy | 192 | — | Scrapes and remote-write queues |
+| Proxy | 96 | — | Connections and response buffers |
+| Migrate | 192 | 96 | Node and the migration subprocess |
+| **Maximum combined** | **3,040** | | |
+
+Leave 774 MiB for the kernel, Docker, journald, host backup and other host
+processes. PostgreSQL's 256 MiB `shm_size` is a filesystem ceiling inside
+its budget. The 2 MiB `work_mem` applies per operation and can multiply within
+one query. Check the actual host's usable memory and cgroup limits before
+rollout. Recreating PostgreSQL for these startup settings interrupts connections.
+Schedule the change outside an incident and verify readiness after restart.
+
+**Rehearsal gate.** Use 2 vCPU and 4 GB with every loop on fixtures, replay
+traffic, and a backup cycle for 24 hours. Capture peak RSS per process,
+container memory and OOM events, event-loop lag p99 and pool wait by service.
+Reject a run with restarts, OOM kills or unexplained growth. Keep the dated
+results with the capacity review. The shorter default-loop soak cannot qualify
+the full stack.
+
+If worker event-loop lag p99 exceeds 200 ms for five consecutive minutes
+during context processing, replay the same load without those feeds. If lag
+falls below the threshold, split context feeds from ingest and alerting
+before raising concurrency. Assign disjoint loop ownership and revise the
+singleton lock, pool and memory budgets first. Never start a second copy of
+the current worker. Check pool contention separately under U-4.
 
 ### 9.3 Deploy safety
 

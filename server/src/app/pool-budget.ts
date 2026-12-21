@@ -27,7 +27,8 @@ export const WORKER_POOLS = {
   lightning: 1,
 } as const;
 
-export const POSTGRES_MAX_CONNECTIONS = 100;
+// Compose adds 20% headroom above the application and operations minimum.
+export const POSTGRES_MAX_CONNECTIONS = 58;
 export const OPERATIONS_RESERVE = 12;
 
 function sum(pools: Readonly<Record<string, number>>): number {

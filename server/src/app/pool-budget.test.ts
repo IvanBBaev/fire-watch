@@ -12,7 +12,11 @@ import {
 describe('PostgreSQL connection budget', () => {
   it('covers every optional pool and keeps the documented reserve in Compose', () => {
     const compose = readFileSync(new URL('../../../infra/compose.yaml', import.meta.url), 'utf8');
-    expect(compose).toContain(`max_connections=${POSTGRES_MAX_CONNECTIONS}`);
+    expect(compose.match(/max_connections=\d+/g)).toEqual([
+      `max_connections=${POSTGRES_MAX_CONNECTIONS}`,
+    ]);
+    const required = API_CONNECTIONS + WORKER_CONNECTIONS + OPERATIONS_RESERVE;
+    expect(POSTGRES_MAX_CONNECTIONS).toBe(Math.ceil(required * 1.2));
     expect([API_CONNECTIONS, WORKER_CONNECTIONS, OPERATIONS_RESERVE]).toEqual([16, 20, 12]);
     expect(() => assertPoolBudget(POSTGRES_MAX_CONNECTIONS)).not.toThrow();
   });
