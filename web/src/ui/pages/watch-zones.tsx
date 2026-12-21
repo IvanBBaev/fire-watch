@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { zoneChoices, type ZoneChoice } from '../../core/alert-explanation.js';
 import { oblastName } from '../../core/filter/oblasts.js';
+import { EmailChannel } from './email-channel.js';
 import { ZoneMap } from './zone-map.js';
 import type { LatLon } from '../../core/search/coordinates.js';
 import type { Place } from '../../core/search/gazetteer.js';
@@ -242,7 +243,12 @@ export function WatchZones() {
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary>Watch zones · local preview</summary>
-      {open && <ZoneEditor />}
+      {open && (
+        <>
+          <ZoneEditor />
+          <EmailChannel />
+        </>
+      )}
     </details>
   );
 }

@@ -75,6 +75,7 @@ const SCENARIO = { timeout: within(SCENARIO_BOUND_MS) } as const;
 const BANNER_SELECTOR = '.fw-banner[role="status"]';
 const AUTH_PREFIX = '/api/v1/auth/';
 const ACCOUNT_PATH = '/api/v1/account';
+const REQUEST_EMAIL_PATH = '/api/v1/channels/email';
 const CONFIRM_EMAIL_PATH = '/api/v1/channels/email/confirm';
 const EXPORT_PATH = ACCOUNT_PATH + '/export';
 const TEST_ZONE = '12345678-0000-4000-8000-000000000001';
@@ -220,6 +221,11 @@ async function startAuthProxy(upstream: string): Promise<AuthProxy> {
       if (mode.kind === 'enabled' && path === CONFIRM_EMAIL_PATH && incoming.method === 'POST') {
         response.writeHead(200, { 'content-type': 'application/json' });
         response.end(JSON.stringify({ status: 'confirmed', channel_id: TEST_ZONE }));
+        return;
+      }
+      if (session.signedIn && path === REQUEST_EMAIL_PATH && incoming.method === 'POST') {
+        response.writeHead(202, { 'content-type': 'application/json' });
+        response.end(JSON.stringify({ status: 'pending', channel_id: TEST_ZONE }));
         return;
       }
       if (session.signedIn && path === '/api/zones/choices') {
@@ -698,9 +704,32 @@ describe('I1 sign-in — the signed-in indicator', SCENARIO, () => {
       tab.once('dialog', (dialog) => void dialog.accept());
       await tab.click(preview + ' li button');
       await tab.waitForSelector(preview + ' li', { ...wait, hidden: true });
-      expect(
-        proxy.requests.some((r) => r.method === 'DELETE' && r.url === '/api/v1/zones/' + TEST_ZONE),
-      ).toBe(true);
+      const removals = proxy.requests.filter(
+        (r) => r.method === 'DELETE' && r.url === '/api/v1/zones/' + TEST_ZONE,
+      );
+      expect(removals).toHaveLength(1);
+      for (const change of [...writes, ...removals]) {
+        expect(change.headers['origin'], change.method).toBe(proxy.baseUrl);
+        expect(change.headers['referer'], change.method).toBeUndefined();
+      }
+      const address = 'local-test@example.invalid';
+      await tab.type('.email-channel input', address);
+      expect(proxy.requests.some((r) => r.url === REQUEST_EMAIL_PATH)).toBe(false);
+      await tab.click('.email-channel button');
+      await tab.waitForFunction(
+        () =>
+          document
+            .querySelector('.email-channel [role=status]')
+            ?.textContent?.includes('Check your test inbox') === true,
+        wait,
+      );
+      expect(await tab.$eval('.email-channel input', (input) => input.value)).toBe('');
+      const requests = proxy.requests.filter((r) => r.url === REQUEST_EMAIL_PATH);
+      expect(requests).toHaveLength(1);
+      expect(requests[0]?.headers['origin']).toBe(proxy.baseUrl);
+      expect(JSON.parse(requests[0]?.body ?? '')).toStrictEqual({ email: address });
+      expect(await textOf(page, '.email-channel')).not.toContain(address);
+      expect(proxy.requests.some((r) => r.url === CONFIRM_EMAIL_PATH)).toBe(false);
     } else {
       expect(await page.page.$(preview)).toBeNull();
     }
