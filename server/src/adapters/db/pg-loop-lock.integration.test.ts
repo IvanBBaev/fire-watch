@@ -74,6 +74,12 @@ describe.skipIf(!hasDocker)('worker loop locks', () => {
     );
 
   beforeAll(async () => {
+    // The integration job starts from a clean checkout without a server build.
+    await execFileAsync(
+      process.execPath,
+      [fileURLToPath(import.meta.resolve('typescript/bin/tsc')), '-b'],
+      { cwd: serverDir },
+    );
     container = await new PostgreSqlContainer(POSTGIS_IMAGE).start();
     databaseUrl = `${container.getConnectionUri()}?sslmode=disable`;
     await execFileAsync(dbmateBin, ['--no-dump-schema', 'up'], {
@@ -90,13 +96,31 @@ describe.skipIf(!hasDocker)('worker loop locks', () => {
     await container?.stop();
   });
 
+  it('refuses to schedule loops when the actual database cannot cover all pools', async () => {
+    const small = await new PostgreSqlContainer(POSTGIS_IMAGE)
+      .withCommand(['postgres', '-c', 'max_connections=30'])
+      .start();
+    try {
+      const worker = execFileAsync(process.execPath, ['dist/app/worker.js'], {
+        cwd: serverDir,
+        env: {
+          DATABASE_URL: `${small.getConnectionUri()}?sslmode=disable`,
+          FIRE_WATCH_FIRMS_MODE: 'keyless',
+          FIRE_WATCH_DB_ROLE: small.getUsername(),
+        },
+        timeout: 15_000,
+      });
+      await expect(worker).rejects.toMatchObject({ code: 2 });
+      await expect(worker).rejects.toHaveProperty(
+        'stderr',
+        expect.stringContaining('max_connections=30'),
+      );
+    } finally {
+      await small.stop();
+    }
+  });
+
   it('rejects a second worker process before starting any loop', async () => {
-    // The integration job starts from a clean checkout without a server build.
-    await execFileAsync(
-      process.execPath,
-      [fileURLToPath(import.meta.resolve('typescript/bin/tsc')), '-b'],
-      { cwd: serverDir },
-    );
     const pool = createPgPool({
       databaseUrl,
       role: 'fire_watch_app',

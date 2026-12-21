@@ -37,6 +37,7 @@ services:
     # The production default matches the integration suite (amd64 only). An arm64
     # rehearsal sets PG_IMAGE to a multi-arch build of the same 16-3.4 line.
     image: ${PG_IMAGE:-postgis/postgis:16-3.4@sha256:44126d872ac91993766c341e369c539e8196614321765d36a6f1bab0419a5fa5}
+    command: [postgres, -c, max_connections=100]
     restart: unless-stopped
     environment:
       POSTGRES_DB: fire_watch

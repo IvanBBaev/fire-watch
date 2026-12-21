@@ -48,6 +48,7 @@
  * back to the basemap at its next config refresh.
  */
 
+import { API_POOLS } from './pool-budget.js';
 import {
   MONITORED_SOURCE_IDS,
   isMonitoredFeedId,
@@ -125,14 +126,14 @@ export const HEALTH_STATEMENT_TIMEOUT_MS = 1_000;
  * Two: one for the request in flight, one so a slow query cannot make the *next* probe look
  * like a database outage. More would let a burst of probes become one.
  */
-const HEALTH_POOL_MAX = 2;
+const HEALTH_POOL_MAX = API_POOLS.health;
 
 /** See the module comment. Two is a poll with a stuck predecessor; four is a cold edge. */
-const SNAPSHOT_POOL_MAX = 4;
+const SNAPSHOT_POOL_MAX = API_POOLS.snapshot;
 export const SNAPSHOT_STATEMENT_TIMEOUT_MS = 2_000;
 
 /** One serial reader; see the module comment. The seed read is the snapshot's, so its budget. */
-const STREAM_POOL_MAX = 1;
+const STREAM_POOL_MAX = API_POOLS.stream;
 
 /** ADR-003 D1, the T0 row: the hard cap, beyond which a connect is a 503 with `Retry-After`. */
 export const STREAM_MAX_CONNECTIONS = 5_000;

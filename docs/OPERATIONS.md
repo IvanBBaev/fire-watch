@@ -704,6 +704,38 @@ verifies before it installs anything. A script fix then ships with a deploy, not
 rebuilt VM, and first-boot `user_data` stays well under its 32 KiB limit. Until that move
 lands, the scripts stay in `user_data` (22,184 bytes gzip+base64, TASKS B9).
 
+#### PostgreSQL connection budget
+
+Compose pins `max_connections=100`. The API checks the configured ceiling
+before wiring listeners. The worker checks the actual server setting before
+taking the start lock. Both count all optional features, even when disabled.
+
+| Process | Wiring in `server/src/app/` | Maximum |
+|---|---|---:|
+| API | health-wiring (health 2, snapshot 4, stream 1) | 7 |
+| API | auth-wiring (auth 4, account 4) | 8 |
+| API | ses-feedback-wiring | 1 |
+| Worker | worker (start lock) | 1 |
+| Worker | loop-lock-wiring (one per guarded cycle) | 3 |
+| Worker | ingest-wiring | 1 |
+| Worker | identity-wiring | 2 |
+| Worker | fire-outline-wiring | 1 |
+| Worker | worker (shared by lag-histogram-wiring and qa-report-wiring) | 2 |
+| Worker | monitor-wiring | 2 |
+| Worker | dispatch-wiring | 1 |
+| Worker | erasure-purge-wiring | 1 |
+| Worker | alert-evaluation-wiring | 2 |
+| Worker | alert-digest-wiring | 2 |
+| Worker | r2-mirror-wiring | 1 |
+| Worker | lightning-wiring | 1 |
+
+One API (16) and one worker (20) need at most 36 connections. Reserve 12
+more for PostgreSQL administration, dbmate, backup snapshots and dumps,
+probes and interactive psql. The minimum is 48, leaving 52 spare at the
+Compose setting. This assumes one instance of each process. Recalculate
+before scaling the API. The reporting pool shares standard query timeouts.
+Monitoring and mirror reads retain independent pools and latency budgets.
+
 ### 9.3 Deploy safety
 
 1. Deploy is `deploy.sh <git-sha>` (`infra/deploy.sh`, shipped inside the image and started

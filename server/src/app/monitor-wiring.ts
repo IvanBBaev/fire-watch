@@ -14,6 +14,7 @@
  * decision (see `core/ports/canary-probe.ts`). The reading reports `null` until then.
  */
 
+import { WORKER_POOLS } from './pool-budget.js';
 import { systemClock } from '../adapters/clock/system-clock.js';
 import { createPgMetaAlertStateStore } from '../adapters/db/pg-meta-alert-state-store.js';
 import { createPgMonitorReader } from '../adapters/db/pg-monitor-reader.js';
@@ -39,7 +40,7 @@ export { MONITOR_INTERVAL_MS } from '../core/monitoring/meta-alert-params.js';
  * Two aggregate queries a cycle, run concurrently, then the hysteresis-state transaction
  * once both have returned; more connections would sit idle.
  */
-export const MONITOR_POOL_MAX = 2;
+export const MONITOR_POOL_MAX = WORKER_POOLS.monitor;
 
 export interface MonitorWiring {
   readonly cycle: MonitorCycle;

@@ -29,16 +29,21 @@ export const QA_REPORT_INTERVAL_MS = 3_600_000;
 
 export interface QaReportWiring {
   readonly deps: WeeklyQaReportDeps;
-  /** Releases the pool. Always called from a `finally`. */
+  /** Releases only a privately owned pool. Always called from a `finally`. */
   close(): Promise<void>;
 }
 
-export function wireQaReport(config: ServerConfig): QaReportWiring {
-  const pool = createPgPool({
-    databaseUrl: config.databaseUrl,
-    role: config.databaseRole,
-    applicationName: config.applicationName,
-  });
+export function wireQaReport(
+  config: ServerConfig,
+  sharedPool?: ReturnType<typeof createPgPool>,
+): QaReportWiring {
+  const pool =
+    sharedPool ??
+    createPgPool({
+      databaseUrl: config.databaseUrl,
+      role: config.databaseRole,
+      applicationName: config.applicationName,
+    });
   const store = createPgQaReportStore(pool);
   return {
     deps: {
@@ -47,7 +52,7 @@ export function wireQaReport(config: ServerConfig): QaReportWiring {
       clock: systemClock,
       pollIntervalMs: config.pollIntervalMs,
     },
-    close: () => pool.end(),
+    close: () => (sharedPool === undefined ? pool.end() : Promise.resolve()),
   };
 }
 

@@ -13,6 +13,7 @@
  * window has aged out — never a count.
  */
 
+import { WORKER_POOLS } from './pool-budget.js';
 import { createEumetsatDataStoreClient } from '../adapters/lightning/eumetsat-datastore-client.js';
 import { createPgLightningContextStore } from '../adapters/db/pg-lightning-context-store.js';
 import { createPgPool } from '../adapters/db/pg-pool.js';
@@ -77,6 +78,7 @@ export function wireLightningRefresh(
   if (database === undefined) return refresh;
   // Nothing connects here: the pool opens a socket only when a query asks for one.
   const pool = createPgPool({
+    max: WORKER_POOLS.lightning,
     databaseUrl: database.databaseUrl,
     role: database.databaseRole,
     applicationName: database.applicationName,

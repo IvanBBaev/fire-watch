@@ -24,7 +24,7 @@
  * stats are collected by name, because the set of loops now depends on configuration and
  * a positional destructure would silently attribute one loop's stats to another.
  *
- * The C9 lag-histogram loop is always wired too, hourly, on its own pool. The alert
+ * The C9 lag-histogram loop is always wired too, hourly, sharing a pool with weekly QA. The alert
  * dispatch loop (H4/H5) is off unless FIRE_WATCH_ALERT_DISPATCH_ENABLED=true; it opens and
  * closes its own pool and joins the stats under `dispatch`. The J1 meta-alert loop runs
  * every minute on its own small pool and pages through the healthchecks `meta-alerts` check
@@ -38,6 +38,7 @@
  * cadence) are gone; until then each writes one `…_disabled` line naming them.
  */
 
+import { assertPoolBudget, WORKER_POOLS } from './pool-budget.js';
 import { createPgPool } from '../adapters/db/pg-pool.js';
 import { acquireWorkerLock } from '../adapters/db/pg-loop-lock.js';
 import { systemClock } from '../adapters/clock/system-clock.js';
@@ -140,9 +141,11 @@ async function main(): Promise<number> {
     databaseUrl: config.databaseUrl,
     role: config.databaseRole,
     applicationName: `${config.applicationName}-start-lock`,
-    max: 1,
+    max: WORKER_POOLS.startLock,
   });
   try {
+    const settings = await pool.query<{ max_connections: string }>('SHOW max_connections');
+    assertPoolBudget(Number(settings.rows[0]?.max_connections));
     const release = await acquireWorkerLock(pool, () => {
       // The database may already have admitted a successor. Do not drain
       // unguarded loops concurrently with it.
@@ -204,7 +207,13 @@ async function runWorker(config: ServerConfig): Promise<number> {
   const refresh = wireRefreshJobs(config);
   // Hot-reloads the static-source mask between cycles (F16); reload lines go to stderr.
   const identity = wireIdentity(config, { note: (record) => log.note(record) });
-  const lag = wireLagHistograms(config);
+  const reports = createPgPool({
+    databaseUrl: config.databaseUrl,
+    role: config.databaseRole,
+    applicationName: `${config.applicationName}-reports`,
+    max: WORKER_POOLS.reports,
+  });
+  const lag = wireLagHistograms(config, reports);
   // V2-A4: redraws an event's estimated outline once identity moved its detections.
   const outlines = wireFireOutlines(config);
   // H3/D9: both alert loops are disabled with named blockers until cadence, routing (H2/D7)
@@ -216,7 +225,7 @@ async function runWorker(config: ServerConfig): Promise<number> {
     routing: null,
     digestEnabled: alertDigest.enabled,
   });
-  const qa = wireQaReport(config);
+  const qa = wireQaReport(config, reports);
   const purge = wireErasurePurge(config);
   const r2 = loadR2MirrorConfig(process.env, config.staticSnapshotUrl);
   log.note({ r2_mirror: describeR2MirrorConfig(r2) });
@@ -605,9 +614,8 @@ async function runWorker(config: ServerConfig): Promise<number> {
       wiring.close(),
       identity.close(),
       outlines.close(),
-      lag.close(),
+      reports.end(),
       monitors.close(),
-      qa.close(),
       purge.close(),
       alertEval.enabled ? alertEval.close() : Promise.resolve(),
       alertDigest.enabled ? alertDigest.close() : Promise.resolve(),

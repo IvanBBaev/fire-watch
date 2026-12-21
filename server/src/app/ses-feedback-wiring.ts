@@ -18,6 +18,7 @@
  * ids, types and counts only (`SesFeedbackEvent`).
  */
 
+import { API_POOLS } from './pool-budget.js';
 import type { FastifyInstance } from 'fastify';
 
 import { systemClock } from '../adapters/clock/system-clock.js';
@@ -35,7 +36,7 @@ import type { EmailSuppressor } from '../core/ports/email-suppressor.js';
 import type { ServerConfig } from './config.js';
 import type { ProcessLog } from './logging.js';
 
-export const SES_FEEDBACK_POOL_MAX = 1;
+export const SES_FEEDBACK_POOL_MAX = API_POOLS.sesFeedback;
 export const SES_FEEDBACK_STATEMENT_TIMEOUT_MS = 5_000;
 export const SES_FEEDBACK_CONNECTION_TIMEOUT_MS = 2_000;
 

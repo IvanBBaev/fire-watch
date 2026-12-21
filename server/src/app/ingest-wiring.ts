@@ -11,6 +11,7 @@
  * the config log line matters most.
  */
 
+import { WORKER_POOLS } from './pool-budget.js';
 import { detectionUid } from '@fire-watch/contracts/node';
 
 import { systemClock } from '../adapters/clock/system-clock.js';
@@ -32,6 +33,7 @@ export interface IngestWiring {
 
 export function wireIngest(config: ServerConfig): IngestWiring {
   const pool = createPgPool({
+    max: WORKER_POOLS.ingest,
     databaseUrl: config.databaseUrl,
     role: config.databaseRole,
     applicationName: config.applicationName,

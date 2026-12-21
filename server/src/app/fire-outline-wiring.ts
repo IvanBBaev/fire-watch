@@ -10,6 +10,7 @@
  * Nothing here connects: `createPgPool` opens a socket only when a query asks for one.
  */
 
+import { WORKER_POOLS } from './pool-budget.js';
 import { systemClock } from '../adapters/clock/system-clock.js';
 import { createPgFireOutlineStore } from '../adapters/db/pg-fire-outline-store.js';
 import { createPgPool } from '../adapters/db/pg-pool.js';
@@ -34,6 +35,7 @@ export interface FireOutlineWiring {
 
 export function wireFireOutlines(config: ServerConfig): FireOutlineWiring {
   const pool = createPgPool({
+    max: WORKER_POOLS.outlines,
     databaseUrl: config.databaseUrl,
     role: config.databaseRole,
     applicationName: config.applicationName,

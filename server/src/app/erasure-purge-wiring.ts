@@ -15,6 +15,7 @@
  * next run continues.
  */
 
+import { WORKER_POOLS } from './pool-budget.js';
 import { systemClock } from '../adapters/clock/system-clock.js';
 import { createPgErasurePurge } from '../adapters/db/pg-erasure-purge.js';
 import { createPgPool } from '../adapters/db/pg-pool.js';
@@ -48,6 +49,7 @@ export interface ErasurePurgeWiring {
 
 export function wireErasurePurge(config: ServerConfig): ErasurePurgeWiring {
   const pool = createPgPool({
+    max: WORKER_POOLS.purge,
     databaseUrl: config.databaseUrl,
     role: config.databaseRole,
     applicationName: config.applicationName,

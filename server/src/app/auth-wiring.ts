@@ -41,6 +41,7 @@
  * snapshot or the stream.
  */
 
+import { API_POOLS } from './pool-budget.js';
 import { randomUUID } from 'node:crypto';
 
 import type { FastifyInstance } from 'fastify';
@@ -111,13 +112,13 @@ import { createWebhookTestPinger } from './alert-wiring.js';
 import type { ServerConfig } from './config.js';
 
 /** A link request holds one connection for the length of an SES call; a few is plenty. */
-export const AUTH_POOL_MAX = 4;
+export const AUTH_POOL_MAX = API_POOLS.auth;
 /** Must outlast the mailer's own timeout, or the transaction dies before SES answers. */
 export const AUTH_STATEMENT_TIMEOUT_MS = 15_000;
 export const AUTH_CONNECTION_TIMEOUT_MS = 2_000;
 
 /** Erasure, zone writes, export and channel rows: short transactions, one per request. */
-export const ACCOUNT_POOL_MAX = 4;
+export const ACCOUNT_POOL_MAX = API_POOLS.account;
 /** An erasure of an account with a long outbox history is the slowest thing here. */
 export const ACCOUNT_STATEMENT_TIMEOUT_MS = 15_000;
 

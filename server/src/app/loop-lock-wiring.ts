@@ -14,9 +14,10 @@
  * every one.
  */
 
+import { WORKER_POOLS } from './pool-budget.js';
 import { createPgLoopLocks } from '../adapters/db/pg-loop-lock.js';
 import { createPgPool } from '../adapters/db/pg-pool.js';
-import { LOCKED_LOOPS, type LockedLoop, type LoopLocks } from '../core/ports/loop-lock.js';
+import type { LockedLoop, LoopLocks } from '../core/ports/loop-lock.js';
 import type { JobRun, JobSkip } from '../core/scheduler/repeating-job.js';
 import type { ServerConfig } from './config.js';
 
@@ -29,7 +30,7 @@ export function wireLoopLocks(config: ServerConfig): LoopLocks {
       databaseUrl: config.databaseUrl,
       role: config.databaseRole,
       applicationName: `${config.applicationName}-loop-locks`,
-      max: LOCKED_LOOPS.length,
+      max: WORKER_POOLS.loopLocks,
     }),
   );
 }

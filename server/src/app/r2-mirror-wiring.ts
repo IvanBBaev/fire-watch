@@ -18,6 +18,7 @@
  * before a warn, and the monitor sees a stuck object within a minute of the warn line.
  */
 
+import { WORKER_POOLS } from './pool-budget.js';
 import { systemClock } from '../adapters/clock/system-clock.js';
 import { createPgPool } from '../adapters/db/pg-pool.js';
 import { createPgSnapshotReader } from '../adapters/db/pg-snapshot-reader.js';
@@ -46,7 +47,7 @@ export const MIRROR_PUSH_INTERVAL_MS = 60_000;
 export const MIRROR_AGE_INTERVAL_MS = 60_000;
 
 /** One snapshot read a minute; the same statement bound the API's snapshot route uses. */
-const MIRROR_POOL_MAX = 1;
+const MIRROR_POOL_MAX = WORKER_POOLS.mirror;
 const MIRROR_STATEMENT_TIMEOUT_MS = 2_000;
 
 export type R2MirrorWiring =

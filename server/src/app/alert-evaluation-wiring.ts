@@ -35,6 +35,7 @@
  * must not take a connection from the FIRMS poll.
  */
 
+import { WORKER_POOLS } from './pool-budget.js';
 import { systemClock } from '../adapters/clock/system-clock.js';
 import { createAesGcmZoneCipher } from '../adapters/crypto/aes-gcm-zone-cipher.js';
 import { createPgAlertEvaluationStore } from '../adapters/db/pg-alert-evaluation-store.js';
@@ -73,7 +74,7 @@ export const ALERT_EVALUATION_GAPS = ['digest_pass_disabled'] as const;
 export type AlertEvaluationGap = (typeof ALERT_EVALUATION_GAPS)[number];
 
 /** Two: the batch transaction is the only connection a cycle holds at a time. */
-const ALERT_EVALUATION_POOL_MAX = 2;
+const ALERT_EVALUATION_POOL_MAX = WORKER_POOLS.alertEvaluation;
 
 export type AlertEvaluationWiring =
   | {

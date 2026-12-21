@@ -44,6 +44,7 @@
  * be a founder decision about paging — the per-cycle line is the evidence until then.
  */
 
+import { WORKER_POOLS } from './pool-budget.js';
 import type { StaticSourceMask } from '@fire-watch/contracts';
 
 import { systemClock } from '../adapters/clock/system-clock.js';
@@ -72,7 +73,7 @@ export const IDENTITY_CYCLE_INTERVAL_MS = 60_000;
 export const IDENTITY_MAX_BATCHES_PER_CYCLE = 24;
 
 /** Two: the batch-or-tick transaction and the pending read never overlap within a cycle. */
-const IDENTITY_POOL_MAX = 2;
+const IDENTITY_POOL_MAX = WORKER_POOLS.identity;
 
 export interface IdentityWiring {
   /** `staticSources` always answers the evaluator for the mask currently in force. */

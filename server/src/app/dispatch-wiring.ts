@@ -44,6 +44,7 @@
  *     unarmed either way, and G is the enforced ceiling.
  */
 
+import { WORKER_POOLS } from './pool-budget.js';
 import { createAlertGateway, createLiveChannels, type LiveChannels } from './alert-wiring.js';
 import { ConfigError, type ServerConfig } from './config.js';
 import { reportDispatch } from './dispatch-reporter.js';
@@ -281,6 +282,7 @@ export function startDispatchJob(
   // dispatcher, not the ingest loop that shares the process. Creating it opens no
   // connection, so the provider gates below still fail before anything needs closing.
   const pool = createPgPool({
+    max: WORKER_POOLS.dispatch,
     databaseUrl: config.databaseUrl,
     role: config.databaseRole,
     applicationName: `${config.applicationName}-dispatch`,

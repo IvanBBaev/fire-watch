@@ -31,6 +31,7 @@
  * evaluation loop.
  */
 
+import { WORKER_POOLS } from './pool-budget.js';
 import { systemClock } from '../adapters/clock/system-clock.js';
 import { createAesGcmZoneCipher } from '../adapters/crypto/aes-gcm-zone-cipher.js';
 import { createPgAlertDigestStore } from '../adapters/db/pg-alert-digest-store.js';
@@ -63,7 +64,7 @@ export const ALERT_DIGEST_BLOCKERS = [
 export type AlertDigestBlocker = (typeof ALERT_DIGEST_BLOCKERS)[number];
 
 /** Two: the account listing and one account's transaction, never at once. */
-const ALERT_DIGEST_POOL_MAX = 2;
+const ALERT_DIGEST_POOL_MAX = WORKER_POOLS.alertDigest;
 
 export type AlertDigestWiring =
   | {

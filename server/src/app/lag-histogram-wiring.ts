@@ -26,20 +26,25 @@ export const LAG_HISTOGRAM_INTERVAL_MS = 3_600_000;
 
 export interface LagHistogramWiring {
   readonly deps: LagRecorderDeps;
-  /** Releases the pool. Always called from a `finally`. */
+  /** Releases only a privately owned pool. Always called from a `finally`. */
   close(): Promise<void>;
 }
 
-export function wireLagHistograms(config: ServerConfig): LagHistogramWiring {
-  const pool = createPgPool({
-    databaseUrl: config.databaseUrl,
-    role: config.databaseRole,
-    applicationName: config.applicationName,
-  });
+export function wireLagHistograms(
+  config: ServerConfig,
+  sharedPool?: ReturnType<typeof createPgPool>,
+): LagHistogramWiring {
+  const pool =
+    sharedPool ??
+    createPgPool({
+      databaseUrl: config.databaseUrl,
+      role: config.databaseRole,
+      applicationName: config.applicationName,
+    });
   const store = createPgLagHistogramStore(pool);
   return {
     deps: { reader: store, store, clock: systemClock, config: NRT_LAG_HISTOGRAM },
-    close: () => pool.end(),
+    close: () => (sharedPool === undefined ? pool.end() : Promise.resolve()),
   };
 }
 

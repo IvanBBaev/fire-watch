@@ -8,6 +8,7 @@
  * than a hand-assembled copy that could drift from it.
  */
 
+import { assertPoolBudget, POSTGRES_MAX_CONNECTIONS } from './pool-budget.js';
 import { systemClock } from '../adapters/clock/system-clock.js';
 import { describeConfig, loadConfig, type Environment } from './config.js';
 import { wireHealthServer } from './health-wiring.js';
@@ -36,6 +37,7 @@ export interface RunningApi {
  * `ConfigError` on a misconfiguration, before anything listens.
  */
 export async function startApi(env: Environment, log: ProcessLog): Promise<RunningApi> {
+  assertPoolBudget(POSTGRES_MAX_CONNECTIONS);
   const config = loadConfig(env, API_APPLICATION_NAME);
   log.note({ starting: describeConfig(config) });
 
