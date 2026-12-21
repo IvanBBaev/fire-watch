@@ -172,3 +172,18 @@ export function belowFireDefect(read: MapInspection, ids: readonly string[]): st
 export function noneOf(read: MapInspection, ids: readonly string[]): boolean {
   return ids.every((id) => !read.layers.includes(id));
 }
+
+/** Only for a loadable basemap. Measure joins the wrapping toolbar on the first frame,
+ * potentially moving the pointer target between down and up. Wait for the complete
+ * toolbar and a stable bounding box, then verify the disclosure opened independently
+ * of its lazy content. */
+export async function openMapDisclosure(
+  page: Page,
+  id: 'fw-layers-panel' | 'fw-playback-panel',
+  measureSelector: string,
+): Promise<void> {
+  await page.waitForSelector(measureSelector, { visible: true, timeout: 15_000 });
+  const toggle = 'button[aria-controls="' + id + '"]';
+  await page.locator(toggle).setTimeout(10_000).click();
+  await page.waitForSelector(toggle + '[aria-expanded="true"]', { timeout: 10_000 });
+}

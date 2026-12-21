@@ -75,7 +75,7 @@ import { eventPath } from '../src/ui/logic/event-resolution.js';
 import { ONBOARDING_DONE_VALUE, ONBOARDING_STORAGE_KEY } from '../src/ui/logic/onboarding.js';
 import { launchBrowser } from './harness/browser.js';
 import { loadFixtureSnapshot } from './harness/fixture.js';
-import { startLoadableBasemap } from './harness/map-inspect.js';
+import { openMapDisclosure, startLoadableBasemap } from './harness/map-inspect.js';
 import type { WireSnapshot } from './harness/fixture.js';
 import { startOrigin } from './harness/origin.js';
 import type { HarnessOrigin } from './harness/origin.js';
@@ -904,7 +904,7 @@ describe.each(LEGS)('CI-18 and L-16 open map panels — $name', (leg: Leg) => {
       findings.push(...(await axeScan(tab, name)));
     };
 
-    await tab.click('button[aria-controls="fw-layers-panel"]');
+    await openMapDisclosure(tab, 'fw-layers-panel', MEASURE_TOGGLE_SELECTOR);
     const boxes = '#fw-layers-panel input[type="checkbox"]';
     await tab.waitForSelector(boxes, { visible: true, timeout: 10_000 });
     // Expanding a legend moves the next row. Use keyboard focus to scroll each
@@ -923,7 +923,7 @@ describe.each(LEGS)('CI-18 and L-16 open map panels — $name', (leg: Leg) => {
     );
     await scan('Layers');
 
-    await tab.click('button[aria-controls="fw-playback-panel"]');
+    await openMapDisclosure(tab, 'fw-playback-panel', MEASURE_TOGGLE_SELECTOR);
     const range = '#fw-playback-panel input[type="radio"]';
     await tab.waitForSelector(range, { visible: true, timeout: 10_000 });
     await tab.click(range);
