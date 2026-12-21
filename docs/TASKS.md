@@ -2755,7 +2755,8 @@ The open programming work across this track and Group FD is ordered in Group ENG
   *2026-12-21 — Verified worker exclusion, shared report pool and startup budget against PostGIS. See OPERATIONS §9.2.*
 - [ ] **R5-ARCH-7 — Immutable migration numbers, strict order check, lock-class registry.** Spec: review 25 E-7. Writes: `docs/V3-WORKPLAN.md` §3, `server/src/adapters/pg/lock-classes.ts`, `.github/workflows/ci.yml`. Done when: CI runs `dbmate --strict` from the previous tag and flags out-of-order files, and no lock class is computed from a migration number. Est: 4 h. Status: open.
   *2026-12-21 — Registered stable lock classes and added a strict upgrade test to the existing CI integration job. No release tags exist yet. The initial manifest pins the migration tree at 612a980. Verify the first tagged baseline after release (V3-WORKPLAN §3).*
-- [ ] **R5-ARCH-8 — max-lines rule; split config.ts and pg-clustering-store.ts.** Spec: review 25 E-8. Writes: `eslint.config.js`, `server/src/app/config.ts`, `server/src/app/*-config.ts`, `server/src/adapters/pg/pg-clustering-*.ts`. Done when: lint errors at 900 lines outside the allowlist, and neither file exceeds 500 lines. Est: 8 h. Status: open.
+- [x] **R5-ARCH-8 — max-lines rule; split config.ts and pg-clustering-store.ts.** Spec: review 25 E-8. Writes: `eslint.config.js`, `server/src/app/config.ts`, `server/src/app/*-config.ts`, `server/src/adapters/pg/pg-clustering-*.ts`. Done when: lint errors at 900 lines outside the allowlist, and neither file exceeds 500 lines. Est: 8 h. Status: done.
+  *2026-12-21 — Configuration readers and clustering SQL, row conversion and transactions split out. ESLint warns above 500 lines and blocks above 900. Existing long suites have individual caps.*
 - [ ] **R5-ARCH-9 — Six-hour worker soak with connection and overrun metrics.** Spec: review 25 E-9. Writes: `scripts/worker-soak.mjs`, `docs/reviews/25-soak-result.md`. Done when: a 6 h run reports peak connections ≤ budget, zero overlapping runs of locked loops and stable RSS. Est: 5 h. Status: open.
 
 ### Group R5-PROD — product & delivery (review 26)
@@ -2909,7 +2910,7 @@ of this list until their blocker clears.
 4. **Security and quality:**
    - R5-SEC-5, 6.
    - R5-QA-3, 4, 5, 6.
-   - R5-ARCH-7, 8.
+   - R5-ARCH-7.
    - R5-SRE-8.
    - R5-UX-8.
 

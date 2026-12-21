@@ -12,33 +12,68 @@
  * database they mean.
  */
 
-import {
-  CLIENT_POLL_INTERVAL_MAX_MS,
-  CLIENT_POLL_INTERVAL_MIN_MS,
-  type ClientImageryBlock,
-  isImageryApiKey,
-  isImageryTileUrlTemplate,
-} from '@fire-watch/contracts';
-import { isIP } from 'node:net';
-import { isAbsolute } from 'node:path';
-
 import { EFFIS_BASE_URL, GWIS_BASE_URL } from '../adapters/effis/effis-http-client.js';
-import { FIRMS_BASE_URL } from '../adapters/firms/firms-http-client.js';
 import { FIRMS_KEYLESS_BASE_URL } from '../adapters/firms/firms-keyless-client.js';
-import { assertPingBaseUrl } from '../adapters/monitoring/healthchecks-heartbeat.js';
 import { ECMWF_BASE_URL } from '../adapters/weather/ecmwf-http-client.js';
+import { type ImageryMeterConfig } from '../core/imagery/imagery-meter.js';
+import { type Environment, ConfigError, readFlag, readHttpBaseUrl } from './config-values.js';
 import {
-  EUMETSAT_API_BASE_URL,
-  type EumetsatCredentials,
-} from '../adapters/lightning/eumetsat-datastore-client.js';
+  type AuthConfig,
+  type AlertChannelsConfig,
+  readSesFeedbackTopicArn,
+  readSelfAddresses,
+  readAlertChannels,
+  readAuth,
+} from './alert-channel-config.js';
 import {
-  ARCGIS_FREE_TIER_TILES_PER_PERIOD,
-  type ImageryMeterConfig,
-} from '../core/imagery/imagery-meter.js';
+  type FirmsMode,
+  type LightningConfig,
+  readLightning,
+  readPollInterval,
+  readBaseUrl,
+  readFirmsMode,
+  refuseKeylessInProduction,
+} from './source-config.js';
+import {
+  ARCGIS_TILE_CEILING_ENV,
+  readImageryHandles,
+  readImageryCeiling,
+  readClientPollInterval,
+  readStaticSnapshotUrl,
+  readStateDir,
+  readHost,
+  readPort,
+  readHeartbeatUrl,
+  readClientIpHeader,
+  readRole,
+} from './api-runtime-config.js';
 
-export type Environment = Readonly<Record<string, string | undefined>>;
-
-export type FirmsMode = 'area' | 'keyless';
+export { type Environment, ConfigError } from './config-values.js';
+export {
+  type AuthConfig,
+  type AuthMailConfig,
+  AUTH_ENABLED_ENV,
+  type AlertChannelsConfig,
+  type WebPushConfig,
+  type TelegramConfig,
+  type EmailConfig,
+} from './alert-channel-config.js';
+export {
+  type FirmsMode,
+  type LightningConfig,
+  EUMETSAT_CONSUMER_KEY_ENV,
+  EUMETSAT_CONSUMER_SECRET_ENV,
+  DEFAULT_POLL_INTERVAL_MS,
+  readBaseUrl,
+} from './source-config.js';
+export {
+  ARCGIS_API_KEY_ENV,
+  ARCGIS_TILE_URL_ENV,
+  ARCGIS_TILE_CEILING_ENV,
+  DEFAULT_API_PORT,
+  DEFAULT_CLIENT_POLL_INTERVAL_MS,
+  readRole,
+} from './api-runtime-config.js';
 
 export interface ServerConfig {
   /** `postgres://…`. Carries the password, so it is never logged, only passed. */
@@ -216,92 +251,6 @@ export interface ServerConfig {
   readonly sesFeedbackTopicArn: string | null;
 }
 
-export interface LightningConfig {
-  readonly credentials: EumetsatCredentials;
-  readonly baseUrl: string;
-}
-
-export const EUMETSAT_CONSUMER_KEY_ENV = 'EUMETSAT_CONSUMER_KEY';
-export const EUMETSAT_CONSUMER_SECRET_ENV = 'EUMETSAT_CONSUMER_SECRET';
-const EUMETSAT_VARIABLES = [EUMETSAT_CONSUMER_KEY_ENV, EUMETSAT_CONSUMER_SECRET_ENV] as const;
-
-/** Sign-in is off, or on with everything its mailer and routes need. */
-export type AuthConfig =
-  { readonly enabled: false } | ({ readonly enabled: true } & AuthMailConfig);
-
-export interface AuthMailConfig {
-  readonly fromAddress: string;
-  /** Lower-cased; `fromAddress` is on exactly this domain. */
-  readonly mailDomain: string;
-  /** Absolute https URL with no fragment; the link is this plus `#token=…`. */
-  readonly landingUrl: string;
-  /** Exact `scheme://host[:port]` origins; the landing URL's origin is one of them. */
-  readonly allowedOrigins: readonly string[];
-  /** The SES credentials and region, shared with the email alert channel; EU region only. */
-  readonly ses: EmailConfig;
-}
-
-export const AUTH_ENABLED_ENV = 'FIRE_WATCH_AUTH_ENABLED';
-
-export const ARCGIS_API_KEY_ENV = 'FIRE_WATCH_ARCGIS_API_KEY';
-export const ARCGIS_TILE_URL_ENV = 'FIRE_WATCH_ARCGIS_IMAGERY_TILE_URL';
-export const ARCGIS_TILE_CEILING_ENV = 'FIRE_WATCH_ARCGIS_TILE_CEILING';
-
-export interface AlertChannelsConfig {
-  readonly webPush: WebPushConfig | null;
-  readonly telegram: TelegramConfig | null;
-  readonly email: EmailConfig | null;
-}
-
-export interface WebPushConfig {
-  /** Raw base64url P-256 point; what the client subscribes with. Not a secret. */
-  readonly publicKey: string;
-  /** Raw base64url P-256 scalar. Rotating it invalidates every subscription. */
-  readonly privateKey: string;
-  /** `mailto:` or `https:` contact for the push services (RFC 8292 §2.1). */
-  readonly subject: string;
-}
-
-export interface TelegramConfig {
-  readonly botToken: string;
-}
-
-export interface EmailConfig {
-  readonly region: string;
-  readonly accessKeyId: string;
-  readonly secretAccessKey: string;
-  readonly fromAddress: string;
-  /** SES configuration set for bounce/complaint events, or `null` for the account default. */
-  readonly configurationSetName: string | null;
-}
-
-const DEFAULT_DATABASE_ROLE = 'fire_watch_app';
-
-/** Behind the proxy, so the number matters only to the compose file and the proxy config. */
-export const DEFAULT_API_PORT = 8080;
-
-const DEFAULT_API_HOST = '127.0.0.1';
-
-/**
- * 10 minutes — the low end of the DATA-SOURCES §A1 cadence. Three live VIIRS sources at
- * that rate is 18 requests an hour against a quota of 5,000 per 10 minutes, so the cost
- * of polling often is latency on our side, not quota.
- */
-export const DEFAULT_POLL_INTERVAL_MS = 600_000;
-
-/** Below this the overlap window stops being the point and the quota starts being one. */
-const MIN_POLL_INTERVAL_MS = 60_000;
-
-/** Above this a source could go stale for longer than any freshness budget in §1.2. */
-const MAX_POLL_INTERVAL_MS = 3_600_000;
-
-/** The web client's own default, so an unset variable changes nothing the fleet does. */
-export const DEFAULT_CLIENT_POLL_INTERVAL_MS = 45_000;
-
-export class ConfigError extends Error {
-  override readonly name = 'ConfigError';
-}
-
 export function loadConfig(env: Environment, applicationName = 'fire-watch'): ServerConfig {
   const missing: string[] = [];
 
@@ -389,524 +338,6 @@ export function loadConfig(env: Environment, applicationName = 'fire-watch'): Se
     lightning: readLightning(env),
     sesFeedbackTopicArn: readSesFeedbackTopicArn(env['FIRE_WATCH_SES_FEEDBACK_TOPIC_ARN']?.trim()),
   };
-}
-
-/**
- * `arn:<partition>:sns:<region>:<12-digit account>:<topic>` — a standard topic's name is
- * 1–256 letters, digits, hyphens and underscores, so a `.fifo` name (which SES cannot
- * publish to) is refused here rather than by a route that would never hear anything.
- */
-const SNS_TOPIC_ARN_RE =
-  /^arn:aws(?:-[a-z]+)*:sns:[a-z]{2}(?:-[a-z]+)+-\d:\d{12}:[A-Za-z0-9_-]{1,256}$/u;
-
-function readSesFeedbackTopicArn(raw: string | undefined): string | null {
-  if (raw === undefined || raw === '') return null;
-  if (!SNS_TOPIC_ARN_RE.test(raw)) {
-    throw new ConfigError(
-      'FIRE_WATCH_SES_FEEDBACK_TOPIC_ARN is not a standard SNS topic ARN ' +
-        '(arn:aws:sns:<region>:<account id>:<topic name>).',
-    );
-  }
-  return raw;
-}
-
-function readLightning(env: Environment): LightningConfig | null {
-  const group = readGroup(env, EUMETSAT_VARIABLES);
-  if (group === null) return null;
-  if ((env['FIRE_WATCH_STATE_DIR']?.trim() ?? '') === '') {
-    throw new ConfigError(
-      `${EUMETSAT_CONSUMER_KEY_ENV} is set but FIRE_WATCH_STATE_DIR is not; ` +
-        'the lightning job keeps its six hours of products there.',
-    );
-  }
-  return {
-    credentials: {
-      consumerKey: group[EUMETSAT_CONSUMER_KEY_ENV],
-      consumerSecret: group[EUMETSAT_CONSUMER_SECRET_ENV],
-    },
-    baseUrl: readHttpBaseUrl(
-      env['FIRE_WATCH_EUMETSAT_BASE_URL']?.trim(),
-      'FIRE_WATCH_EUMETSAT_BASE_URL',
-      EUMETSAT_API_BASE_URL,
-    ),
-  };
-}
-
-function readImageryHandles(env: Environment): ClientImageryBlock | null {
-  const key = env[ARCGIS_API_KEY_ENV]?.trim() ?? '';
-  const template = env[ARCGIS_TILE_URL_ENV]?.trim() ?? '';
-  if (key === '' && template === '') return null;
-  if (key === '' || template === '') {
-    throw new ConfigError(
-      `${ARCGIS_API_KEY_ENV} and ${ARCGIS_TILE_URL_ENV} are configured together or not at all`,
-    );
-  }
-  // The key is never echoed back, even in a refusal — only what is wrong with it.
-  if (!isImageryApiKey(key)) {
-    throw new ConfigError(`${ARCGIS_API_KEY_ENV} must be URL-safe characters only`);
-  }
-  if (!isImageryTileUrlTemplate(template)) {
-    throw new ConfigError(
-      `${ARCGIS_TILE_URL_ENV} must be an https template with {z}, {x} and {y} and no token, got ${JSON.stringify(template)}`,
-    );
-  }
-  return { tile_url_template: template, api_key: key };
-}
-
-function readImageryCeiling(raw: string | undefined): number | null {
-  if (raw === undefined || raw === '') return null;
-  const value = /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
-  if (!Number.isSafeInteger(value) || value < 1 || value >= ARCGIS_FREE_TIER_TILES_PER_PERIOD) {
-    throw new ConfigError(
-      `${ARCGIS_TILE_CEILING_ENV} must be an integer in [1, ${String(ARCGIS_FREE_TIER_TILES_PER_PERIOD)}), got ${JSON.stringify(raw)}`,
-    );
-  }
-  return value;
-}
-
-/**
- * Exactly `true` or `false`, case-insensitively. Anything else — `0`, `off`, `no`, a typo —
- * is refused rather than read as one of them: this flag turns a tier off for the whole
- * fleet, and "I set it to `off` and it stayed on" is not a mistake to discover mid-season.
- */
-function readFlag(raw: string | undefined, name: string, fallback: boolean): boolean {
-  if (raw === undefined || raw === '') return fallback;
-  const lowered = raw.toLowerCase();
-  if (lowered === 'true') return true;
-  if (lowered === 'false') return false;
-  throw new ConfigError(`${name} must be "true" or "false", got ${JSON.stringify(raw)}`);
-}
-
-/** The bounds are the web reader's (contracts): a value outside them would be ignored there. */
-function readClientPollInterval(raw: string | undefined): number {
-  if (raw === undefined || raw === '') return DEFAULT_CLIENT_POLL_INTERVAL_MS;
-  const ms = Number(raw);
-  if (
-    !Number.isInteger(ms) ||
-    ms < CLIENT_POLL_INTERVAL_MIN_MS ||
-    ms > CLIENT_POLL_INTERVAL_MAX_MS
-  ) {
-    throw new ConfigError(
-      `FIRE_WATCH_CLIENT_POLL_INTERVAL_MS must be an integer between ` +
-        `${String(CLIENT_POLL_INTERVAL_MIN_MS)} and ${String(CLIENT_POLL_INTERVAL_MAX_MS)} ms, ` +
-        `got ${JSON.stringify(raw)}`,
-    );
-  }
-  return ms;
-}
-
-/**
- * Unset is a valid answer — there is no static copy until the publisher exists. Set is
- * an absolute http(s) URL, passed on verbatim: the fleet fetches exactly this string.
- */
-function readStaticSnapshotUrl(raw: string | undefined): string | null {
-  if (raw === undefined || raw === '') return null;
-  return readHttpBaseUrl(raw, 'FIRE_WATCH_STATIC_SNAPSHOT_URL', raw);
-}
-
-const WEB_PUSH_VARIABLES = [
-  'FIRE_WATCH_VAPID_PUBLIC_KEY',
-  'FIRE_WATCH_VAPID_PRIVATE_KEY',
-  'FIRE_WATCH_VAPID_SUBJECT',
-] as const;
-const TELEGRAM_VARIABLES = ['FIRE_WATCH_TELEGRAM_BOT_TOKEN'] as const;
-const EMAIL_VARIABLES = [
-  'FIRE_WATCH_SES_REGION',
-  'FIRE_WATCH_SES_ACCESS_KEY_ID',
-  'FIRE_WATCH_SES_SECRET_ACCESS_KEY',
-  'FIRE_WATCH_SES_FROM_ADDRESS',
-] as const;
-
-function readSelfAddresses(raw: string | undefined): readonly string[] {
-  if (!raw?.trim()) return [];
-  const addresses = raw.split(',').map((value) => value.trim());
-  if (addresses.some((ip) => ip.includes('%') || isIP(ip) === 0)) {
-    throw new ConfigError('FIRE_WATCH_SELF_ADDRESSES must contain comma-separated IP addresses');
-  }
-  return addresses;
-}
-
-/**
- * A provider is configured by all of its variables or by none of them. Half a provider —
- * a public key with no private key, a region with no credentials — is refused by name,
- * because "set two of three and the channel silently stays off" is how a season starts
- * with no push at all and nobody notices until the first fire.
- *
- * Only presence is checked here. The *shape* of each value (is that a P-256 point, does
- * the public key belong to the private key, is that a bot token) is the adapter's own
- * gate, run when the channel is built in `alert-wiring.ts`; a copy of it here would be
- * a weaker copy, for the reason {@link readHeartbeatUrl} gives.
- */
-function readAlertChannels(env: Environment): AlertChannelsConfig {
-  const webPush = readGroup(env, WEB_PUSH_VARIABLES);
-  const telegram = readGroup(env, TELEGRAM_VARIABLES);
-  const email = readGroup(env, EMAIL_VARIABLES);
-  const configurationSet = env['FIRE_WATCH_SES_CONFIGURATION_SET']?.trim();
-  if (email === null && configurationSet !== undefined && configurationSet !== '') {
-    throw new ConfigError(
-      'FIRE_WATCH_SES_CONFIGURATION_SET is set but the SES channel is not configured; ' +
-        `set ${EMAIL_VARIABLES.join(', ')} or remove it.`,
-    );
-  }
-  return {
-    webPush:
-      webPush === null
-        ? null
-        : {
-            publicKey: webPush.FIRE_WATCH_VAPID_PUBLIC_KEY,
-            privateKey: webPush.FIRE_WATCH_VAPID_PRIVATE_KEY,
-            subject: webPush.FIRE_WATCH_VAPID_SUBJECT,
-          },
-    telegram: telegram === null ? null : { botToken: telegram.FIRE_WATCH_TELEGRAM_BOT_TOKEN },
-    email:
-      email === null
-        ? null
-        : {
-            region: email.FIRE_WATCH_SES_REGION,
-            accessKeyId: email.FIRE_WATCH_SES_ACCESS_KEY_ID,
-            secretAccessKey: email.FIRE_WATCH_SES_SECRET_ACCESS_KEY,
-            fromAddress: email.FIRE_WATCH_SES_FROM_ADDRESS,
-            configurationSetName:
-              configurationSet === undefined || configurationSet === '' ? null : configurationSet,
-          },
-  };
-}
-
-const AUTH_MAIL_VARIABLES = [
-  'FIRE_WATCH_AUTH_MAIL_FROM',
-  'FIRE_WATCH_AUTH_MAIL_DOMAIN',
-  'FIRE_WATCH_AUTH_LANDING_URL',
-  'FIRE_WATCH_AUTH_ALLOWED_ORIGINS',
-] as const;
-
-/** The SES regions that are in the EU all start `eu-` (EXTERNAL-ACCOUNTS row 20). */
-const EU_SES_REGION_RE = /^eu-[a-z]+-\d$/;
-
-/**
- * Off unless {@link AUTH_ENABLED_ENV} is exactly `true`. The mail group is all-or-none
- * whatever the flag says, like every other group; its shapes, the SES credentials and the
- * EU region are checked only when the flag is on, because only then is anything mailed.
- * No value is ever quoted back except the non-secret ones (a URL, an origin, a region).
- */
-function readAuth(env: Environment): AuthConfig {
-  const enabled = readFlag(env[AUTH_ENABLED_ENV]?.trim(), AUTH_ENABLED_ENV, false);
-  let group: Readonly<Record<(typeof AUTH_MAIL_VARIABLES)[number], string>> | null;
-  try {
-    group = readGroup(env, AUTH_MAIL_VARIABLES);
-  } catch (error) {
-    if (!enabled) throw error;
-    throw new ConfigError(`${AUTH_ENABLED_ENV} is true but ${(error as Error).message}`);
-  }
-  if (!enabled) return { enabled: false };
-
-  const ses = readGroup(env, EMAIL_VARIABLES);
-  const missing = [
-    ...(group === null ? AUTH_MAIL_VARIABLES : []),
-    ...(ses === null ? EMAIL_VARIABLES : []),
-  ];
-  if (group === null || ses === null) {
-    throw new ConfigError(
-      `${AUTH_ENABLED_ENV} is true but the sign-in mailer is not configured; ` +
-        `missing: ${missing.join(', ')}. These have no defaults: the sender, its subdomain ` +
-        'and the landing page are chosen when the auth-mail domain is provisioned.',
-    );
-  }
-
-  const region = ses.FIRE_WATCH_SES_REGION;
-  if (!EU_SES_REGION_RE.test(region)) {
-    throw new ConfigError(
-      `${AUTH_ENABLED_ENV} is true but FIRE_WATCH_SES_REGION is not an EU region ` +
-        `(got ${JSON.stringify(region)}); sign-in mail is sent from the EU only.`,
-    );
-  }
-
-  const mailDomain = group.FIRE_WATCH_AUTH_MAIL_DOMAIN.toLowerCase();
-  if (!/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(mailDomain)) {
-    throw new ConfigError(
-      'FIRE_WATCH_AUTH_MAIL_DOMAIN must be a domain name, e.g. auth.example.org',
-    );
-  }
-  const fromAddress = group.FIRE_WATCH_AUTH_MAIL_FROM;
-  const at = fromAddress.lastIndexOf('@');
-  if (at <= 0 || /[\s<>",]/.test(fromAddress)) {
-    throw new ConfigError('FIRE_WATCH_AUTH_MAIL_FROM must be a bare e-mail address');
-  }
-  if (fromAddress.slice(at + 1).toLowerCase() !== mailDomain) {
-    throw new ConfigError(
-      'FIRE_WATCH_AUTH_MAIL_FROM must be an address on FIRE_WATCH_AUTH_MAIL_DOMAIN',
-    );
-  }
-
-  const landingUrl = readLandingUrl(group.FIRE_WATCH_AUTH_LANDING_URL);
-  const allowedOrigins = readAllowedOrigins(group.FIRE_WATCH_AUTH_ALLOWED_ORIGINS);
-  if (!allowedOrigins.includes(new URL(landingUrl).origin)) {
-    throw new ConfigError(
-      'FIRE_WATCH_AUTH_ALLOWED_ORIGINS must include the origin of FIRE_WATCH_AUTH_LANDING_URL: ' +
-        'the landing page POSTs the token from there, and a foreign origin is refused.',
-    );
-  }
-
-  const configurationSet = env['FIRE_WATCH_SES_CONFIGURATION_SET']?.trim();
-  return {
-    enabled: true,
-    fromAddress,
-    mailDomain,
-    landingUrl,
-    allowedOrigins,
-    ses: {
-      region,
-      accessKeyId: ses.FIRE_WATCH_SES_ACCESS_KEY_ID,
-      secretAccessKey: ses.FIRE_WATCH_SES_SECRET_ACCESS_KEY,
-      fromAddress: ses.FIRE_WATCH_SES_FROM_ADDRESS,
-      configurationSetName:
-        configurationSet === undefined || configurationSet === '' ? null : configurationSet,
-    },
-  };
-}
-
-/**
- * https only, and no fragment or credentials: the token is appended as the fragment, and a
- * URL that already had one would carry two, while userinfo would put a secret in every mail.
- */
-function readLandingUrl(raw: string): string {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    throw new ConfigError(
-      `FIRE_WATCH_AUTH_LANDING_URL must be an absolute URL, got ${JSON.stringify(raw)}`,
-    );
-  }
-  if (url.protocol !== 'https:') {
-    throw new ConfigError(`FIRE_WATCH_AUTH_LANDING_URL must be https, got ${JSON.stringify(raw)}`);
-  }
-  if (raw.includes('#') || url.username !== '' || url.password !== '') {
-    throw new ConfigError(
-      'FIRE_WATCH_AUTH_LANDING_URL must carry no fragment and no credentials; the token is ' +
-        'appended as the fragment',
-    );
-  }
-  return url.href;
-}
-
-/** Each entry an exact https origin, as a browser sends it in `Origin` — no path, no slash. */
-function readAllowedOrigins(raw: string): readonly string[] {
-  const origins = raw
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter((entry) => entry !== '');
-  if (origins.length === 0) {
-    throw new ConfigError('FIRE_WATCH_AUTH_ALLOWED_ORIGINS must name at least one origin');
-  }
-  for (const origin of origins) {
-    const parsed = parseUrlOrNull(origin);
-    if (parsed === null || parsed.protocol !== 'https:' || parsed.origin !== origin) {
-      throw new ConfigError(
-        `FIRE_WATCH_AUTH_ALLOWED_ORIGINS entries must be exact https origins ` +
-          `(scheme://host[:port], no path), got ${JSON.stringify(origin)}`,
-      );
-    }
-  }
-  return [...new Set(origins)];
-}
-
-function parseUrlOrNull(raw: string): URL | null {
-  try {
-    return new URL(raw);
-  } catch {
-    return null;
-  }
-}
-
-/** All of `names` (trimmed, non-empty) or `null` when all are absent; anything between throws. */
-function readGroup<const Names extends readonly string[]>(
-  env: Environment,
-  names: Names,
-): Readonly<Record<Names[number], string>> | null {
-  const present: Partial<Record<Names[number], string>> = {};
-  const missing: string[] = [];
-  for (const name of names) {
-    const value = env[name]?.trim();
-    if (value === undefined || value === '') missing.push(name);
-    else present[name as Names[number]] = value;
-  }
-  if (missing.length === names.length) return null;
-  if (missing.length > 0) {
-    throw new ConfigError(
-      `${names.join(', ')} are configured together or not at all; missing: ${missing.join(', ')}`,
-    );
-  }
-  return present as Readonly<Record<Names[number], string>>;
-}
-
-/**
- * Unset is a valid answer — a developer box runs no refresh jobs. Set means absolute:
- * the same directory is read by two processes with different working directories, so a
- * relative path would quietly split it into two.
- */
-function readStateDir(raw: string | undefined): string | null {
-  if (raw === undefined || raw === '') return null;
-  if (!isAbsolute(raw)) {
-    throw new ConfigError(
-      `FIRE_WATCH_STATE_DIR must be an absolute path, got ${JSON.stringify(raw)}`,
-    );
-  }
-  return raw;
-}
-
-function readHost(raw: string | undefined): string {
-  return raw === undefined || raw === '' ? DEFAULT_API_HOST : raw;
-}
-
-/** A privileged port would mean the container runs as root for the sake of a number. */
-function readPort(raw: string | undefined): number {
-  if (raw === undefined || raw === '') return DEFAULT_API_PORT;
-  const port = Number(raw);
-  if (!Number.isInteger(port) || port < 1024 || port > 65_535) {
-    throw new ConfigError(
-      `FIRE_WATCH_API_PORT must be an integer between 1024 and 65535, got ${JSON.stringify(raw)}`,
-    );
-  }
-  return port;
-}
-
-/**
- * Absent is a valid answer — a developer box has no dead-man's switch, and inventing one
- * would page a stranger. Present goes through the *adapter's* own gate
- * ({@link assertPingBaseUrl}), not a local copy of it: a weaker copy here once accepted a
- * bare origin — an operator who pasted the host and forgot the ping key — which booted
- * cleanly and only died inside the worker, as a RangeError with no variable name and the
- * generic exit code instead of a ConfigError naming what to fix. Whatever the gate
- * refuses is re-thrown under the variable's name; its messages describe only the shape of
- * the problem, never the value, because the value is the secret itself.
- */
-function readHeartbeatUrl(raw: string | undefined): string | null {
-  if (raw === undefined || raw === '') return null;
-  try {
-    // Returned normalized (trailing slashes stripped), so config and adapter agree on the
-    // exact string — the adapter's log redaction matches on it verbatim.
-    return assertPingBaseUrl(raw);
-  } catch (error: unknown) {
-    throw new ConfigError(
-      `FIRE_WATCH_HEARTBEAT_URL: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
-}
-
-/**
- * Bounded on both sides. A typo that turns the cadence into 6 seconds burns the quota
- * for every key on the account; one that turns it into 6 hours makes the map quietly
- * wrong, which is worse than making it visibly absent.
- */
-function readPollInterval(raw: string | undefined): number {
-  if (raw === undefined || raw === '') return DEFAULT_POLL_INTERVAL_MS;
-  const ms = Number(raw);
-  if (!Number.isInteger(ms) || ms < MIN_POLL_INTERVAL_MS || ms > MAX_POLL_INTERVAL_MS) {
-    throw new ConfigError(
-      `FIRE_WATCH_POLL_INTERVAL_MS must be an integer between ${String(MIN_POLL_INTERVAL_MS)} ` +
-        `and ${String(MAX_POLL_INTERVAL_MS)} ms, got ${JSON.stringify(raw)}`,
-    );
-  }
-  return ms;
-}
-
-/**
- * An absolute http(s) origin, because the key is appended to it as a path segment: a
- * relative or malformed value would put the MAP_KEY somewhere nobody audited.
- * Exported for the backfill CLI, which reads the same variable with the same rules.
- */
-export function readBaseUrl(raw: string | undefined): string {
-  return readHttpBaseUrl(raw, 'FIRMS_BASE_URL', FIRMS_BASE_URL);
-}
-
-/**
- * `area` or `keyless`, case-insensitively. Unset (or blank) defers to the key: a
- * `FIRMS_MAP_KEY` that is *present* — even blank, which `required` then reports — means
- * the operator meant the Area API, so a mistyped key never silently degrades to keyless.
- */
-function readFirmsMode(raw: string | undefined, mapKey: string | undefined): FirmsMode {
-  const mode = raw?.trim().toLowerCase();
-  if (mode === undefined || mode === '') return mapKey === undefined ? 'keyless' : 'area';
-  if (mode === 'area' || mode === 'keyless') return mode;
-  throw new ConfigError(
-    `FIRE_WATCH_FIRMS_MODE must be area or keyless, got ${JSON.stringify(raw)}`,
-  );
-}
-
-/**
- * Keyless FIRMS is a development and staging mode (founder ruling 2026-10-30, F9;
- * docs/decisions/founder-2026-10-30/data-policy.md). It cannot run the data-availability
- * check (DATA-SOURCES §A1.2, pitfall 10), cannot backfill and carries no latency
- * guarantee, so a box that declares itself production via `FIRE_WATCH_ENVIRONMENT` —
- * the same variable the metrics agent labels series with — refuses to start on it rather
- * than ingest quietly through it. Unset or any other value leaves the mode alone, so a
- * developer machine without a key keeps ingesting real data.
- */
-function refuseKeylessInProduction(mode: FirmsMode, environment: string | undefined): void {
-  if (mode !== 'keyless') return;
-  if (environment?.trim().toLowerCase() !== 'production') return;
-  throw new ConfigError(
-    'FIRMS keyless mode is not allowed when FIRE_WATCH_ENVIRONMENT=production: ' +
-      'set FIRMS_MAP_KEY (area mode) on a production box.',
-  );
-}
-
-/** The same rule for every overridable endpoint, always naming the variable at fault. */
-function readHttpBaseUrl(raw: string | undefined, name: string, fallback: string): string {
-  if (raw === undefined || raw === '') return fallback;
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    throw new ConfigError(`${name} must be an absolute URL, got ${JSON.stringify(raw)}`);
-  }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-    throw new ConfigError(`${name} must be http or https, got ${JSON.stringify(raw)}`);
-  }
-  return raw;
-}
-
-/**
- * The header the rate limiter keys on. Unset is a valid answer — a box reached directly
- * keys on the socket address. Set-but-empty is not: the operator meant something, and
- * guessing which something is how a limiter ends up keyed on nothing.
- *
- * `x-forwarded-for` and `forwarded` are refused *by name*: proxies append to those headers
- * rather than overwrite them, so the entry a limiter would read stays whatever the caller
- * wrote — no matter how trustworthy every proxy after it is. Only a header the edge
- * overwrites (for Cloudflare, `cf-connecting-ip`) can be a key the caller does not pick.
- */
-function readClientIpHeader(raw: string | undefined): string | undefined {
-  if (raw === undefined) return undefined;
-  const header = raw.trim().toLowerCase();
-  if (!/^[a-z0-9-]+$/.test(header)) {
-    throw new ConfigError(
-      `FIRE_WATCH_CLIENT_IP_HEADER must be a header name (letters, digits and dashes), ` +
-        `got ${JSON.stringify(raw)}`,
-    );
-  }
-  if (header === 'x-forwarded-for' || header === 'forwarded') {
-    throw new ConfigError(
-      `FIRE_WATCH_CLIENT_IP_HEADER must name a header the edge overwrites; ${header} is ` +
-        'appended to by every proxy on the path, so keying on it hands the rate-limit key ' +
-        'to the caller. Use the edge-owned header, e.g. cf-connecting-ip.',
-    );
-  }
-  return header;
-}
-
-/**
- * The role reaches Postgres as a connection *startup option*, so it has to be a bare
- * identifier: anything else would be a way to smuggle further settings into the session.
- */
-export function readRole(role: string | undefined): string {
-  if (role === undefined || role === '') return DEFAULT_DATABASE_ROLE;
-  if (!/^[a-z_][a-z0-9_]*$/.test(role)) {
-    throw new ConfigError(
-      `FIRE_WATCH_DB_ROLE must be a lowercase unquoted identifier, got ${JSON.stringify(role)}`,
-    );
-  }
-  return role;
 }
 
 /**
