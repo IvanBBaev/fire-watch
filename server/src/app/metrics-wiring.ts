@@ -33,6 +33,7 @@
  * `adapters/db`); its series is exported at zero by `dispatchObserver`.
  */
 
+import { channel } from 'node:diagnostics_channel';
 import { randomBytes } from 'node:crypto';
 import { rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -88,6 +89,8 @@ import type { Heartbeat } from '../core/ports/heartbeat.js';
 import type { JobReporter, JobRun, JobSkip } from '../core/scheduler/repeating-job.js';
 import type { DispatchJobReport } from './dispatch-wiring.js';
 import type { MetricsConfig } from './metrics-config.js';
+
+const cycles = channel('fire-watch.cycles');
 
 export function createProcessMetrics(): MetricsRegistry {
   return createMetricsRegistry(METRIC_CATALOG);
@@ -151,6 +154,12 @@ export function observeLoop<T>(
 ): JobReporter<T> {
   const reporter: JobReporter<T> = (run) => {
     guard(onError, () => {
+      if (cycles.hasSubscribers)
+        cycles.publish({
+          loop,
+          durationMs: run.finishedAt - run.startedAt,
+          failed: run.error !== null,
+        });
       const outcome = run.error === null ? 'ok' : 'error';
       registry.incCounter(LOOP_RUNS, { loop, outcome });
       registry.setGauge(LOOP_LAST_FINISHED, { loop }, Math.floor(run.finishedAt / 1000));
@@ -165,6 +174,7 @@ export function observeLoop<T>(
   };
   reporter.scheduled = (at, intervalMs) =>
     guard(onError, () => {
+      if (cycles.hasSubscribers) cycles.publish({ loop, intervalMs });
       registry.setGauge(LOOP_STARTED, { loop }, at / 1000);
       registry.setGauge(LOOP_INTERVAL, { loop }, intervalMs / 1000);
     });

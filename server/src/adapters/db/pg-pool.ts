@@ -12,7 +12,10 @@
  * database behind retries is a pool that turns an outage into a mystery.
  */
 
+import { channel } from 'node:diagnostics_channel';
 import { Pool, type PoolConfig } from 'pg';
+
+const poolEvents = channel('fire-watch.connections');
 
 /** Long enough for a monthly partition scan, short enough that nothing can wedge a cycle. */
 export const DEFAULT_STATEMENT_TIMEOUT_MS = 30_000;
@@ -70,6 +73,12 @@ export function createPgPool(options: PgPoolOptions): Pool {
   };
 
   const pool = new Pool(config);
+  if (poolEvents.hasSubscribers) {
+    pool.on('connect', (client) => {
+      poolEvents.publish(1);
+      client.once('end', () => poolEvents.publish(-1));
+    });
+  }
 
   // An idle client can be dropped by the network long after the query that used it
   // finished. Without a listener that arrives as an unhandled 'error' event, which ends

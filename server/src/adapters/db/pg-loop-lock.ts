@@ -28,10 +28,13 @@
  * strings could.
  */
 
+import { channel } from 'node:diagnostics_channel';
 import { LOCK_CLASSES } from './lock-classes.js';
 import type { LockedLoop, LoopLock, LoopLocks, Exclusive } from '../../core/ports/loop-lock.js';
 import { LOCKED_LOOPS } from '../../core/ports/loop-lock.js';
 import { boolean, field } from './pg-rows.js';
+
+const lockedRuns = channel('fire-watch.locked-runs');
 
 /** The advisory-lock class for worker loops; sign-in's is 7007, the opt-in's 7012. */
 export const WORKER_LOOP_LOCK_CLASS = LOCK_CLASSES.worker;
@@ -109,10 +112,12 @@ export function createPgLoopLock(pool: PgLoopLockPool, loop: LockedLoop): LoopLo
       }
 
       let released = false;
+      if (lockedRuns.hasSubscribers) lockedRuns.publish({ loop, delta: 1 });
       try {
         const value = await body();
         return { acquired: true, value };
       } finally {
+        if (lockedRuns.hasSubscribers) lockedRuns.publish({ loop, delta: -1 });
         try {
           const { rows } = await client.query(UNLOCK, [key]);
           released = boolean(field(rows[0], 'released'), 'released');
