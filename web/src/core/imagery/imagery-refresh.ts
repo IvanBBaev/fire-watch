@@ -2,7 +2,7 @@
  * Keeps the imagery handles current (ADR-001 A2.3): "clients refetch client-config on tab
  * wake / reconnect; a session with imagery on falls back to the basemap on its next fetch".
  *
- * One fetch on start, one on every wake and every reconnect — nothing on a timer, because
+ * Reuse the boot document when provided. Fetch on every wake and every reconnect — nothing on a timer, because
  * A2.3 accepts that an open, focused tab keeps drawing imagery until its next wake: that
  * lag is what the ceiling's headroom below the free tier pays for.
  *
@@ -13,6 +13,7 @@
  * out of order are dropped, so a slow early answer never undoes a later one.
  */
 
+import { readClientConfigDocument } from '../feed/client-config.js';
 import type { PageLifecycle } from '../ports.js';
 import type { ImageryHandles } from './imagery-config.js';
 import { parseImageryHandles, sameImageryHandles } from './imagery-config.js';
@@ -29,7 +30,7 @@ export interface ImageryRefreshDeps {
 export interface ImageryRefresh {
   /** Fetch once now; resolves when the answer (if any) has been applied. Never rejects. */
   refresh(): Promise<void>;
-  start(): void;
+  start(initial?: { readonly document: unknown }): void;
   stop(): void;
   current(): ImageryHandles | null;
 }
@@ -40,26 +41,18 @@ export function createImageryRefresh(deps: ImageryRefreshDeps): ImageryRefresh {
   let applied = 0;
   let unsubscribe: (() => void)[] = [];
 
-  const read = async (): Promise<{ readonly handles: ImageryHandles | null } | null> => {
-    try {
-      const response = await deps.fetchFn(deps.url, { headers: { accept: 'application/json' } });
-      if (!response.ok) return null;
-      const body: unknown = await response.json();
-      return { handles: parseImageryHandles(body) };
-    } catch {
-      return null;
-    }
+  const apply = (document: unknown, sequence: number): void => {
+    if (document === undefined || sequence < applied) return;
+    applied = sequence;
+    const handles = parseImageryHandles(document);
+    if (sameImageryHandles(current, handles)) return;
+    current = handles;
+    deps.onChange(current);
   };
 
   const refresh = async (): Promise<void> => {
-    issued += 1;
-    const sequence = issued;
-    const answer = await read();
-    if (answer === null || sequence < applied) return;
-    applied = sequence;
-    if (sameImageryHandles(current, answer.handles)) return;
-    current = answer.handles;
-    deps.onChange(current);
+    const sequence = ++issued;
+    apply(await readClientConfigDocument(deps.fetchFn, deps.url), sequence);
   };
 
   const onSignal = (): void => {
@@ -68,10 +61,11 @@ export function createImageryRefresh(deps: ImageryRefreshDeps): ImageryRefresh {
 
   return {
     refresh,
-    start(): void {
+    start(initial): void {
       if (unsubscribe.length > 0) return;
       unsubscribe = [deps.lifecycle.onWake(onSignal), deps.lifecycle.onOnline(onSignal)];
-      void refresh();
+      if (initial === undefined) void refresh();
+      else apply(initial.document, ++issued);
     },
     stop(): void {
       for (const off of unsubscribe) off();

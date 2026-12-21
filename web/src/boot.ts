@@ -64,7 +64,7 @@ async function boot(): Promise<void> {
 
   // Fleet control (ADR-003 D1): a tiny cached document that may switch the stream on or
   // stretch the poll interval; unreachable ⇒ the build-time defaults (A1.2).
-  const [config, messages] = await Promise.all([
+  const [bootConfig, messages] = await Promise.all([
     fetchClientConfig(
       (input, init) => fetch(input, init),
       // `pnpm dev:live` builds with VITE_FIRE_WATCH_DATA=live; everything else reads fixtures.
@@ -88,6 +88,7 @@ async function boot(): Promise<void> {
     loadMessages(locale),
   ]);
 
+  const { config } = bootConfig;
   const store = createFireEventStore({ serverNow: serverTime.serverNow });
   const polling = createPollingFeed({ config, clock, rng, serverTime });
   const stream = createSseFeed({ config, clock, streamSource: createEventSourceStreamSource() });
@@ -119,13 +120,13 @@ async function boot(): Promise<void> {
   });
 
   // Imagery handles (ADR-001 A2.3): the same document, re-read on every wake and reconnect
-  // so a quota trip reaches open tabs. Its first read lands on the HTTP cache warmed above.
+  // so a quota trip reaches open tabs. Never repeat a stalled boot read.
   createImageryRefresh({
     fetchFn: (input, init) => fetch(input, init),
     url: config.clientConfigUrl,
     lifecycle: createBrowserPageLifecycle(),
     onChange: setImageryHandles,
-  }).start();
+  }).start(bootConfig);
 
   const container = document.getElementById('app');
   if (container === null) {

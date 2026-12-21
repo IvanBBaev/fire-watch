@@ -85,7 +85,8 @@ describe('fetchClientConfig', () => {
       calls.push([input, init]);
       return Promise.resolve(jsonResponse({ transport: 'sse', poll_interval_ms: 90_000 }));
     };
-    const config = await fetchClientConfig(fetchFn, DEFAULT_CONFIG);
+    const { config, document } = await fetchClientConfig(fetchFn, DEFAULT_CONFIG);
+    expect(document).toEqual({ transport: 'sse', poll_interval_ms: 90_000 });
     expect(calls).toHaveLength(1);
     expect(calls[0]?.[0]).toBe(DEFAULT_CONFIG.clientConfigUrl);
     expect(calls[0]?.[1]?.headers).toEqual({ accept: 'application/json' });
@@ -109,7 +110,7 @@ describe('fetchClientConfig', () => {
       await vi.advanceTimersByTimeAsync(1_499);
       expect(fallback).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
-      expect(await pending).toBe(DEFAULT_CONFIG);
+      expect((await pending).config).toBe(DEFAULT_CONFIG);
       expect(fallback).toHaveBeenCalledTimes(1);
       expect(vi.getTimerCount()).toBe(0);
     } finally {
@@ -119,12 +120,12 @@ describe('fetchClientConfig', () => {
 
   it('returns the defaults untouched on a network failure', async () => {
     const fetchFn: typeof fetch = () => Promise.reject(new TypeError('failed to fetch'));
-    expect(await fetchClientConfig(fetchFn, DEFAULT_CONFIG)).toBe(DEFAULT_CONFIG);
+    expect((await fetchClientConfig(fetchFn, DEFAULT_CONFIG)).config).toBe(DEFAULT_CONFIG);
   });
 
   it('returns the defaults on a non-2xx status without reading the body', async () => {
     const fetchFn: typeof fetch = () => Promise.resolve(jsonResponse({ transport: 'sse' }, 503));
-    expect(await fetchClientConfig(fetchFn, DEFAULT_CONFIG)).toBe(DEFAULT_CONFIG);
+    expect((await fetchClientConfig(fetchFn, DEFAULT_CONFIG)).config).toBe(DEFAULT_CONFIG);
   });
 
   it('returns the defaults when the body is not JSON', async () => {
@@ -132,13 +133,13 @@ describe('fetchClientConfig', () => {
       Promise.resolve(
         new Response('<html>', { status: 200, headers: { 'content-type': 'text/html' } }),
       );
-    expect(await fetchClientConfig(fetchFn, DEFAULT_CONFIG)).toBe(DEFAULT_CONFIG);
+    expect((await fetchClientConfig(fetchFn, DEFAULT_CONFIG)).config).toBe(DEFAULT_CONFIG);
   });
 
   it('a synchronous throw from the fetch function is also a failure, not a crash', async () => {
     const fetchFn = (() => {
       throw new Error('boom');
     }) as unknown as typeof fetch;
-    expect(await fetchClientConfig(fetchFn, DEFAULT_CONFIG)).toBe(DEFAULT_CONFIG);
+    expect((await fetchClientConfig(fetchFn, DEFAULT_CONFIG)).config).toBe(DEFAULT_CONFIG);
   });
 });

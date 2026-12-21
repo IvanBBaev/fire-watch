@@ -70,33 +70,37 @@ export function applyClientConfig(
   };
 }
 
-/**
- * Fetch and merge, or return the defaults untouched. Any failure — network, non-2xx, a
- * body that is not JSON — is the "client-config unreachable" case A1.2 provides for, and
- * it is not an error the user can act on, so nothing is surfaced.
- */
-export async function fetchClientConfig(
+/** One bounded read for transport and imagery. JSON null is a valid response. */
+export async function readClientConfigDocument(
   fetchFn: typeof fetch,
-  defaults: ClientConfig,
-  onFallback?: () => void,
-): Promise<ClientConfig> {
-  // Bound both the response and its body, including browsers without AbortSignal.timeout.
+  url: string,
+): Promise<unknown> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 1_500);
   try {
-    const response = await fetchFn(defaults.clientConfigUrl, {
+    const response = await fetchFn(url, {
       headers: { accept: 'application/json' },
       signal: controller.signal,
     });
-    if (response.ok) {
-      const body: unknown = await response.json();
-      return applyClientConfig(defaults, parseClientConfig(body));
-    }
+    if (response.ok) return (await response.json()) as unknown;
   } catch {
     // Network errors, invalid JSON and timeouts all use the same fallback.
   } finally {
     clearTimeout(timer);
   }
-  onFallback?.();
-  return defaults;
+  return undefined;
+}
+
+/** Share the boot answer even on failure. Imagery can retry on wake or reconnect. */
+export async function fetchClientConfig(
+  fetchFn: typeof fetch,
+  defaults: ClientConfig,
+  onFallback?: () => void,
+): Promise<{ config: ClientConfig; document: unknown }> {
+  const document = await readClientConfigDocument(fetchFn, defaults.clientConfigUrl);
+  if (document === undefined) {
+    onFallback?.();
+    return { config: defaults, document };
+  }
+  return { config: applyClientConfig(defaults, parseClientConfig(document)), document };
 }

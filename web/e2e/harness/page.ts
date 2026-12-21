@@ -34,7 +34,7 @@
  * a duration and then hopes; a wait that times out fails with what it was waiting for.
  */
 
-import type { Browser, BrowserContext, Page } from 'puppeteer-core';
+import type { Browser, BrowserContext, Page, Viewport } from 'puppeteer-core';
 
 export interface InstrumentedPageOptions {
   /**
@@ -49,6 +49,8 @@ export interface InstrumentedPageOptions {
    * per page rather than per launch is what keeps it to the one scenario that means it.
    */
   readonly denyWebGl?: boolean;
+  /** Set before storage hooks: switching to mobile can reload the blank document. */
+  readonly viewport?: Viewport;
   /** Origins besides the harness's that the page may reach (e.g. `http://127.0.0.1:<port>`). */
   readonly extraOrigins?: readonly string[];
   /** Install the clock-offset hook, so `setClockOffset` can move the page's time. */
@@ -100,6 +102,7 @@ export async function openInstrumentedPage(
 ): Promise<InstrumentedPage> {
   const context: BrowserContext = await browser.createBrowserContext();
   const page = await context.newPage();
+  if (options.viewport) await page.setViewport(options.viewport);
   const blocked: string[] = [];
   const consoleErrors: string[] = [];
   const pageErrors: string[] = [];

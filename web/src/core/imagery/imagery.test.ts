@@ -102,6 +102,22 @@ function setup() {
 }
 
 describe('createImageryRefresh', () => {
+  it('uses the boot document without fetching it again', () => {
+    const { refresh, pending, changes } = setup();
+    refresh.start({ document: { ...TRANSPORT, imagery: BLOCK } });
+    expect(pending).toHaveLength(0);
+    expect(changes).toEqual([HANDLES]);
+  });
+
+  it('waits for reconnect after a failed boot read', async () => {
+    const { refresh, lifecycle, pending, answer, changes } = setup();
+    refresh.start({ document: undefined });
+    expect(pending).toHaveLength(0);
+    for (const online of lifecycle.online) online();
+    await answer(0, { imagery: BLOCK });
+    expect(changes).toEqual([HANDLES]);
+  });
+
   it('fetches on start, wake and reconnect, and turns imagery off when the block goes', async () => {
     const { refresh, lifecycle, pending, answer, changes } = setup();
     refresh.start();

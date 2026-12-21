@@ -63,7 +63,7 @@ import {
 import { openInstrumentedPage, until } from './harness/page.js';
 import type { InstrumentedPage, InstrumentedPageOptions } from './harness/page.js';
 
-import { MAP_READY_BUDGETS } from './timing/map-ready-budget.js';
+import { MAP_READY_BUDGETS, REFERENCE_VIEWPORT } from './timing/map-ready-budget.js';
 
 const DIST_DIR = fileURLToPath(new URL('../dist/', import.meta.url));
 const OBLASTS_ASSET = new URL('../src/assets/geodata/oblasts.json', import.meta.url);
@@ -323,10 +323,14 @@ describe('CI-7 map roadmap (F10–F13)', () => {
     const loadable = await startLoadableBasemap();
     cleanups.push(() => loadable.basemap.close());
     const warnings: string[] = [];
+    let configReads = 0;
     const { page } = await boot({
       stallClientConfig: true,
-      page: () => loadable.pageOptions,
+      page: () => ({ ...loadable.pageOptions, viewport: REFERENCE_VIEWPORT }),
       beforeGoto: (tab) => {
+        tab.on('request', (request) => {
+          if (new URL(request.url()).pathname === DEFAULT_CONFIG.clientConfigUrl) configReads += 1;
+        });
         tab.on('console', (message) => {
           if (message.type() === 'warn' && message.text().includes('Client config unavailable')) {
             warnings.push(message.text());
@@ -344,6 +348,7 @@ describe('CI-7 map roadmap (F10–F13)', () => {
     );
     expect(ready).toBeLessThanOrEqual(budget.budgetMs);
     expect(warnings).toHaveLength(1);
+    expect(configReads).toBe(1);
     await expectQuietPage(page);
   });
 
