@@ -297,6 +297,9 @@ describe.skipIf(!hasDocker)('restore and erasure drills (local rehearsal)', () =
           'backup_artifacts_expire_by_deadline',
         ]),
       );
+      expect(record.checks.find((c) => c.id === 'table_alert_outbox')?.detail).toContain(
+        'awaiting_approval',
+      );
       erasedAccountId = record.facts['account_id'] ?? null;
     } finally {
       await pool.end();
@@ -324,6 +327,19 @@ describe.skipIf(!hasDocker)('restore and erasure drills (local rehearsal)', () =
         [erasedAccountId],
       );
       expect(rows).toEqual([{ email: null, deleted: true }]);
+      // Verify the restored rows independently of the eraser's cancellation list.
+      const outbox = await restored.query(`
+        SELECT status FROM alert_outbox
+        WHERE pseudonymized_at IS NOT NULL AND watch_zone_id IS NULL
+          AND channel_subscription_id IS NULL AND NOT (template_params ? 'zoneName')
+        ORDER BY status
+      `);
+      expect(outbox.rows).toEqual([
+        { status: 'cancelled_erasure' },
+        { status: 'cancelled_erasure' },
+        { status: 'cancelled_erasure' },
+        { status: 'sent' },
+      ]);
       const ledger = await restored.query('SELECT 1 FROM erasure_requests');
       expect(ledger.rowCount).toBeGreaterThanOrEqual(1);
       await expect(

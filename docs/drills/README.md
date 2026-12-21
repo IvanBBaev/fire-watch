@@ -50,7 +50,7 @@ What the drill does:
    - an `alerts_shadow` row;
    - 2 digest-log rows (a spent `suppress` window and a `hold`; keyed by zone only, so
      seeded even on an empty database);
-   - 3 outbox rows (sent, claimed, pending).
+   - 4 outbox rows (sent, claimed, pending, awaiting approval).
 
    The fire-keyed rows borrow the newest `fire_events` and `events_shadow` rows. On an
    empty database those legs are recorded as not seeded, and the verdict is

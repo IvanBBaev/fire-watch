@@ -44,6 +44,7 @@ const SEED: ErasureDrillSeed = {
     { id: 'o1000000', seededStatus: 'pending' },
     { id: 'o2000000', seededStatus: 'claimed' },
     { id: 'o3000000', seededStatus: 'sent' },
+    { id: 'o4000000', seededStatus: 'awaiting_approval' },
   ],
   unseeded: {},
 };
@@ -88,8 +89,8 @@ function statusOf(checks: readonly { id: string; status: string }[]): Record<str
 describe('expectedErasureCounts', () => {
   it('counts open outbox rows as cancelled and every row as pseudonymized', () => {
     expect(COUNTS).toMatchObject({
-      outboxCancelled: 2,
-      outboxPseudonymized: 3,
+      outboxCancelled: 3,
+      outboxPseudonymized: 4,
       zones: 4,
       decisionLog: 2,
       digestLog: 3,

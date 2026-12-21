@@ -16,8 +16,8 @@
  * `example.invalid`, its subscription is never confirmed (so the recipient resolver never
  * routes to it), and its sealed secret is 44 zero bytes, which no key opens.
  *
- * **Outbox rows are inserted directly**, in the three states the erasure treats
- * differently: `sent` (pseudonymized, kept), `claimed` and `pending` (cancelled, then
+ * **Outbox rows are inserted directly**, in four states: `sent` (pseudonymized, kept),
+ * `claimed`, `pending` and `awaiting_approval` (cancelled, then
  * pseudonymized). Every address is under `example.invalid`, so nothing seeded here can
  * ever be delivered, whatever state a dispatcher finds it in.
  *
@@ -52,7 +52,7 @@ const DIGEST_RULE_VERSION = 'digest_params_v1';
 const TEMPLATE_ID = 'new_fire.bg.v3';
 
 /** The outbox rows the seed writes, one zone each: the states erasure treats differently. */
-const OUTBOX_STATES = ['sent', 'claimed', 'pending'] as const;
+const OUTBOX_STATES = ['sent', 'claimed', 'pending', 'awaiting_approval'] as const;
 
 const INSERT_ACCOUNT = `
 INSERT INTO accounts (timezone, email, email_verified_at)
@@ -325,7 +325,7 @@ export async function seedDrillAccount(
       rows.alert_states = 1;
       await db.query(INSERT_DECISIONS, [zoneD, zoneA, eventId, eventSeq, RULE_VERSION, now]);
       rows.alert_decision_log = 2;
-      const zonesByState = [zoneA, zoneB, zoneC];
+      const zonesByState = [zoneA, zoneB, zoneC, zoneD];
       for (const [index, status] of OUTBOX_STATES.entries()) {
         const id = firstString(
           await db.query(INSERT_OUTBOX_ROW, [
@@ -339,8 +339,8 @@ export async function seedDrillAccount(
             now,
             status === 'sent' ? now : null,
             // Migration 015: a `claimed` row must carry its lease; a sent row keeps the
-            // instant of its last claim. Only a pending row has never been claimed.
-            status === 'pending' ? null : now,
+            // instant of its last claim. Pending and approval-queued rows have no lease.
+            status === 'claimed' || status === 'sent' ? now : null,
           ]),
           'id',
         );

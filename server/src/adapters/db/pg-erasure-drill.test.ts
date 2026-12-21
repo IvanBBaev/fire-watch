@@ -88,6 +88,7 @@ describe('seedDrillAccount', () => {
         { id: '1', seededStatus: 'sent' },
         { id: '2', seededStatus: 'claimed' },
         { id: '3', seededStatus: 'pending' },
+        { id: '4', seededStatus: 'awaiting_approval' },
       ],
       unseeded: {},
     });
@@ -106,11 +107,11 @@ describe('seedDrillAccount', () => {
     const digest = stub.calls.find((c) => c.key === 'insertDigestDecisions');
     expect(digest?.values).toEqual([ZONES[0], 'digest_params_v1', '2026-09-25T10:00:00Z']);
     const sent = stub.calls.filter((c) => c.key === 'insertOutboxRow').map((c) => c.values[8]);
-    expect(sent).toEqual(['2026-09-25T10:00:00Z', null, null]);
+    expect(sent).toEqual(['2026-09-25T10:00:00Z', null, null, null]);
     // Migration 015's CHECK: a claimed row carries its lease (the drill's first real run
     // failed on exactly this).
     const leases = stub.calls.filter((c) => c.key === 'insertOutboxRow').map((c) => c.values[9]);
-    expect(leases).toEqual(['2026-09-25T10:00:00Z', '2026-09-25T10:00:00Z', null]);
+    expect(leases).toEqual(['2026-09-25T10:00:00Z', '2026-09-25T10:00:00Z', null, null]);
   });
 
   it('reports the fire-keyed legs unseeded rather than inventing an event', async () => {
