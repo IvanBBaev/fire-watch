@@ -1,0 +1,93 @@
+import { appendFile, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { EFFIS_PLAN } from '../../core/fit/effis-plan.js';
+import { VirtualClock } from '../../core/ports/clock.js';
+import { checkEffisArchive, fetchEffisArchive } from './effis-archive.js';
+
+const clock = new VirtualClock('2026-12-01T00:00:00Z');
+const body = JSON.stringify({
+  type: 'FeatureCollection',
+  features: [
+    {
+      type: 'Feature',
+      properties: { id: 42, FIREDATE: '2020-05-01', AREA_HA: 50 },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [22, 42],
+            [22, 43],
+            [23, 42],
+            [22, 42],
+          ],
+        ],
+      },
+    },
+  ],
+});
+const ok = () => Promise.resolve(new Response(body));
+
+describe('DS-3 EFFIS archive', () => {
+  let root: string;
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'ds3-'));
+  });
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it('pins WFS axis order and all six fit filenames and verifies the bytes offline', async () => {
+    expect(EFFIS_PLAN).toMatchObject({ version: 'effis_ba_v1', digest: '9bdffcb7' });
+    const urls: string[] = [];
+    const result = await fetchEffisArchive(
+      root,
+      (url) => {
+        urls.push(url);
+        return ok();
+      },
+      clock,
+    );
+    expect(urls).toEqual(
+      [2020, 2021, 2022, 2023, 2024, 2025].map(
+        (year) =>
+          'https://maps.effis.emergency.copernicus.eu/effis?SERVICE=WFS&VERSION=1.1.0&REQUEST=GetFeature&TYPENAME=modis.ba.poly.' +
+          String(year) +
+          '&OUTPUTFORMAT=geojson&BBOX=39,20,46,31,urn:ogc:def:crs:EPSG::4326',
+      ),
+    );
+    expect(await checkEffisArchive(root)).toEqual(result);
+    await expect(fetchEffisArchive(root, ok, clock)).rejects.toThrow('Archive exists');
+    await appendFile(join(root, 'effis', 'modis.ba.poly.2020.geojson'), ' ');
+    await expect(checkEffisArchive(root)).rejects.toThrow('mismatch');
+  });
+  it('rejects stale manifests and extra layers a fit would consume', async () => {
+    const result = await fetchEffisArchive(root, ok, clock);
+    await writeFile(
+      join(root, 'effis', 'manifest.json'),
+      JSON.stringify({ ...result, digest: 'stale' }),
+    );
+    await expect(checkEffisArchive(root)).rejects.toThrow('mismatch');
+    await writeFile(join(root, 'effis', 'extra.geojson'), body);
+    await expect(checkEffisArchive(root)).rejects.toThrow('unexpected');
+  });
+  it.each([
+    [503, body],
+    [200, '<ServiceException/>'],
+    [200, '{"type":"FeatureCollection","features":[]}'],
+  ] as const)('leaves no partial snapshot after a failed layer (%i)', async (status, content) => {
+    let count = 0;
+    await expect(
+      fetchEffisArchive(
+        root,
+        () => (++count === 2 ? Promise.resolve(new Response(content, { status })) : ok()),
+        clock,
+      ),
+    ).rejects.toThrow();
+    expect(count).toBe(2);
+    expect(await readdir(root)).toEqual([]);
+  });
+});

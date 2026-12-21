@@ -164,7 +164,14 @@ describe('fit CLI arguments', () => {
 describe('fit CLI — refusals (23 E1)', () => {
   it('refuses a real run while DS-1 and DS-3 have no dated --check row', async () => {
     const { deps, out } = harness(root);
-    const run = runFitCli([`--input=${input}`, `--out=${join(root, 'refused')}`], deps);
+    await writeFile(
+      join(root, 'register.md'),
+      '### DS-1 — Detections\n| Last `--check` | — |\n### DS-3 — Labels\n',
+    );
+    const run = runFitCli(
+      [`--input=${input}`, `--out=${join(root, 'refused')}`, '--datasets=register.md'],
+      deps,
+    );
     await expect(run).rejects.toThrow(ConfigError);
     await expect(run).rejects.toThrow(/DS-1: no_check_date, DS-3: no_check_row/);
     expect(out).toEqual([]);

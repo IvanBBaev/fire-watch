@@ -20,6 +20,7 @@
     "test:timing": "pnpm --filter \"@fire-watch/web...\" run build && vitest run --project timing --reporter=verbose",
     "test:watch": "vitest --project unit",
     "dev:live": "pnpm --filter @fire-watch/server build && node server/dist/app/dev-live-cli.js",
+    "effis:archive": "pnpm --filter @fire-watch/server build && node server/dist/app/effis-archive-cli.js",
     "fit": "pnpm --filter @fire-watch/server build && node server/dist/app/fit-cli.js",
     "constellation-replay": "pnpm --filter @fire-watch/server build && node server/dist/app/constellation-replay-cli.js",
     "curation-rehearsal": "pnpm --filter @fire-watch/server build && node server/dist/app/curation-rehearsal-cli.js",

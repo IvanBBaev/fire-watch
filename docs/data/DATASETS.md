@@ -90,11 +90,27 @@ Assessment perimeters (DATA-SOURCES §D1: ≥30 ha via MODIS, smaller via Sentin
 
 | Field                    | Value                                                                                                                                                                                                                    |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Plan                     | none in code. No adapter fetches historical perimeters; `effis_layers_v3` covers live and forecast layers only.                                                                                                                   |
-| Identity (to be pinned)  | EFFIS product and version, request extent (`polling_bbox_v1`), fetch date, file sha256 — a plan under `defineConfig` like DS-1's, so the labels a fit cites are as reproducible as the detections it scores against them. |
-| Fetched                  | —                                                                                                                                                                                                                        |
-| Consumers                | none yet. Expected: D7 fit report; L-13.                                                                                                                                                                                 |
-| Retention floor          | forever, with DS-1 — a fit without its labels is not reproducible.                                                                                                                                                       |
+| Plan | `effis_ba_v1` · `9bdffcb7` · `server/src/core/fit/effis-plan.ts` · WFS 1.1.0 GeoJSON, `polling_bbox_v1` (latitude first) |
+| Fetch | `pnpm effis:archive --root <fit-input>` writes six layers and a manifest under `effis/`. Use a fresh root for a new snapshot. |
+| Fetched | 2026-12-21T06:43:22.233Z · R5-DATA-2 |
+| Last `--check` | 2026-12-21 · `pnpm effis:archive --root <fit-input> --check` verified the plan, filenames, byte counts, SHA-256 and feature counts offline. |
+| Mapping floor | MODIS typically maps fires ≥30 ha. Sentinel-2 adds smaller perimeters since 2018. Coverage below 30 ha is uneven. |
+| Licence | CC BY 4.0 · © European Union, 2020–2025, European Forest Fire Information System (EFFIS) |
+| Consumers | D7 and L-13. Archive verification does not run the fit or unlock the test season. |
+| Retention floor | Forever with DS-1. Retain the raw files and manifest outside Git. |
+
+| Layer | Features | Bytes | SHA-256 |
+| --- | ---: | ---: | --- |
+| `modis.ba.poly.2020` | 829 | 70,074,089 | `60102627706287367b2f7ab368936e05f9eba45fd9ab0e16a620ef6cd067cd20` |
+| `modis.ba.poly.2021` | 748 | 2,204,641 | `afde119a68cc256729c40fbc169fa3a1d9da8256dc462de2ea214f248d4e0b5f` |
+| `modis.ba.poly.2022` | 1811 | 6,349,184 | `36fac8b72715701124503e8cf14337f6a12f95ab7b8d14d43cd59cbf5e30fbfe` |
+| `modis.ba.poly.2023` | 649 | 3,110,893 | `8f0cb39bde4a0ff0145fdd3f2eeab02ad7bc6c52018e65a8d539d99130948055` |
+| `modis.ba.poly.2024` | 2448 | 10,853,133 | `bdbb5b4cd72bf7708d99ad5d24387bc9a2f35de9a7a6ce203a9d8a8d3491d936` |
+| `modis.ba.poly.2025` | 2477 | 18,250,751 | `c6e5ae55ff72247fd0bef7f42e88e6475e7ecab6a5cd630e6b7410a0fd3cef08` |
+
+The DS-6 snapshot has the same feature counts but different hashes for 2020, 2021,
+2023 and 2025. Cite the snapshot used. The 2026 layer was absent from the WFS
+capabilities on 2026-12-21.
 
 **History**
 
