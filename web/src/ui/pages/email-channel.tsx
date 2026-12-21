@@ -1,19 +1,20 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { requestChannel, type ChannelRequestResult } from '../../core/auth/request-channel.js';
+import { noteSession } from '../auth.js';
 
-const messages: Record<ChannelRequestResult | 'working', string> = {
+type ChannelStatus = Exclude<ChannelRequestResult, 'signed-out'> | 'working';
+const messages: Record<ChannelStatus, string> = {
   working: 'Requesting confirmation…',
   pending: 'Check your test inbox. This address remains inactive until you confirm the link.',
   confirmed: 'This address is already confirmed.',
   disabled: 'Email delivery is disabled on this server.',
   invalid: 'Enter a valid test email address.',
   limited: 'Too many requests. Wait before requesting another link.',
-  'signed-out': 'Sign in again before requesting a link.',
   failed: 'Could not verify the request. Check your test inbox before trying again.',
 };
 
 export function EmailChannel() {
-  const [result, setResult] = useState<ChannelRequestResult | 'working' | null>(null);
+  const [result, setResult] = useState<ChannelStatus | null>(null);
   const current = useRef<AbortController | null>(null);
   useEffect(
     () => () => {
@@ -33,7 +34,9 @@ export function EmailChannel() {
     if (current.current !== controller) return;
     current.current = null;
     if (outcome !== 'invalid') input.value = '';
-    setResult(outcome);
+    if (controller.signal.aborted) setResult('failed');
+    else if (outcome === 'signed-out') noteSession('signed-out');
+    else setResult(outcome);
   };
   return (
     <form

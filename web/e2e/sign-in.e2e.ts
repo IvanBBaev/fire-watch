@@ -640,6 +640,53 @@ describe('I1 sign-in — the signed-in indicator', SCENARIO, () => {
     process.env['FIRE_WATCH_ZONE_PREVIEW'] === '1' &&
     (process.env['FIRE_WATCH_DEPLOY_ENV'] ?? 'local') === 'local'
   ) {
+    it('ignores a late email 401 after unmount but signs out for a current request', async () => {
+      const { proxy, page } = await open({ kind: 'enabled' });
+      const wait = { timeout: within(PAGE_BOUND_MS) };
+      await enterSettings(proxy, page);
+      const tab = page.page;
+      const toggle = '.settings-account details summary';
+      await tab.waitForSelector(toggle, wait);
+      await tab.evaluate((path: string) => {
+        const original = window.fetch.bind(window);
+        let first = true;
+        window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+          if (input !== path) return original(input, init);
+          const denied = new Response(null, { status: 401 });
+          if (!first) return Promise.resolve(denied);
+          first = false;
+          // Model a transport whose response still resolves after the view closes.
+          return new Promise<Response>((resolve) => {
+            init?.signal?.addEventListener(
+              'abort',
+              () => {
+                resolve(denied);
+                document.body.dataset['channelAborted'] = 'yes';
+              },
+              { once: true },
+            );
+          });
+        };
+      }, REQUEST_EMAIL_PATH);
+      const submit = async () => {
+        await tab.click(toggle);
+        await tab.waitForSelector('.settings-account details fieldset', wait);
+        await tab.waitForSelector('.email-channel input', wait);
+        await tab.type('.email-channel input', 'reader@example.invalid');
+        await tab.click('.email-channel button');
+      };
+      await submit();
+      await tab.waitForSelector('.email-channel button:disabled', wait);
+      await tab.click(toggle);
+      await tab.waitForFunction(() => document.body.dataset['channelAborted'] === 'yes', wait);
+      expect(await tab.$('.account-download')).not.toBeNull();
+      await submit();
+      await tab.waitForSelector('.settings-account a[href="/sign-in"]', wait);
+      expect(await tab.$('.email-channel')).toBeNull();
+      expect(await tab.$('.account-download')).toBeNull();
+      expect(authRequests(proxy, 'logout')).toHaveLength(0);
+    });
+
     it('keeps settings after a temporary zone error and clears them after a 401', async () => {
       const { proxy, page } = await open({ kind: 'enabled', zoneFailure: 503 });
       const wait = { timeout: within(PAGE_BOUND_MS) };
