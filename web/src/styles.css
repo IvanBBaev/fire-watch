@@ -369,6 +369,7 @@ button {
    panel scrolls inside itself rather than pushing the page. */
 .layers-panel {
   box-sizing: border-box;
+  min-height: min(12rem, 50vh);
   width: 20rem;
   max-width: 100%;
   max-height: min(70vh, 36rem);
@@ -388,7 +389,7 @@ button {
 }
 
 /* The measure panel (V2-D3) hangs in the same place as the Layers panel, which it closes.
-   Every line is body-size text: the panel is a CI-18 surface, unlike the layers notes.
+   Every panel keeps its notes, legends and controls at body size (CI-18).
    It shrinks into what the capped control column leaves it, but not below half the frame:
    when the buttons alone fill the column, the column scrolls to the panel instead of
    squeezing it down to its padding. */
@@ -473,7 +474,6 @@ button {
 .layers-credit {
   margin: 0 0 0.25rem;
   color: var(--color-text-muted);
-  font-size: 0.875rem;
 }
 
 .layers-status:empty {
@@ -486,7 +486,6 @@ button {
 
 .layers-legend-title {
   margin: 0.25rem 0;
-  font-size: 0.875rem;
   font-weight: 600;
 }
 
@@ -497,7 +496,6 @@ button {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(8rem, 100%), 1fr));
   gap: 0.125rem 0.5rem;
-  font-size: 0.875rem;
 }
 
 .layers-legend li {
@@ -569,7 +567,6 @@ button {
 
 .playback-cursor {
   margin: 0.25rem 0;
-  font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -601,7 +598,6 @@ button {
 .passes-caveat,
 .passes-credit {
   margin: 0 0 0.25rem;
-  font-size: 0.875rem;
 }
 
 .passes-note,
@@ -621,7 +617,6 @@ button {
   border-radius: 0.25rem;
   background: var(--color-badge-bg);
   color: var(--color-badge-text);
-  font-size: 0.75rem;
   font-weight: 600;
 }
 
@@ -640,16 +635,15 @@ button {
 }
 
 .passes-name {
-  font-size: 0.875rem;
   font-weight: 600;
 }
 
 .passes-times {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  /* Stack each label and time when long labels would squeeze the value out. */
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
   gap: 0 0.5rem;
   margin: 0;
-  font-size: 0.875rem;
 }
 
 .passes-times dt {
@@ -665,7 +659,6 @@ button {
 .pass-cloud {
   display: block;
   color: var(--color-text-muted);
-  font-size: 0.8125rem;
 }
 
 .passes-credit + .pass-cloud-credit {
@@ -694,7 +687,6 @@ button {
 .meteoalarm-region,
 .meteoalarm-validity {
   margin: 0 0 0.25rem;
-  font-size: 0.875rem;
 }
 
 .meteoalarm-note,
@@ -738,7 +730,6 @@ button {
   border-radius: 0.25rem;
   background: var(--warning-level-2-bg);
   color: var(--warning-level-2-text);
-  font-size: 0.75rem;
   font-weight: 600;
 }
 
@@ -754,9 +745,10 @@ button {
   color: var(--warning-level-4-text);
 }
 
-.meteoalarm-link {
-  display: inline-block;
-  font-size: 0.875rem;
+.layers-panel a {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap-target);
 }
 
 /* Narrow: the panel is a bottom sheet over the map, its toggle the peeking handle. */

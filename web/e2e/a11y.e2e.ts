@@ -882,3 +882,60 @@ describe.each([LEGS[0], LEGS[1]])('L-16 axe-core — $name', (leg: Leg | undefin
     ).toEqual([]);
   }, 180_000);
 });
+
+// These scrollable disclosures change shape at larger font sizes. Exercise both
+// the layout floors and axe on every leg, including the focused replay slider.
+describe.each(LEGS)('CI-18 and L-16 open map panels — $name', (leg: Leg) => {
+  it('checks all layer legends and a loaded playback window', async () => {
+    const { origin, page } = await boot({ leg, loadableBasemap: true });
+    const tab = page.page;
+    await tab.setBypassCSP(true);
+    await tab.goto(origin.baseUrl + '/', { waitUntil: 'load' });
+    await tab.waitForSelector(ROW_SELECTOR, { timeout: 15_000 });
+    const layout: Violation[] = [];
+    const findings: AxeFinding[] = [];
+    const scan = async (name: string): Promise<void> => {
+      layout.push(...(await sweep(name, leg, tab)));
+      const overflow = await tab.$eval(
+        '.layers-panel:not([hidden])',
+        (panel) => panel.scrollWidth - panel.clientWidth,
+      );
+      expect(overflow, name).toBeLessThanOrEqual(1);
+      findings.push(...(await axeScan(tab, name)));
+    };
+
+    await tab.click('button[aria-controls="fw-layers-panel"]');
+    const boxes = '#fw-layers-panel input[type="checkbox"]';
+    await tab.waitForSelector(boxes, { visible: true, timeout: 10_000 });
+    // Expanding a legend moves the next row. Use keyboard focus to scroll each
+    // checkbox into view before activating it.
+    for (const box of await tab.$$(boxes + ':not(:checked)')) {
+      await box.focus();
+      await tab.keyboard.press('Space');
+    }
+    await tab.waitForSelector('#fw-layers-panel .passes-list', { timeout: 10_000 });
+    await tab.waitForSelector('#fw-layers-panel .meteoalarm-list', { timeout: 10_000 });
+    expect(await tab.$$(boxes + ':checked')).toHaveLength(8);
+    // The lightning, swath and outline legends wait for their own responses.
+    await tab.waitForFunction(
+      () => document.querySelectorAll('#fw-layers-panel .layers-legend').length === 5,
+      { timeout: 10_000 },
+    );
+    await scan('Layers');
+
+    await tab.click('button[aria-controls="fw-playback-panel"]');
+    const range = '#fw-playback-panel input[type="radio"]';
+    await tab.waitForSelector(range, { visible: true, timeout: 10_000 });
+    await tab.click(range);
+    const slider = '#fw-playback-panel .playback-slider';
+    await tab.waitForSelector(slider, { visible: true, timeout: 10_000 });
+    await tab.focus(slider);
+    expect(await tab.$(slider + ':focus')).not.toBeNull();
+    await scan('Playback');
+
+    expect({
+      layout,
+      axe: findings.filter((finding) => AXE_FAILING_IMPACTS.includes(finding.impact)),
+    }).toEqual({ layout: [], axe: [] });
+  }, 60_000);
+});
