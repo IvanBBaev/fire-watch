@@ -70,23 +70,23 @@ export const playbackActive = computed(() => collectionFor.value !== null);
 
 /** Replay `range`, optionally pinned at `atMs`; the sync below fetches the body. */
 export function startPlayback(range: HistoryRange, atMs: number | null = null): void {
-  playbackPlaying.value = false;
-  pendingAtMs.value = atMs;
-  if (playbackRange.peek() === range) {
-    const body = playbackBody.peek();
-    if (body !== null) {
-      playbackCursor.value =
-        atMs === null ? HISTORY_RANGE_MINUTES[range] : cursorForInstant(body, atMs);
-      pendingAtMs.value = null;
-    } else if (playbackStatus.peek().kind === 'unavailable') {
-      // Choosing the window again is the retry.
-      playbackStatus.value = IDLE;
-    }
-    return;
-  }
-  // One batch, so the loader's effect sees the new window and the idle status together
-  // and fetches once.
+  // The URL and loader must see the final cursor and range together, even when
+  // a pinned link interrupts a playing window.
   batch(() => {
+    playbackPlaying.value = false;
+    pendingAtMs.value = atMs;
+    if (playbackRange.peek() === range) {
+      const body = playbackBody.peek();
+      if (body !== null) {
+        playbackCursor.value =
+          atMs === null ? HISTORY_RANGE_MINUTES[range] : cursorForInstant(body, atMs);
+        pendingAtMs.value = null;
+      } else if (playbackStatus.peek().kind === 'unavailable') {
+        // Choosing the window again is the retry.
+        playbackStatus.value = IDLE;
+      }
+      return;
+    }
     playbackStatus.value = IDLE;
     playbackRange.value = range;
   });

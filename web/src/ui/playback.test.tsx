@@ -364,6 +364,20 @@ describe('the `pb=` member', () => {
     stopLoad();
   });
 
+  it('applies a pinned link while playing without writing the previous cursor', async () => {
+    const browser = fakeBrowser('/#pb=3d@202608080000');
+    sync(fixtureDeps());
+    urlSync(browser.loc, browser.hist, browser.events);
+    await settle();
+    playbackPlaying.value = true;
+    expect(browser.loc.hash).toBe('#pb=3d');
+    browser.writes.length = 0;
+    browser.editHash('#pb=3d@202608080100');
+    expect(playbackPlaying.value).toBe(false);
+    expect(playbackParam.value).toBe('3d@202608080100');
+    expect(browser.writes).toEqual([]);
+  });
+
   it('a Back step to a fragment without `pb=` is live again; a malformed one is ignored', async () => {
     const browser = fakeBrowser('/#pb=24h');
     const stopLoad = sync(fixtureDeps());

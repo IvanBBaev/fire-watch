@@ -26,7 +26,7 @@
  * a link turns it on or off without touching `fw:static-sources`.
  */
 
-import { effect } from '@preact/signals';
+import { batch, effect } from '@preact/signals';
 
 import type { FilterSelection } from '../core/filter/filter-hash.js';
 import { filterHashMembers } from '../core/filter/filter-hash.js';
@@ -163,11 +163,13 @@ export function liveFragmentState(): AppFragmentState {
 export function applyOverlayHash(hash: string): void {
   const parsed = parseOverlayHash(hash);
   if (parsed === null) return;
-  if (formatOverlayParam(parsed) !== formatOverlayParam(chosenOverlays.peek())) {
-    chosenOverlays.value = parsed;
-  }
-  applyStaticSourcesFromLink(parseStaticSourcesHash(hash) === true);
-  applyProtectedSitesFromLink(parseProtectedSitesHash(hash) === true);
+  batch(() => {
+    if (formatOverlayParam(parsed) !== formatOverlayParam(chosenOverlays.peek())) {
+      chosenOverlays.value = parsed;
+    }
+    applyStaticSourcesFromLink(parseStaticSourcesHash(hash) === true);
+    applyProtectedSitesFromLink(parseProtectedSitesHash(hash) === true);
+  });
 }
 
 /**

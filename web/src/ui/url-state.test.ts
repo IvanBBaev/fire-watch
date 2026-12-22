@@ -228,6 +228,8 @@ describe('overlays in the fragment', () => {
 
     browser.editHash('#map=7.0/42.0000/25.0000&ov=ba');
     expect(protectedSitesChosen.value).toBe(false);
+    expect(chosenOverlays.value).toEqual(['ba']);
+    expect(browser.writes).toEqual([]);
     protectedSitesChosen.value = true;
     expect(browser.loc.hash).toBe('#map=7.0/42.0000/25.0000&ov=ba,natura');
     stop();

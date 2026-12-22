@@ -224,6 +224,36 @@ describe('startFilterUrlSync', () => {
     stop();
   });
 
+  it('applies a complete filter link without writing intermediate selections', () => {
+    const env = stubBrowser('');
+    const stop = startFilterUrlSync();
+    try {
+      env.location.hash = '#t=6h&src=v&sens=bal&ov=fwi';
+      env.listeners.get('hashchange')?.();
+      expect(currentSelection()).toEqual({
+        window: '6h',
+        family: 'v',
+        oblast: null,
+        sensitivity: SENSITIVITY_PRESETS.balanced,
+      });
+      expect(env.replaceState).not.toHaveBeenCalled();
+    } finally {
+      stop();
+    }
+  });
+
+  it('clears the scope in one URL update while keeping the period and overlays', () => {
+    const env = stubBrowser('#t=6h&src=v&sens=bal&ov=fwi');
+    const stop = startFilterUrlSync();
+    try {
+      clearScopeFilters();
+      expect(env.location.hash).toBe('#t=6h&ov=fwi');
+      expect(env.replaceState).toHaveBeenCalledTimes(1);
+    } finally {
+      stop();
+    }
+  });
+
   it('picks up a hand-edited fragment on hashchange', () => {
     const env = stubBrowser('');
     const stop = startFilterUrlSync();

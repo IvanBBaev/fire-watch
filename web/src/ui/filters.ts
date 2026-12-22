@@ -20,7 +20,7 @@
  * it is still loading.
  */
 
-import { effect, signal } from '@preact/signals';
+import { batch, effect, signal } from '@preact/signals';
 
 import type { OblastIndex } from '../core/filter/oblasts.js';
 import { createOblastIndex, isRegionsAsset } from '../core/filter/oblasts.js';
@@ -59,9 +59,11 @@ export function setSensitivity(next: SensitivityCriteria): void {
  * "show older".
  */
 export function clearScopeFilters(): void {
-  sourceFamily.value = null;
-  regionFilter.value = null;
-  sensitivityFilter.value = DEFAULT_SENSITIVITY;
+  batch(() => {
+    sourceFamily.value = null;
+    regionFilter.value = null;
+    sensitivityFilter.value = DEFAULT_SENSITIVITY;
+  });
 }
 
 export function currentSelection(): FilterSelection {
@@ -101,10 +103,12 @@ export function loadRegionIndex(fetchImpl: typeof fetch = fetch): Promise<void> 
  */
 export function applyFilterHash(hash: string): void {
   const parsed = parseFilterHash(hash);
-  if (parsed.window !== undefined) ageWindow.value = parsed.window;
-  if (parsed.family !== undefined) sourceFamily.value = parsed.family;
-  if (parsed.oblast !== undefined) setRegionFilter(parsed.oblast);
-  if (parsed.sensitivity !== undefined) sensitivityFilter.value = parsed.sensitivity;
+  batch(() => {
+    if (parsed.window !== undefined) ageWindow.value = parsed.window;
+    if (parsed.family !== undefined) sourceFamily.value = parsed.family;
+    if (parsed.oblast !== undefined) setRegionFilter(parsed.oblast);
+    if (parsed.sensitivity !== undefined) sensitivityFilter.value = parsed.sensitivity;
+  });
 }
 
 /**
