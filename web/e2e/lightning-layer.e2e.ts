@@ -176,6 +176,41 @@ async function expectQuietPage(page: InstrumentedPage): Promise<void> {
   expect(await page.eventSourceCount()).toBe(0);
 }
 
+it('replaces pending lightning context when the worker finishes without a new snapshot', async () => {
+  const { page } = await bootAt(coveredThroughMs, 'en', undefined, '', true);
+  const tab = page.page;
+  await tab.evaluateOnNewDocument(() => {
+    const original = window.fetch.bind(window);
+    let first = true;
+    window.fetch = (input, init) => {
+      if (first && input === '/fixtures/lightning-context/fw-2026-q7f3d.json') {
+        first = false;
+        return Promise.resolve(
+          Response.json({
+            schema_version: 1,
+            event_id: 'fw-2026-q7f3d',
+            status: 'pending',
+          }),
+        );
+      }
+      return original(input, init);
+    };
+  });
+  await tab.goto(new URL('/event/fw-2026-q7f3d', tab.url()).href, { waitUntil: 'load' });
+  await tab.waitForSelector('.lightning-context-note', { timeout: 10_000 });
+  expect(await tab.$eval('.lightning-context-note', (node) => node.textContent)).toBe(
+    EN.eventDetail.lightningContextNoData,
+  );
+  await tab.waitForFunction(
+    () =>
+      document
+        .querySelector('.lightning-context-note')
+        ?.textContent?.includes('no flashes were recorded'),
+    { timeout: 40_000 },
+  );
+  await expectQuietPage(page);
+});
+
 it('does not show a different event’s flash count on the selected fire', async () => {
   // Navigation and reload can cancel a blocked style request before CDP answers.
   // Keep the basemap local throughout the event swap.

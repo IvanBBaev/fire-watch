@@ -76,6 +76,57 @@ export function lightningContextUrl(template: string | undefined, eventId: strin
   return template === undefined ? null : template.replace('{id}', encodeURIComponent(eventId));
 }
 
+/**
+ * The worker can finish a pending answer without changing the event sequence.
+ * Recheck only pending answers once the route's 30-second shared cache expires.
+ */
+export function watchLightningContext(
+  url: string,
+  eventId: string,
+  publish: (context: LightningContext) => void,
+  fetchImpl: typeof fetch = fetch,
+): () => void {
+  const controller = new AbortController();
+  const { signal } = controller;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+
+  async function check(): Promise<void> {
+    deadline = setTimeout(() => controller.abort(), 15_000);
+    try {
+      const response = await fetchImpl(url, {
+        signal,
+        credentials: 'omit',
+        mode: 'same-origin',
+        redirect: 'error',
+        referrerPolicy: 'no-referrer',
+      });
+      if (signal.aborted || response.status !== 200) return;
+      const body: unknown = await response.json();
+      if (signal.aborted) return;
+      const context = parseLightningContext(body, eventId);
+      if (context === null) return;
+      if (context.status === 'pending') {
+        retry = setTimeout(() => {
+          void check();
+        }, 30_000);
+      }
+      publish(context);
+    } catch {
+      // A failed request makes no claim about nearby lightning.
+    } finally {
+      clearTimeout(deadline);
+    }
+  }
+
+  void check();
+  return () => {
+    clearTimeout(deadline);
+    clearTimeout(retry);
+    controller.abort();
+  };
+}
+
 export function LightningContextNote({ eventId }: { readonly eventId: string }) {
   const { messages, config } = useApp();
   const url = lightningContextUrl(config.lightningContextUrlTemplate, eventId);
@@ -88,26 +139,9 @@ export function LightningContextNote({ eventId }: { readonly eventId: string }) 
   useEffect(() => {
     setState(null);
     if (url === null) return undefined;
-    const controller = new AbortController();
-    fetch(url, {
-      signal: controller.signal,
-      credentials: 'omit',
-      mode: 'same-origin',
-      redirect: 'error',
-      referrerPolicy: 'no-referrer',
-    })
-      .then(async (response) =>
-        response.status === 200 ? ((await response.json()) as unknown) : null,
-      )
-      .then((body) => {
-        if (controller.signal.aborted) return;
-        const context = parseLightningContext(body, eventId);
-        if (context) setState({ eventId, url, context });
-      })
-      .catch(() => {
-        // The absence of a note makes no claim about nearby lightning.
-      });
-    return () => controller.abort();
+    return watchLightningContext(url, eventId, (context) => {
+      setState({ eventId, url, context });
+    });
   }, [url, eventId]);
 
   if (state === null || state.eventId !== eventId || state.url !== url) return null;

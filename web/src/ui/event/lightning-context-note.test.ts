@@ -7,7 +7,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_CONFIG } from '../../core/config.js';
 import bg from '../../core/i18n/bg.js';
@@ -16,6 +16,7 @@ import {
   lightningContextText,
   lightningContextUrl,
   parseLightningContext,
+  watchLightningContext,
 } from './lightning-context-note.js';
 
 const fixtures = fileURLToPath(new URL('../../../public/fixtures/', import.meta.url));
@@ -30,6 +31,68 @@ const complete = {
   flash_count: 4,
   nearest_km: 5.6,
 };
+
+describe('watchLightningContext', () => {
+  const pending = { schema_version: 1, event_id: eventId, status: 'pending' };
+  const url = '/context';
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([complete, { ...pending, status: 'no_data' }])(
+    'rechecks pending until $status, without a new event version',
+    async (final) => {
+      vi.useFakeTimers();
+      const fetchImpl = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(Response.json(pending))
+        .mockResolvedValueOnce(Response.json(final));
+      const publish = vi.fn();
+      const stop = watchLightningContext(url, eventId, publish, fetchImpl);
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      expect(publish).toHaveBeenLastCalledWith({ status: 'pending' });
+      await vi.advanceTimersByTimeAsync(1);
+      expect(publish).toHaveBeenLastCalledWith(parseLightningContext(final, eventId));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(0);
+      stop();
+    },
+  );
+
+  it('cancels the next check on navigation', async () => {
+    vi.useFakeTimers();
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(pending));
+    const publish = vi.fn();
+    const stop = watchLightningContext(url, eventId, publish, fetchImpl);
+    await vi.advanceTimersByTimeAsync(1);
+    stop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('aborts a stalled read and ignores a late pending answer', async () => {
+    vi.useFakeTimers();
+    let release!: (response: Response) => void;
+    const fetchImpl = vi.fn<typeof fetch>(
+      () =>
+        new Promise<Response>((resolve) => {
+          release = resolve;
+        }),
+    );
+    const publish = vi.fn();
+    const stop = watchLightningContext(url, eventId, publish, fetchImpl);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(fetchImpl.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    release(Response.json(pending));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(publish).not.toHaveBeenCalled();
+    stop();
+  });
+});
 
 describe('parseLightningContext', () => {
   const parse = (value: unknown) => parseLightningContext(value, eventId);
