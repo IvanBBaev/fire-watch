@@ -215,6 +215,7 @@ let orphanedFwiUrl: string | null = null;
 /** Pick a forecast day. The previous day's raster leaves the map; the sync loads the new one. */
 export function setFwiDay(day: FwiForecastDay): void {
   if (day === fwiDay.peek()) return;
+  activeReads.get('fwi')?.abort();
   const held = payloads.peek().fwi;
   if (held !== null) orphanedFwiUrl = held;
   payloads.value = { ...payloads.peek(), fwi: null };
@@ -358,7 +359,7 @@ export const fireOutlinesBody = computed(() => payloads.value.outlines);
 
 /** The browser seams the loader uses; swapped in tests. */
 export interface OverlayLoaderDeps {
-  readonly fetch: (url: string) => Promise<Response>;
+  readonly fetch: (url: string, signal: AbortSignal) => Promise<Response>;
   readonly createObjectURL: (blob: Blob) => string;
   readonly revokeObjectURL: (url: string) => void;
   readonly now: () => number;
@@ -372,7 +373,7 @@ export const browserOverlayLoader = (
   clock: Pick<Clock, 'monotonicNow'>,
   urls?: Readonly<Partial<Record<OverlayId, string>>>,
 ): OverlayLoaderDeps => ({
-  fetch: (url) => fetch(url, { credentials: 'omit' }),
+  fetch: (url, signal) => fetch(url, { credentials: 'omit', signal }),
   createObjectURL: (blob) => URL.createObjectURL(blob),
   revokeObjectURL: (url) => {
     URL.revokeObjectURL(url);
@@ -408,6 +409,7 @@ export async function loadOverlay(id: OverlayId, deps: OverlayLoaderDeps): Promi
   }
   if (id === 'swaths') {
     if (deps.allowSwaths === false) {
+      activeReads.get(id)?.abort();
       dropOverlay(id);
       return;
     }
@@ -422,14 +424,16 @@ export async function loadOverlay(id: OverlayId, deps: OverlayLoaderDeps): Promi
     await loadOutlines(deps);
     return;
   }
-  const pending = beginLoad(id);
   const day = fwiDay.peek();
   if (id === 'fwi' && orphanedFwiUrl !== null) {
     deps.revokeObjectURL(orphanedFwiUrl);
     orphanedFwiUrl = null;
   }
+  const { pending, signal, wait, finish } = beginLoad(id);
   try {
-    const response = await deps.fetch(id === 'fwi' ? fwiOverlayUrl(day) : OVERLAY_URLS[id]);
+    const response = await wait(
+      deps.fetch(id === 'fwi' ? fwiOverlayUrl(day) : OVERLAY_URLS[id], signal),
+    );
     if (overlayStatus.peek()[id] !== pending) return;
     const availableAt = headerDate(response, 'x-fire-watch-overlay-available-at');
     const state = response.headers.get('x-fire-watch-overlay-state');
@@ -439,11 +443,11 @@ export async function loadOverlay(id: OverlayId, deps: OverlayLoaderDeps): Promi
     const validFor = response.headers.get('x-fire-watch-overlay-valid-for');
     let copy: Pick<OverlayPayloads, 'fwi'> | Pick<OverlayPayloads, 'ba'>;
     if (id === 'fwi') {
-      const blob = await response.blob();
+      const blob = await wait(response.blob());
       if (overlayStatus.peek()[id] !== pending) return;
       copy = { fwi: deps.createObjectURL(blob) };
     } else {
-      const body: unknown = await response.json();
+      const body: unknown = await wait(response.json());
       if (overlayStatus.peek()[id] !== pending) return;
       if (!isFeatureCollection(body)) throw new Error('invalid burnt areas');
       copy = { ba: body };
@@ -465,6 +469,8 @@ export async function loadOverlay(id: OverlayId, deps: OverlayLoaderDeps): Promi
     const previous = id === 'fwi' ? payloads.peek().fwi : null;
     dropOverlay(id);
     if (previous !== null) deps.revokeObjectURL(previous);
+  } finally {
+    finish();
   }
 }
 
@@ -493,10 +499,32 @@ type DatedOverlay = 'wind' | 'swaths' | 'lightning' | 'outlines';
 
 // The reader may return to the same day while a response or its body is in flight.
 // Each load owns a distinct status even when the URL is unchanged.
+const activeReads = new Map<OverlayId, AbortController>();
+
 function beginLoad(id: OverlayId) {
+  activeReads.get(id)?.abort();
+  const controller = new AbortController();
+  activeReads.set(id, controller);
+  const { signal } = controller;
+  // Share one deadline across headers and body. A reader that ignores abort
+  // must still release its loading status and discard the old map copy.
+  const interrupted = new Promise<never>((_, reject) => {
+    signal.addEventListener('abort', () => reject(new Error('overlay read aborted')), {
+      once: true,
+    });
+  });
+  const timer = setTimeout(() => controller.abort(), 15_000);
   const pending = { kind: 'loading' } as const;
   setStatus(id, pending);
-  return pending;
+  return {
+    pending,
+    signal,
+    wait: <T>(read: Promise<T>) => Promise.race([read, interrupted]),
+    finish: () => {
+      clearTimeout(timer);
+      if (activeReads.get(id) === controller) activeReads.delete(id);
+    },
+  };
 }
 
 function dropOverlay(id: OverlayId): void {
@@ -517,10 +545,10 @@ async function loadDropping<K extends DatedOverlay>(
   dates: (body: NonNullable<OverlayPayloads[K]>) => { availableAt: string; validAt: string },
   retryAfterMs?: number,
 ): Promise<void> {
-  const pending = beginLoad(id);
+  const { pending, signal, wait, finish } = beginLoad(id);
   try {
-    const response = await deps.fetch(deps.urls?.[id] ?? OVERLAY_URLS[id]);
-    const body = response.ok ? parse(await response.json()) : null;
+    const response = await wait(deps.fetch(deps.urls?.[id] ?? OVERLAY_URLS[id], signal));
+    const body = response.ok ? parse(await wait(response.json())) : null;
     if (body === null) throw new Error('unavailable');
     if (overlayStatus.peek()[id] !== pending) return;
     batch(() => {
@@ -536,6 +564,8 @@ async function loadDropping<K extends DatedOverlay>(
     });
   } catch {
     if (overlayStatus.peek()[id] === pending) dropOverlay(id);
+  } finally {
+    finish();
   }
 }
 
@@ -596,6 +626,8 @@ export function startOverlaySync(deps: OverlayLoaderDeps): () => void {
 
 /** Test seam: forget every copy and status. */
 export function resetOverlaysForTest(): void {
+  for (const controller of activeReads.values()) controller.abort();
+  activeReads.clear();
   chosenOverlays.value = [];
   overlayStatus.value = {
     fwi: IDLE,

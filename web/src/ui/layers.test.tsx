@@ -140,6 +140,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   resetOverlaysForTest();
 });
@@ -323,6 +324,61 @@ describe('loadOverlay', () => {
     );
     await loadOverlay('fwi', deps);
     expect(overlayStatus.value.fwi).toMatchObject({ kind: 'ready', validFor: null });
+  });
+});
+
+describe('overlay deadlines', () => {
+  it.each(['fwi', 'ba', 'wind', 'lightning', 'swaths', 'outlines'] as const)(
+    'ends a stalled %s request without affecting another layer',
+    async (id) => {
+      vi.useFakeTimers();
+      const fetch = vi.fn<OverlayLoaderDeps['fetch']>(() => new Promise<Response>(() => {}));
+      const waiting = loadOverlay(id, { ...fakeDeps(answerBoth), fetch });
+      const other = id === 'ba' ? 'fwi' : 'ba';
+      await loadOverlay(other, fakeDeps(answerBoth));
+      await vi.advanceTimersByTimeAsync(14_999);
+      expect(overlayStatus.peek()[id].kind).toBe('loading');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(overlayStatus.peek()[id].kind).toBe('unavailable');
+      await waiting;
+      expect(fetch.mock.calls[0]?.[1].aborted).toBe(true);
+      expect(overlayStatus.peek()[other].kind).toBe('ready');
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+
+  it('revokes an expired raster when its refresh stalls and ignores the late body after retry', async () => {
+    const deps = fakeDeps(answerBoth);
+    setOverlays(['fwi']);
+    await loadOverlay('fwi', deps);
+    vi.useFakeTimers();
+    const response = proxyResponse('late');
+    let release!: () => void;
+    response.blob = () =>
+      new Promise<Blob>((resolve) => {
+        release = () => resolve(new Blob(['late']));
+      });
+    const waiting = loadOverlay('fwi', { ...deps, fetch: () => Promise.resolve(response) });
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(overlayStatus.peek().fwi.kind).toBe('unavailable');
+    await waiting;
+    expect(effisOverlayPayload.peek().fwiImageUrl).toBeNull();
+    expect(deps.revoked).toEqual(['blob:fwi-1']);
+    await loadOverlay('fwi', deps);
+    release();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(effisOverlayPayload.peek().fwiImageUrl).toBe('blob:fwi-2');
+    expect(deps.revoked).toEqual(['blob:fwi-1']);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('aborts an unfinished raster as soon as the forecast day changes', async () => {
+    const fetch = vi.fn<OverlayLoaderDeps['fetch']>(() => new Promise<Response>(() => {}));
+    const waiting = loadOverlay('fwi', { ...fakeDeps(answerBoth), fetch });
+    setFwiDay(1);
+    expect(fetch.mock.calls[0]?.[1].aborted).toBe(true);
+    await waiting;
+    expect(overlayStatus.peek().fwi.kind).toBe('idle');
   });
 });
 
