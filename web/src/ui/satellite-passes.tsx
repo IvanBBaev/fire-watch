@@ -71,7 +71,8 @@ function PassesBody({ target }: { readonly target: Target }) {
   const cell = passCellFor(target.lat, target.lon);
   useEffect(() => {
     if (cell !== null) ensurePasses(cell, browserPassesLoader(clock, config.passesUrlTemplate));
-  }, [cell, clock, config.passesUrlTemplate]);
+    // Recheck the monotonic cache age on the panel's existing clock tick.
+  }, [cell, clock, config.passesUrlTemplate, now]);
   const status = passesStatus.value;
   const credit = celestrakCredit(clock, messages);
   const t = messages.passes;

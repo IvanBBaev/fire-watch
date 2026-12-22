@@ -8,7 +8,7 @@
  * labels the times as predicted and credits CelesTrak. Nothing is asked for while the
  * panel is closed.
  *
- * The fixture is a prediction for a fixed moment and the harness runs on the real clock,
+ * The fixture is a prediction for a fixed moment and the harness starts on the real clock,
  * so which pass is "last" and which "next" depends on the day the suite runs: this file
  * asserts only what does not — the rows, the labels, the credit and the request.
  */
@@ -25,6 +25,7 @@ import { ONBOARDING_DONE_VALUE, ONBOARDING_STORAGE_KEY } from '../src/ui/logic/o
 import { launchBrowser } from './harness/browser.js';
 import { loadFixtureSnapshot } from './harness/fixture.js';
 import type { WireSnapshot } from './harness/fixture.js';
+import { createWorldClock } from './harness/world-clock.js';
 import { startOrigin } from './harness/origin.js';
 import { openInstrumentedPage, until } from './harness/page.js';
 import type { InstrumentedPage } from './harness/page.js';
@@ -76,8 +77,10 @@ async function expectQuietPage(page: InstrumentedPage): Promise<void> {
 }
 
 describe('CI-7 satellite passes (F15)', () => {
-  it('asks for the prediction only once the panel opens, and labels it as predicted', async () => {
+  it('fetches on opening, labels the prediction and refreshes it without a pan', async () => {
+    const world = createWorldClock();
     const origin = await startOrigin({
+      clock: world.now,
       distDir: DIST_DIR,
       fixture,
       advertiseStaticCopy: false,
@@ -85,7 +88,7 @@ describe('CI-7 satellite passes (F15)', () => {
     });
     cleanups.push(() => origin.close());
     origin.setScenario('fresh');
-    const page = await openInstrumentedPage(browser, origin.baseUrl, STORAGE, {});
+    const page = await openInstrumentedPage(browser, origin.baseUrl, STORAGE, { warpClock: true });
     cleanups.push(() => page.close());
     await page.page.goto(`${origin.baseUrl}/`, { waitUntil: 'load' });
     await page.page.waitForSelector(ROW_SELECTOR, { timeout: 15_000 });
@@ -118,6 +121,19 @@ describe('CI-7 satellite passes (F15)', () => {
     }));
     expect(credit.text).toContain('CelesTrak');
     expect(credit.href).toBe('https://celestrak.org/');
+
+    // Keep the panel open and the map still. One real UI tick must refresh the
+    // prediction once the clock passes the server's ten-minute bucket.
+    const count = () => origin.requests.filter((request) => request.path === passesUrl).length;
+    expect(count()).toBe(1);
+    world.advance(10 * 60 * 1000);
+    await page.setClockOffset(world.offsetMs());
+    await until(() => count() >= 2, {
+      timeoutMs: 45_000,
+      what: 'the open panel to refresh its prediction',
+    });
+    await page.page.waitForSelector(SECTION + ' [data-platform]', { timeout: 5000 });
+    expect(count()).toBe(2);
 
     await expectQuietPage(page);
   });

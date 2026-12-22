@@ -62,17 +62,25 @@ export const browserPassesLoader = (
 
 /** Fetch one cell's prediction; every failure ends as `unavailable`, never a throw. */
 export async function loadPasses(cell: string, deps: PassesLoaderDeps): Promise<void> {
-  passesStatus.value = { kind: 'loading', cell };
+  const pending = { kind: 'loading', cell } as const;
+  passesStatus.value = pending;
   let doc: PassesDoc | null;
   try {
     const response = await deps.fetch(passesUrl(deps.urlTemplate, cell));
     doc = response.ok ? parsePassesDocument(await response.json()) : null;
+    // The demo serves one fixed document. Per-cell routes must return the requested
+    // half-degree cell and its centre (both axes end in .25 or .75).
+    if (
+      doc &&
+      deps.urlTemplate.includes('{cell}') &&
+      (doc.cell !== cell || doc.point.lat + '_' + doc.point.lon !== cell)
+    )
+      doc = null;
   } catch {
     doc = null;
   }
-  // A slower answer for a cell the reader has since left must not overwrite the newer one.
-  const current = passesStatus.peek();
-  if (current.kind !== 'loading' || current.cell !== cell) return;
+  // A pan can return to the original cell while its first request is still in flight.
+  if (passesStatus.peek() !== pending) return;
   passesStatus.value =
     doc === null
       ? { kind: 'unavailable', cell, fetchedAtMs: deps.now() }

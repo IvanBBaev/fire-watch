@@ -97,6 +97,58 @@ describe('loadPasses', () => {
     expect(passesStatus.value.kind).toBe('unavailable');
   });
 
+  it('rejects a response for a different cell or a different prediction centre', async () => {
+    await loadPasses('41.75_23.25', fakeDeps(ok));
+    expect(passesStatus.peek().kind).toBe('unavailable');
+    const wrongPoint = { ...DOC, point: { lat: 41.75, lon: 23.25 } };
+    await loadPasses(
+      CELL,
+      fakeDeps(() => Response.json(wrongPoint)),
+    );
+    expect(passesStatus.peek().kind).toBe('unavailable');
+  });
+
+  it('allows the fixed demo document when the URL is independent of the selected cell', async () => {
+    await loadPasses('41.75_23.25', {
+      ...fakeDeps(ok),
+      urlTemplate: '/fixtures/passes/sample.json',
+    });
+    expect(passesStatus.peek().kind).toBe('ready');
+  });
+
+  it('keeps the most recent request when returning to the same cell', async () => {
+    let finishOld!: (response: Response) => void;
+    let finishCurrent!: (response: Response) => void;
+    const old = loadPasses(
+      CELL,
+      fakeDeps(
+        () =>
+          new Promise<Response>((resolve) => {
+            finishOld = resolve;
+          }),
+      ),
+    );
+    await loadPasses(
+      '41.75_23.25',
+      fakeDeps(() => new Response(null, { status: 404 })),
+    );
+    const current = loadPasses(
+      CELL,
+      fakeDeps(
+        () =>
+          new Promise<Response>((resolve) => {
+            finishCurrent = resolve;
+          }),
+      ),
+    );
+    finishOld(new Response(null, { status: 503 }));
+    await old;
+    expect(passesStatus.peek()).toEqual({ kind: 'loading', cell: CELL });
+    finishCurrent(ok());
+    await current;
+    expect(passesStatus.peek().kind).toBe('ready');
+  });
+
   it('drops a slow answer for a cell the reader has since left', async () => {
     let release: (response: Response) => void = () => {};
     const slow = fakeDeps(() => new Promise<Response>((resolve) => (release = resolve)));
