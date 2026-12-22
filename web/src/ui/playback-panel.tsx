@@ -15,7 +15,7 @@ import { useEffect } from 'preact/hooks';
 
 import { useApp } from './context.js';
 import { setLayersPanelOpen } from './layers.js';
-import { playbackActive, playbackPanelOpen } from './playback.js';
+import { playbackActive, playbackPanelOpen, playbackRange, stopPlayback } from './playback.js';
 import { loadReplayModule, replayModule } from './playback-loader.js';
 
 export const PLAYBACK_PANEL_ID = 'fw-playback-panel';
@@ -55,6 +55,7 @@ export function PlaybackPanel() {
   const { messages } = useApp();
   const open = playbackPanelOpen.value;
   const Body = replayModule.value?.PlaybackReplayPanel ?? null;
+  const failed = replayModule.value === null;
 
   useEffect(() => {
     if (open) void loadReplayModule();
@@ -71,9 +72,16 @@ export function PlaybackPanel() {
       <p class="layers-note">{messages.playback.note}</p>
       {Body === null ? (
         open ? (
-          <p class="layers-status" aria-live="polite">
-            {messages.playback.loading}
-          </p>
+          <>
+            <p class="layers-status" aria-live="polite">
+              {failed ? messages.playback.unavailable : messages.playback.loading}
+            </p>
+            {failed && playbackRange.value !== null ? (
+              <button type="button" class="map-control playback-live" onClick={stopPlayback}>
+                {messages.playback.backToLive}
+              </button>
+            ) : null}
+          </>
         ) : null
       ) : (
         <Body />

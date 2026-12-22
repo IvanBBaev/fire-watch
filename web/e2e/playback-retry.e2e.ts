@@ -1,6 +1,7 @@
 /** V2-A1: retry a failed pinned window with the same checked radio. */
+import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished } from 'vitest';
 
 import { formatShortDateTimeSofia } from '../src/core/i18n/format.js';
 import EN from '../src/core/i18n/en.js';
@@ -11,26 +12,58 @@ import { loadFixtureSnapshot } from './harness/fixture.js';
 import { startOrigin } from './harness/origin.js';
 import { openInstrumentedPage } from './harness/page.js';
 
-for (const activation of ['Space', 'click']) {
-  it(`retries a failed pinned replay with ${activation} on its selected window`, async ({
-    onTestFinished,
-  }) => {
-    const browser = await launchBrowser();
-    onTestFinished(() => browser.close());
-    const origin = await startOrigin({
-      distDir: fileURLToPath(new URL('../dist/', import.meta.url)),
-      fixture: await loadFixtureSnapshot(),
-      advertiseStaticCopy: false,
-      staleByMs: 0,
-    });
-    onTestFinished(() => origin.close());
-    origin.setScenario('fresh');
-    const page = await openInstrumentedPage(browser, origin.baseUrl, {
+async function boot(blockModule = false) {
+  const browser = await launchBrowser();
+  onTestFinished(() => browser.close());
+  const origin = await startOrigin({
+    distDir: fileURLToPath(new URL('../dist/', import.meta.url)),
+    fixture: await loadFixtureSnapshot(),
+    advertiseStaticCopy: false,
+    staleByMs: 0,
+  });
+  onTestFinished(() => origin.close());
+  origin.setScenario('fresh');
+  const rewrite: Record<string, string> = {};
+  if (blockModule) {
+    const manifest = JSON.parse(
+      await readFile(new URL('../dist/.vite/manifest.json', import.meta.url), 'utf8'),
+    ) as Record<string, { file: string }>;
+    const chunk = manifest['src/ui/playback-replay.tsx'];
+    if (!chunk) throw new Error('Missing replay chunk');
+    rewrite[origin.baseUrl + '/' + chunk.file] = origin.baseUrl + '/missing-replay.js';
+  }
+  const page = await openInstrumentedPage(
+    browser,
+    origin.baseUrl,
+    {
       [ONBOARDING_STORAGE_KEY]: ONBOARDING_DONE_VALUE,
       [LOCALE_STORAGE_KEY]: 'en',
-    });
-    onTestFinished(() => page.close());
-    const tab = page.page;
+    },
+    { rewrite },
+  );
+  onTestFinished(() => page.close());
+  return { page, tab: page.page, baseUrl: origin.baseUrl };
+}
+
+it('keeps the exit to live mode available when the replay module fails', async () => {
+  const { page, tab, baseUrl } = await boot(true);
+  await tab.goto(baseUrl + '/#pb=3d', { waitUntil: 'load' });
+  await tab.waitForSelector('#fw-playback-panel .playback-live', {
+    visible: true,
+    timeout: 10_000,
+  });
+  expect(await tab.$eval('#fw-playback-panel .layers-status', (node) => node.textContent)).toBe(
+    EN.playback.unavailable,
+  );
+  await tab.click('#fw-playback-panel .playback-live');
+  await tab.waitForFunction(() => !window.location.hash.includes('pb='));
+  expect(await tab.$('.playback-strip')).toBeNull();
+  expect(page.pageErrors).toEqual([]);
+});
+
+for (const activation of ['Space', 'click']) {
+  it(`retries a failed pinned replay with ${activation} on its selected window`, async () => {
+    const { page, tab, baseUrl } = await boot();
     await tab.evaluateOnNewDocument(() => {
       const original = window.fetch.bind(window);
       let fail = true;
@@ -43,7 +76,7 @@ for (const activation of ['Space', 'click']) {
       };
     });
     const pin = '3d@202608080000';
-    await tab.goto(origin.baseUrl + '/#pb=' + pin, { waitUntil: 'load' });
+    await tab.goto(baseUrl + '/#pb=' + pin, { waitUntil: 'load' });
     const toggle = 'button[aria-controls="fw-playback-panel"]';
     await tab.waitForSelector(toggle, { visible: true });
     if (await tab.$(toggle + '[aria-expanded="false"]')) await tab.click(toggle);

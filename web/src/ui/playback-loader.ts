@@ -23,23 +23,30 @@ import type * as PlaybackReplay from './playback-replay.js';
 
 type ReplayModule = typeof PlaybackReplay;
 
-/** The lazy chunk once it has loaded; `null` before (or after a failed load). */
-export const replayModule = signal<ReplayModule | null>(null);
+/** Undefined while not requested or loading, null after a failed attempt. */
+export const replayModule = signal<ReplayModule | null | undefined>(undefined);
 
 let pending: Promise<ReplayModule | null> | null = null;
 
-/** Import the replay chunk once; a failed import is retried by the next call. */
-export function loadReplayModule(): Promise<ReplayModule | null> {
-  pending ??= import('./playback-replay.js').then(
-    (module) => {
+/** Share a single import. A failed or stalled attempt can be retried on reopening. */
+export function loadReplayModule(
+  importReplay: () => Promise<ReplayModule> = () => import('./playback-replay.js'),
+): Promise<ReplayModule | null> {
+  if (pending !== null) return pending;
+  replayModule.value = undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), 15_000);
+  });
+  // An import cannot be aborted. Only the race winner may update the panel.
+  pending = Promise.race([importReplay(), deadline])
+    .catch(() => null)
+    .then((module) => {
+      clearTimeout(timer);
+      if (module === null) pending = null;
       replayModule.value = module;
       return module;
-    },
-    () => {
-      pending = null;
-      return null;
-    },
-  );
+    });
   return pending;
 }
 
