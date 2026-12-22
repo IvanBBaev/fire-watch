@@ -71,6 +71,28 @@ async function refresh(): Promise<void> {
   });
 }
 
+it.each([SOFIA, PASS_SWATHS_PATH])(
+  'revalidates %s at the exact prediction window boundary',
+  async (url) => {
+    await refresh();
+    clock.set('2026-09-30T13:19:47.500Z');
+    const first = await app.inject({ url });
+    expect(first.headers['cache-control']).toBe('public, max-age=12, must-revalidate');
+    const headers = { 'if-none-match': String(first.headers['etag']) };
+    clock.advanceMs(12000);
+    const same = await app.inject({ url, headers });
+    expect(same.statusCode).toBe(304);
+    expect(same.headers['cache-control']).toBe('public, max-age=0, must-revalidate');
+    const head = await app.inject({ method: 'HEAD', url });
+    expect(head.headers['cache-control']).toBe(same.headers['cache-control']);
+    clock.advanceMs(500);
+    const next = await app.inject({ url, headers });
+    expect(next.statusCode).toBe(200);
+    expect(next.json<{ computed_for: string }>().computed_for).toBe('2026-09-30T13:20:00Z');
+    expect(next.headers['cache-control']).toBe('public, max-age=600, must-revalidate');
+  },
+);
+
 describe(PASSES_PATH, () => {
   it('serves a canonical, content-addressed pass document for a grid cell', async () => {
     await refresh();
@@ -80,7 +102,7 @@ describe(PASSES_PATH, () => {
     expect(response.headers['access-control-allow-origin']).toBe('*');
     expect(response.headers['x-content-type-options']).toBe('nosniff');
     // 13:16 is six minutes into the 13:10 bucket: four minutes left.
-    expect(response.headers['cache-control']).toBe('public, max-age=240');
+    expect(response.headers['cache-control']).toBe('public, max-age=240, must-revalidate');
     expect(response.headers['etag']).toMatch(/^"[0-9a-f]{64}"$/);
 
     const doc = response.json<PassesDocument>();
@@ -108,7 +130,7 @@ describe(PASSES_PATH, () => {
     clock.advanceMinutes(2);
     const same = await app.inject({ method: 'GET', url: SOFIA });
     expect(same.body).toBe(first.body);
-    expect(same.headers['cache-control']).toBe('public, max-age=120');
+    expect(same.headers['cache-control']).toBe('public, max-age=120, must-revalidate');
   });
 
   it('moves the window, and the ETag, with the ten-minute bucket', async () => {
@@ -183,7 +205,7 @@ describe(PASS_SWATHS_PATH, () => {
     expect(response.statusCode).toBe(200);
     expect(response.headers['content-type']).toMatch(/^application\/geo\+json/);
     expect(response.headers['access-control-allow-origin']).toBe('*');
-    expect(response.headers['cache-control']).toBe('public, max-age=240');
+    expect(response.headers['cache-control']).toBe('public, max-age=240, must-revalidate');
     expect(response.headers['etag']).toMatch(/^"[0-9a-f]{64}"$/);
     const doc = response.json<SwathsDocument>();
     expect(doc).toMatchObject({

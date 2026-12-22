@@ -61,6 +61,7 @@ import {
   parseCloudDocument,
   type CloudDocument,
 } from '../../core/weather/cloud-cover.js';
+import { freshnessCacheControl } from './freshness-cache.js';
 import { createProblemHandler, ProblemError, type ProblemObserver } from './problem.js';
 import { matchesIfNoneMatch } from './snapshot-route.js';
 
@@ -76,8 +77,9 @@ const SWATHS_CACHE_ENTRIES = 4;
 /** Bodies kept per (cell, bucket, elements); a whole polling box is ~200 cells. */
 export const PASSES_CACHE_ENTRIES = 256;
 
-/** Never shorter than this, so a request in a bucket's last second is still cacheable. */
-const MIN_MAX_AGE_SECONDS = 30;
+function passCacheControl(bucket: number, now: number): string {
+  return freshnessCacheControl(PASS_BUCKET_MS / 1000, bucket + PASS_BUCKET_MS - now);
+}
 
 /** A fresh deployment gets elements on the worker's first cycle; nothing sooner helps. */
 const RETRY_AFTER_SECONDS = 300;
@@ -152,11 +154,10 @@ export function registerPassesRoute(app: FastifyInstance, deps: PassesRouteDeps)
             detail: 'Passes are published only for cells of the fixed grid inside the served area.',
           });
         }
-        const now = deps.clock.now();
-        const bucket = passBucketStart(now);
         const stored = await readElements();
         const cloud = await readCloud();
 
+        const bucket = passBucketStart(deps.clock.now());
         const key = `${cell.id}|${String(bucket)}|${stored.digest}|${cloud.hash}`;
         let cached = cache.get(key);
         if (cached === undefined) {
@@ -171,11 +172,7 @@ export function registerPassesRoute(app: FastifyInstance, deps: PassesRouteDeps)
           cache.set(key, cached);
         }
 
-        const maxAge = Math.max(
-          MIN_MAX_AGE_SECONDS,
-          Math.ceil((bucket + PASS_BUCKET_MS - now) / 1000),
-        );
-        reply.header('cache-control', `public, max-age=${String(maxAge)}`);
+        reply.header('cache-control', passCacheControl(bucket, deps.clock.now()));
         reply.header('etag', cached.etag);
         reply.header('access-control-expose-headers', 'etag');
         reply.header('x-content-type-options', 'nosniff');
@@ -191,9 +188,8 @@ export function registerPassesRoute(app: FastifyInstance, deps: PassesRouteDeps)
       url: PASS_SWATHS_PATH,
       handler: async (request, reply) => {
         refuseQuery(request.query);
-        const now = deps.clock.now();
-        const bucket = passBucketStart(now);
         const stored = await readElements();
+        const bucket = passBucketStart(deps.clock.now());
         const key = `${String(bucket)}|${stored.digest}`;
         let cached = swathsCache.get(key);
         if (cached === undefined) {
@@ -203,11 +199,7 @@ export function registerPassesRoute(app: FastifyInstance, deps: PassesRouteDeps)
           cached = { body, etag: `"${createHash('sha256').update(body).digest('hex')}"` };
           remember(swathsCache, key, cached, SWATHS_CACHE_ENTRIES);
         }
-        const maxAge = Math.max(
-          MIN_MAX_AGE_SECONDS,
-          Math.ceil((bucket + PASS_BUCKET_MS - now) / 1000),
-        );
-        reply.header('cache-control', `public, max-age=${String(maxAge)}`);
+        reply.header('cache-control', passCacheControl(bucket, deps.clock.now()));
         reply.header('etag', cached.etag);
         reply.header('access-control-expose-headers', 'etag');
         reply.header('x-content-type-options', 'nosniff');
