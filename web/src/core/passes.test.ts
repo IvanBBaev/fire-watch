@@ -133,6 +133,47 @@ describe('parsePassesDocument', () => {
     expect(parsePassesDocument(body)).toBeNull();
   });
 
+  it.each([
+    ['rise after culmination', { aos: '2026-09-30T01:15:00Z' }],
+    ['set before culmination', { los: '2026-09-30T01:13:59Z' }],
+    [
+      'a peak outside the forecast window',
+      { aos: '2026-09-30T01:05:00Z', culmination: '2026-09-30T01:09:59Z' },
+    ],
+    ['an impossible elevation', { max_elevation_deg: 91 }],
+    ['a negative distance', { cross_track_km: -1 }],
+    ['false coverage', { cross_track_km: 1531, in_swath: true }],
+    ['false exclusion at the swath edge', { cross_track_km: 1530, in_swath: false }],
+  ])('rejects %s instead of offering a misleading look', (_label, patch) => {
+    const doc = structuredClone(FIXTURE) as { platforms: { passes: Record<string, unknown>[] }[] };
+    Object.assign(doc.platforms[0]!.passes[0]!, patch);
+    expect(parsePassesDocument(doc)).toBeNull();
+  });
+
+  it('accepts a peak rounded to the window end and a pass exactly on the swath edge', () => {
+    const doc = structuredClone(FIXTURE) as {
+      platforms: { passes: Record<string, unknown>[] }[];
+      window: { to: string };
+    };
+    const passes = doc.platforms[0]!.passes;
+    Object.assign(passes[passes.length - 1]!, {
+      aos: doc.window.to,
+      culmination: doc.window.to,
+      los: '2026-10-01T13:15:00Z',
+      cross_track_km: 1530,
+      in_swath: true,
+    });
+    expect(parsePassesDocument(doc)).not.toBeNull();
+  });
+
+  it('rejects repeated platform IDs and a calculation outside the forecast window', () => {
+    const doc = structuredClone(FIXTURE) as { platforms: unknown[] };
+    expect(
+      parsePassesDocument({ ...doc, platforms: [...doc.platforms, doc.platforms[0]] }),
+    ).toBeNull();
+    expect(parsePassesDocument({ ...doc, computed_for: '2026-10-02T00:00:00Z' })).toBeNull();
+  });
+
   it('rejects the whole document when one pass is malformed', () => {
     const doc = structuredClone(FIXTURE) as {
       platforms: { passes: Record<string, unknown>[] }[];

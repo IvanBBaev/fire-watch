@@ -15,6 +15,7 @@
 import { POLLING_AREA } from './geo/coverage.js';
 import { isInvalid, parsePassCloudPct, parsePassesCloud } from './pass-cloud.js';
 import {
+  passesCloudShown,
   PASS_PLATFORM_LABELS,
   type ElementsState,
   type PassesCloud,
@@ -111,12 +112,26 @@ const isInstant = (value: unknown): value is string =>
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
 
-function parsePass(value: unknown): PassEntry | null {
+function parsePass(
+  value: unknown,
+  swathKm: number,
+  fromMs: number,
+  toMs: number,
+): PassEntry | null {
   if (!isRecord(value)) return null;
   const { aos, culmination, los, max_elevation_deg, cross_track_km, in_swath, daylight } = value;
   if (!isInstant(aos) || !isInstant(culmination) || !isInstant(los)) return null;
-  if (!isFiniteNumber(max_elevation_deg) || !isFiniteNumber(cross_track_km)) return null;
-  if (typeof in_swath !== 'boolean' || (daylight !== 'day' && daylight !== 'night')) return null;
+  const peak = Date.parse(culmination);
+  // Only the peak is selected by the forecast window. Rounding to a whole second
+  // on the server can put it exactly at the upper boundary.
+  if (peak < fromMs || peak > toMs || Date.parse(aos) > peak || Date.parse(los) < peak) return null;
+  if (!isFiniteNumber(max_elevation_deg) || max_elevation_deg < 0 || max_elevation_deg > 90)
+    return null;
+  // pass-compute.ts determines coverage from the same rounded distance it publishes.
+  if (!isFiniteNumber(cross_track_km) || cross_track_km < 0) return null;
+  const covered = cross_track_km <= swathKm / 2;
+  if (in_swath !== covered) return null;
+  if (daylight !== 'day' && daylight !== 'night') return null;
   const cloud_forecast_pct = parsePassCloudPct(value['cloud_forecast_pct']);
   if (isInvalid(cloud_forecast_pct)) return null;
   return {
@@ -131,19 +146,19 @@ function parsePass(value: unknown): PassEntry | null {
   };
 }
 
-function parsePlatform(value: unknown): PlatformPasses | null {
+function parsePlatform(value: unknown, fromMs: number, toMs: number): PlatformPasses | null {
   if (!isRecord(value)) return null;
   const { id, source, instrument, swath_km, elements, elements_epoch, elements_age_hours } = value;
   if (typeof id !== 'string' || !PLATFORM_IDS.has(id)) return null;
   if (typeof source !== 'string' || (instrument !== 'viirs' && instrument !== 'slstr')) return null;
-  if (!isFiniteNumber(swath_km)) return null;
+  if (!isFiniteNumber(swath_km) || swath_km <= 0) return null;
   if (elements !== 'current' && elements !== 'stale' && elements !== 'missing') return null;
   if (elements_epoch !== null && !isInstant(elements_epoch)) return null;
   if (elements_age_hours !== null && !isFiniteNumber(elements_age_hours)) return null;
   if (!Array.isArray(value['passes'])) return null;
   const passes: PassEntry[] = [];
   for (const raw of value['passes'] as unknown[]) {
-    const pass = parsePass(raw);
+    const pass = parsePass(raw, swath_km, fromMs, toMs);
     if (pass === null) return null;
     passes.push(pass);
   }
@@ -173,18 +188,22 @@ export function parsePassesDocument(value: unknown): PassesDoc | null {
     return null;
   }
   if (!isRecord(window) || !isInstant(window['from']) || !isInstant(window['to'])) return null;
+  const fromMs = Date.parse(window['from']);
+  const toMs = Date.parse(window['to']);
+  const computedMs = Date.parse(computed_for);
+  if (fromMs > computedMs || computedMs >= toMs) return null;
   if (!Array.isArray(value['platforms'])) return null;
   const platforms: PlatformPasses[] = [];
   for (const raw of value['platforms'] as unknown[]) {
-    const platform = parsePlatform(raw);
-    if (platform === null) return null;
+    const platform = parsePlatform(raw, fromMs, toMs);
+    if (platform === null || platforms.some((existing) => existing.id === platform.id)) return null;
     platforms.push(platform);
   }
   const cloud = parsePassesCloud(value['cloud']);
   if (isInvalid(cloud)) return null;
-  // A value with nothing saying it is a forecast would be read as an observation.
+  // Without a model run the panel would omit the forecast caveat and attribution.
   if (
-    cloud === null &&
+    !passesCloudShown(cloud) &&
     platforms.some((p) => p.passes.some((x) => x.cloud_forecast_pct !== null))
   ) {
     return null;

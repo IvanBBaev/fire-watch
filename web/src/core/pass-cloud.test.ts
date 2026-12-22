@@ -128,6 +128,17 @@ describe('parsePassesDocument with cloud (F17)', () => {
     expect(parsePassesDocument(doc)).toBeNull();
   });
 
+  it('requires a model run for any forecast percentage, including zero', () => {
+    const doc = clone();
+    doc.cloud = { ...doc.cloud, runs: [] };
+    for (const platform of doc.platforms) {
+      for (const pass of platform.passes) pass['cloud_forecast_pct'] = null;
+    }
+    expect(parsePassesDocument(doc)).not.toBeNull();
+    doc.platforms[0]!.passes[0]!['cloud_forecast_pct'] = 0;
+    expect(parsePassesDocument(doc)).toBeNull();
+  });
+
   it('rejects a value with nothing saying it is a forecast', () => {
     const doc = clone();
     doc.cloud = null;
