@@ -176,6 +176,38 @@ async function expectQuietPage(page: InstrumentedPage): Promise<void> {
   expect(await page.eventSourceCount()).toBe(0);
 }
 
+it('does not show a different event’s flash count on the selected fire', async () => {
+  const { page } = await bootAt(coveredThroughMs, 'en');
+  const tab = page.page;
+  const target = new URL('/event/fw-2026-q7f3d', tab.url()).href;
+  const hook = await tab.evaluateOnNewDocument(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (input !== '/fixtures/lightning-context/fw-2026-q7f3d.json') return original(input, init);
+      const response = await original('/fixtures/lightning-context/fw-2026-b2n5c.json', init);
+      const body: unknown = await response.json();
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          document.body.dataset['contextReturned'] = 'yes';
+        }),
+      );
+      return Response.json(body);
+    };
+  });
+  await tab.goto(target, { waitUntil: 'load' });
+  await tab.waitForFunction(() => document.body.dataset['contextReturned'] === 'yes', {
+    timeout: 15000,
+  });
+  expect(await tab.$('.lightning-context-note')).toBeNull();
+  await tab.removeScriptToEvaluateOnNewDocument(hook.identifier);
+  await tab.reload({ waitUntil: 'load' });
+  await tab.waitForSelector('.lightning-context-note', { timeout: 15000 });
+  expect(await tab.$eval('.lightning-context-note', (node) => node.textContent)).toContain(
+    'no flashes were recorded',
+  );
+  await expectQuietPage(page);
+});
+
 describe('CI-7 lightning context layer (F18)', () => {
   it('draws the fixture by age, says "as of", credits EUMETSAT and records ov= only while on', async () => {
     const { page, requested } = await bootAt(coveredThroughMs + 5 * MINUTE_MS, 'en');

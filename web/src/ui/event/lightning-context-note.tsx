@@ -29,15 +29,15 @@ export type LightningContext =
   | { readonly status: 'pending' | 'no_data' };
 
 const isCount = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isInteger(value) && value >= 0;
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 const isPositive = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0;
 
 /** A fetched body → what to render, or `null` for anything this version does not read. */
-export function parseLightningContext(body: unknown): LightningContext | null {
+export function parseLightningContext(body: unknown, eventId: string): LightningContext | null {
   if (typeof body !== 'object' || body === null) return null;
   const record = body as Record<string, unknown>;
-  if (record['schema_version'] !== 1) return null;
+  if (record['schema_version'] !== 1 || record['event_id'] !== eventId) return null;
   const status = record['status'];
   if (status === 'pending' || status === 'no_data') return { status };
   if (status !== 'complete') return null;
@@ -46,14 +46,13 @@ export function parseLightningContext(body: unknown): LightningContext | null {
   const flashCount = record['flash_count'];
   const nearest = record['nearest_km'];
   if (!isPositive(radiusKm) || !isPositive(windowHours) || !isCount(flashCount)) return null;
-  if (flashCount > 0 && !(typeof nearest === 'number' && Number.isFinite(nearest))) return null;
-  return {
-    status,
-    radiusKm,
-    windowHours,
-    flashCount,
-    nearestKm: flashCount > 0 ? (nearest as number) : null,
-  };
+  if (flashCount === 0) {
+    if (nearest !== undefined) return null;
+    return { status, radiusKm, windowHours, flashCount, nearestKm: null };
+  }
+  if (typeof nearest !== 'number' || !Number.isFinite(nearest) || nearest < 0 || nearest > radiusKm)
+    return null;
+  return { status, radiusKm, windowHours, flashCount, nearestKm: nearest };
 }
 
 /** The sentence for an answer. */
@@ -80,29 +79,38 @@ export function lightningContextUrl(template: string | undefined, eventId: strin
 export function LightningContextNote({ eventId }: { readonly eventId: string }) {
   const { messages, config } = useApp();
   const url = lightningContextUrl(config.lightningContextUrlTemplate, eventId);
-  const [state, setState] = useState<{ url: string | null; context: LightningContext | null }>({
-    url: null,
-    context: null,
-  });
+  const [state, setState] = useState<{
+    eventId: string;
+    url: string;
+    context: LightningContext;
+  } | null>(null);
 
   useEffect(() => {
+    setState(null);
     if (url === null) return undefined;
-    let cancelled = false;
-    fetch(url)
-      .then(async (response) => (response.ok ? ((await response.json()) as unknown) : null))
+    const controller = new AbortController();
+    fetch(url, {
+      signal: controller.signal,
+      credentials: 'omit',
+      mode: 'same-origin',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+    })
+      .then(async (response) =>
+        response.status === 200 ? ((await response.json()) as unknown) : null,
+      )
       .then((body) => {
-        if (!cancelled) setState({ url, context: parseLightningContext(body) });
+        if (controller.signal.aborted) return;
+        const context = parseLightningContext(body, eventId);
+        if (context) setState({ eventId, url, context });
       })
       .catch(() => {
-        if (!cancelled) setState({ url, context: null });
+        // The absence of a note makes no claim about nearby lightning.
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [url]);
+    return () => controller.abort();
+  }, [url, eventId]);
 
-  // Another event's answer must never show for a frame after a navigation.
-  if (state.url !== url || state.context === null) return null;
+  if (state === null || state.eventId !== eventId || state.url !== url) return null;
   return (
     <p class="event-note lightning-context-note">
       {lightningContextText(state.context, messages.eventDetail)}

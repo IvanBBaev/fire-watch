@@ -20,7 +20,9 @@ import {
 
 const fixtures = fileURLToPath(new URL('../../../public/fixtures/', import.meta.url));
 
+const eventId = 'fw-2026-b2n5c';
 const complete = {
+  event_id: eventId,
   schema_version: 1,
   status: 'complete',
   radius_km: 10,
@@ -30,8 +32,29 @@ const complete = {
 };
 
 describe('parseLightningContext', () => {
+  const parse = (value: unknown) => parseLightningContext(value, eventId);
+  it.each([
+    { event_id: undefined },
+    { event_id: 'fw-2026-q7f3d' },
+    { event_id: 'fw-2026-q7f3d', status: 'pending' },
+    { event_id: 'fw-2026-q7f3d', status: 'no_data' },
+    { flash_count: 0 },
+    { flash_count: Number.MAX_SAFE_INTEGER + 1 },
+    { nearest_km: -0.1 },
+    { nearest_km: 10.1 },
+  ])('discards mismatched event or distance metadata (%j)', (patch) => {
+    expect(parse({ ...complete, ...patch })).toBeNull();
+  });
+  it('accepts a zero distance, the exact edge and an explicit zero count', () => {
+    for (const nearest of [0, 10])
+      expect(parse({ ...complete, nearest_km: nearest })?.status).toBe('complete');
+    expect(parse({ ...complete, flash_count: 0, nearest_km: undefined })).toMatchObject({
+      flashCount: 0,
+      nearestKm: null,
+    });
+  });
   it('reads a count with its nearest distance', () => {
-    expect(parseLightningContext(complete)).toEqual({
+    expect(parse(complete)).toEqual({
       status: 'complete',
       radiusKm: 10,
       windowHours: 3,
@@ -41,22 +64,22 @@ describe('parseLightningContext', () => {
   });
 
   it('reads pending and no_data without a count', () => {
-    expect(parseLightningContext({ schema_version: 1, status: 'pending' })).toEqual({
+    expect(parse({ event_id: eventId, schema_version: 1, status: 'pending' })).toEqual({
       status: 'pending',
     });
-    expect(parseLightningContext({ schema_version: 1, status: 'no_data', flash_count: 0 })).toEqual(
-      { status: 'no_data' },
-    );
+    expect(
+      parse({ event_id: eventId, schema_version: 1, status: 'no_data', flash_count: 0 }),
+    ).toEqual({ status: 'no_data' });
   });
 
   it('refuses what it cannot read rather than guessing a zero', () => {
-    expect(parseLightningContext(null)).toBeNull();
-    expect(parseLightningContext({ ...complete, schema_version: 2 })).toBeNull();
-    expect(parseLightningContext({ ...complete, status: 'maybe' })).toBeNull();
-    expect(parseLightningContext({ ...complete, flash_count: undefined })).toBeNull();
-    expect(parseLightningContext({ ...complete, flash_count: -1 })).toBeNull();
-    expect(parseLightningContext({ ...complete, nearest_km: undefined })).toBeNull();
-    expect(parseLightningContext({ ...complete, radius_km: 0 })).toBeNull();
+    expect(parse(null)).toBeNull();
+    expect(parse({ ...complete, schema_version: 2 })).toBeNull();
+    expect(parse({ ...complete, status: 'maybe' })).toBeNull();
+    expect(parse({ ...complete, flash_count: undefined })).toBeNull();
+    expect(parse({ ...complete, flash_count: -1 })).toBeNull();
+    expect(parse({ ...complete, nearest_km: undefined })).toBeNull();
+    expect(parse({ ...complete, radius_km: 0 })).toBeNull();
   });
 });
 
@@ -119,7 +142,7 @@ describe('the lightning context fixtures', () => {
       const body = JSON.parse(
         readFileSync(`${fixtures}lightning-context/${file}`, 'utf8'),
       ) as unknown;
-      const parsed = parseLightningContext(body);
+      const parsed = parseLightningContext(body, file.slice(0, -5));
       expect(parsed, file).not.toBeNull();
       if (parsed !== null) statuses.add(parsed.status);
     }
