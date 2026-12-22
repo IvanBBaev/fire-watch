@@ -11,7 +11,8 @@
  * ask for a copy that cannot exist yet. After that, the proxy may still serve yesterday's
  * copy until the worker's next EFFIS refresh (every 6 h), so a copy that is still out of
  * date is asked for again every {@link ROLLOVER_RETRY_MS}, measured on the monotonic
- * clock from when it arrived. A copy that is current waits for its own midnight.
+ * clock from when it arrived. For a day ahead, subtract the lead from the valid date:
+ * tomorrow's layer must roll at the end of today, even though its date is still ahead.
  *
  * **How long to sleep.** Never more than {@link MAX_CHECK_INTERVAL_MS} at a time: a
  * suspended laptop's timers do not advance while it sleeps, and the server clock can be
@@ -40,8 +41,8 @@
 import { effect } from '@preact/signals';
 
 import type { ServerNow } from '../core/ports.js';
-import type { OverlayId, OverlayLoaderDeps, OverlayStatus } from './layers.js';
-import { chosenOverlays, loadOverlay, overlayStatus } from './layers.js';
+import type { FwiForecastDay, OverlayId, OverlayLoaderDeps, OverlayStatus } from './layers.js';
+import { chosenOverlays, fwiDay, loadOverlay, overlayStatus } from './layers.js';
 
 const DAY_MS = 86_400_000;
 
@@ -80,6 +81,7 @@ export function planRevalidation(
   status: OverlayStatus,
   serverNowMs: number,
   monotonicNowMs: number,
+  leadDays: FwiForecastDay = 0,
 ): RevalidationPlan {
   if (status.kind !== 'ready') return { kind: 'none' };
   if (status.validFor === null) {
@@ -95,9 +97,9 @@ export function planRevalidation(
   }
   const endsAt = validForEndsAtMs(status.validFor);
   if (endsAt === null) return { kind: 'none' };
-  const untilRollover = endsAt - serverNowMs;
+  const untilRollover = endsAt - leadDays * DAY_MS - serverNowMs;
   const untilRetry = status.fetchedAtMs + ROLLOVER_RETRY_MS - monotonicNowMs;
-  // Still the copy's own day: wait for midnight. Past it: retry on the cadence, counted
+  // Still the requested day: wait for midnight. Past it: retry on the cadence, counted
   // from when this copy arrived, so a copy fetched just after midnight is not re-asked.
   const wait = untilRollover > 0 ? untilRollover : untilRetry;
   if (wait <= 0) return { kind: 'due' };
@@ -147,7 +149,12 @@ export function startOverlayRevalidation(deps: RevalidationDeps): () => void {
 
   const plan = (id: OverlayId): void => {
     clear(id);
-    const next = planRevalidation(overlayStatus.peek()[id], deps.serverNow(), deps.loader.now());
+    const next = planRevalidation(
+      overlayStatus.peek()[id],
+      deps.serverNow(),
+      deps.loader.now(),
+      id === 'fwi' ? fwiDay.peek() : 0,
+    );
     if (next.kind === 'due') {
       void loadOverlay(id, deps.loader);
     } else if (next.kind === 'wait') {

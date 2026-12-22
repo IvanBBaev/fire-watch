@@ -9,7 +9,14 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { OverlayLoaderDeps, OverlayStatus } from './layers.js';
-import { OVERLAY_URLS, chosenOverlays, overlayStatus, resetOverlaysForTest } from './layers.js';
+import {
+  OVERLAY_URLS,
+  chosenOverlays,
+  fwiOverlayUrl,
+  overlayStatus,
+  resetOverlaysForTest,
+  setFwiDay,
+} from './layers.js';
 import {
   MAX_CHECK_INTERVAL_MS,
   ROLLOVER_RETRY_MS,
@@ -130,33 +137,39 @@ describe('startOverlayRevalidation', () => {
 
   const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-  it('re-fetches FWI after midnight until a copy for the new day arrives', async () => {
-    const h = harness(['2026-09-28']); // the proxy still serves yesterday's copy once
-    chosenOverlays.value = ['fwi'];
-    overlayStatus.value = { ...overlayStatus.peek(), fwi: ready('2026-09-28', 0) };
-    expect(h.live().map((t) => t.ms)).toEqual([10 * 60_000]);
-    expect(h.requested).toEqual([]);
+  it.each([
+    [0, '2026-09-28', '2026-09-29'],
+    [1, '2026-09-29', '2026-09-30'],
+    [9, '2026-10-07', '2026-10-08'],
+  ] as const)(
+    're-fetches FWI day +%i after UTC midnight until the proxy catches up',
+    async (day, oldDate, newDate) => {
+      const h = harness([oldDate, newDate]);
+      setFwiDay(day);
+      chosenOverlays.value = ['fwi'];
+      overlayStatus.value = { ...overlayStatus.peek(), fwi: ready(oldDate, 0) };
+      expect(h.live().map((timer) => timer.ms)).toEqual([10 * 60_000]);
+      expect(h.requested).toEqual([]);
 
-    // Midnight by the server clock; the copy is older than the retry cadence.
-    h.clock.server = MIDNIGHT + 1;
-    h.clock.mono = ROLLOVER_RETRY_MS;
-    h.live()[0]?.callback();
-    await flush();
-    expect(h.requested).toEqual([OVERLAY_URLS.fwi]);
-    // Still yesterday's: the next ask waits a full cadence, not a tight loop.
-    expect(overlayStatus.value.fwi).toMatchObject({ validFor: '2026-09-28' });
-    expect(h.live().map((t) => t.ms)).toEqual([ROLLOVER_RETRY_MS]);
+      h.clock.server = MIDNIGHT;
+      h.clock.mono = ROLLOVER_RETRY_MS;
+      h.live()[0]?.callback();
+      await flush();
+      expect(h.requested).toEqual([fwiOverlayUrl(day)]);
+      expect(overlayStatus.value.fwi).toMatchObject({ kind: 'ready', validFor: oldDate });
+      expect(h.live().map((timer) => timer.ms)).toEqual([ROLLOVER_RETRY_MS]);
 
-    h.clock.mono += ROLLOVER_RETRY_MS;
-    h.live()[0]?.callback();
-    await flush();
-    expect(h.requested).toEqual([OVERLAY_URLS.fwi, OVERLAY_URLS.fwi]);
-    expect(overlayStatus.value.fwi).toMatchObject({ validFor: '2026-09-29' });
-    // Today's copy waits for its own midnight (capped at the check interval).
-    expect(h.live().map((t) => t.ms)).toEqual([MAX_CHECK_INTERVAL_MS]);
-    h.stop();
-    expect(h.live()).toEqual([]);
-  });
+      h.clock.server += ROLLOVER_RETRY_MS;
+      h.clock.mono += ROLLOVER_RETRY_MS;
+      h.live()[0]?.callback();
+      await flush();
+      expect(h.requested).toEqual([fwiOverlayUrl(day), fwiOverlayUrl(day)]);
+      expect(overlayStatus.value.fwi).toMatchObject({ kind: 'ready', validFor: newDate });
+      expect(h.live().map((timer) => timer.ms)).toEqual([MAX_CHECK_INTERVAL_MS]);
+      h.stop();
+      expect(h.live()).toEqual([]);
+    },
+  );
 
   it('an early wake-up fetches nothing, and a switched-off overlay is not scheduled', async () => {
     const h = harness([]);
