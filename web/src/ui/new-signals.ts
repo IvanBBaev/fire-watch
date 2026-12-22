@@ -32,7 +32,7 @@ import {
   withLastVisit,
 } from '../core/store/new-signals.js';
 import type { NewSignal, SeenState } from '../core/store/new-signals.js';
-import type { FireEventStore } from '../core/types.js';
+import type { FireEventStore, StoreState } from '../core/types.js';
 import { readStorage, writeStorage } from './storage.js';
 
 export const SEEN_STORAGE_KEY = 'fw:new-signals';
@@ -109,11 +109,11 @@ export function startNewSignals({
   const restored = parseSeenState(readStorage(SEEN_STORAGE_KEY));
   let seen = restored === null ? null : persist(restored, restored);
   const cued = new Set<string>();
-  /** The first data of this page load never makes a sound. */
-  let firstData = true;
+  // The reconciler copies the map on event changes. Feed status and freshness
+  // updates retain its identity and cannot change the unread list.
+  let evaluated: StoreState['events'] | undefined;
 
-  const publish = (current: SeenState): void => {
-    const signals = diffNewSignals(store.state().events, current);
+  const publish = (signals: readonly NewSignal[]): void => {
     newSignals.value = signals;
     visibility.writeTitle(
       visibility.isHidden() ? titleWithBadge(baseTitle, signals.length) : baseTitle,
@@ -124,7 +124,9 @@ export function startNewSignals({
     const state = store.state();
     // Nothing to compare against until the first full snapshot: baselining an empty
     // store would count the whole map as new once it arrives.
-    if (state.lastSnapshotAt === null) return;
+    if (state.lastSnapshotAt === null || state.events === evaluated) return;
+    const firstData = evaluated === undefined;
+    evaluated = state.events;
     if (seen === null) {
       seen = baselineSeenState(state.events, serverNow());
       persist(seen);
@@ -134,8 +136,7 @@ export function startNewSignals({
     const eligible = soundEligible(signals, current, cued);
     for (const signal of eligible) cued.add(cueKey(signal.id, signal.lastObservedMs));
     if (!firstData && eligible.length > 0 && newSignalSound.peek()) audio.play();
-    firstData = false;
-    publish(current);
+    publish(signals);
   };
 
   // Keep the full comparison set until the visit ends. Pruning can hide older
@@ -144,7 +145,7 @@ export function startNewSignals({
     if (next === seen) return;
     const saved = persist(next);
     seen = endVisit ? saved : next;
-    publish(seen);
+    publish(diffNewSignals(store.state().events, seen));
   };
 
   const stopStore = store.subscribe(evaluate);
@@ -159,7 +160,7 @@ export function startNewSignals({
       // What was on screen while visible counts as seen; the visit ends now.
       update(withLastVisit(markAllSeen(seen, store.state().events), serverNow()), true);
     } else {
-      publish(seen);
+      visibility.writeTitle(baseTitle);
     }
   });
 

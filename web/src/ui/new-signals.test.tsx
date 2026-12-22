@@ -73,6 +73,10 @@ function fakeStore() {
   const listeners = new Set<() => void>();
   const store = {
     state: () => state,
+    setFeedStatus(status: StoreState['feedStatus']) {
+      state = { ...state, feedStatus: status };
+      for (const listener of listeners) listener();
+    },
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -223,6 +227,33 @@ describe('startNewSignals', () => {
     expect(ids()).toEqual(['fw-2026-c', 'fw-2026-b']);
     acknowledgeAllSignals();
     expect(ids()).toEqual([]);
+  });
+
+  it('shares one comparison between the cue and counter and skips status-only changes', () => {
+    const { apply, audio, store, title, setHidden } = start();
+    setNewSignalSound(true);
+    apply();
+    setHidden(true);
+    const arrival = makeEvent('b', T0 + MIN);
+    const readMerge = vi.fn(() => null);
+    Object.defineProperty(arrival, 'mergedInto', { get: readMerge });
+    apply(arrival);
+    const signals = newSignals.value;
+    expect(ids()).toEqual([arrival.id]);
+    expect(readMerge).toHaveBeenCalledTimes(1);
+    expect(title()).toBe('(1) Fire Watch');
+    store.setFeedStatus('degraded');
+    store.setFeedStatus('live');
+    expect(newSignals.value).toBe(signals);
+    expect(readMerge).toHaveBeenCalledTimes(1);
+    expect(audio.play).toHaveBeenCalledTimes(1);
+    setHidden(false);
+    expect(title()).toBe('Fire Watch');
+    acknowledgeAllSignals();
+    expect(ids()).toEqual([]);
+    apply(makeEvent('b', T0 + 2 * MIN));
+    expect(ids()).toEqual([arrival.id]);
+    expect(audio.play).toHaveBeenCalledTimes(2);
   });
 
   it('cues once per observation when the sound is on, never on first data', () => {
