@@ -4,6 +4,7 @@
  * real core job, and read back through the route.
  */
 
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -23,6 +24,7 @@ import {
   WIND_CURRENT_META_PATH,
   WIND_CURRENT_PATH,
   deriveWindOverlay,
+  type WindDocument,
 } from '../../core/weather/wind-overlay.js';
 import { PRODUCT_NAME } from '../../core/snapshot/snapshot-builder.js';
 import { createFsPayloadStore } from '../storage/fs-payload-store.js';
@@ -67,16 +69,17 @@ async function recordAndDerive(): Promise<void> {
 function windApp(
   now: string,
   rateLimit?: { limit: number; windowMs: number },
-): { app: FastifyInstance; problems: ProblemLogEntry[] } {
+): { app: FastifyInstance; problems: ProblemLogEntry[]; clock: VirtualClock } {
   const problems: ProblemLogEntry[] = [];
   const app = Fastify();
+  const clock = new VirtualClock(now);
   registerWindOverlayRoute(app, {
     stateDir,
-    clock: new VirtualClock(now),
+    clock,
     onProblem: (entry) => problems.push(entry),
     rateLimit,
   });
-  return { app, problems };
+  return { app, problems, clock };
 }
 
 describe('GET /overlays/wind/latest.json', () => {
@@ -143,6 +146,53 @@ describe('GET /overlays/wind/latest.json', () => {
     const head = await app.inject({ method: 'HEAD', url: WIND_OVERLAY_PATH });
     expect(head.statusCode).toBe(200);
     expect(head.headers['etag']).toBe(etag);
+    await app.close();
+  });
+
+  it('caps fresh and revalidated responses at the last usable instant', async () => {
+    await recordAndDerive();
+    const { app, clock } = windApp('2026-09-30T05:59:30.500Z');
+    const first = await app.inject({ method: 'GET', url: WIND_OVERLAY_PATH });
+    expect(first.headers['cache-control']).toBe('public, max-age=29, must-revalidate');
+    const headers = { 'if-none-match': String(first.headers['etag']) };
+    clock.set('2026-09-30T06:00:00Z');
+    const response = await app.inject({ method: 'GET', url: WIND_OVERLAY_PATH, headers });
+    expect(response.statusCode).toBe(304);
+    expect(response.headers['cache-control']).toBe('public, max-age=0, must-revalidate');
+    clock.advanceMs(1);
+    expect((await app.inject({ method: 'GET', url: WIND_OVERLAY_PATH, headers })).statusCode).toBe(
+      503,
+    );
+    await app.close();
+  });
+
+  it('expires at the next midpoint even if the stored steps are out of order', async () => {
+    await recordAndDerive();
+    const path = join(stateDir, WIND_CURRENT_PATH);
+    const doc = JSON.parse(readFileSync(path, 'utf8')) as WindDocument;
+    const later = { ...doc.steps[0], step_hours: 6, valid_at: '2026-09-30T06:00:00Z' };
+    const body = JSON.stringify({ ...doc, steps: [later, ...doc.steps] });
+    writeFileSync(path, body);
+    writeFileSync(
+      join(stateDir, WIND_CURRENT_META_PATH),
+      JSON.stringify({ sha256: createHash('sha256').update(body).digest('hex') }),
+    );
+    const { app, clock } = windApp('2026-09-30T02:59:45Z');
+    const first = await app.inject({ method: 'HEAD', url: WIND_OVERLAY_PATH });
+    expect(first.headers['cache-control']).toBe('public, max-age=15, must-revalidate');
+    clock.advanceMs(15000);
+    const atTie = await app.inject({ method: 'GET', url: WIND_OVERLAY_PATH });
+    expect(atTie.json<WindOverlayResponse>().step_hours).toBe(0);
+    expect(atTie.headers['cache-control']).toBe('public, max-age=0, must-revalidate');
+    clock.advanceMs(1);
+    const next = await app.inject({
+      method: 'GET',
+      url: WIND_OVERLAY_PATH,
+      headers: { 'if-none-match': String(first.headers['etag']) },
+    });
+    expect(next.statusCode).toBe(200);
+    expect(next.json<WindOverlayResponse>().step_hours).toBe(6);
+    expect(next.headers['cache-control']).toBe(WIND_OVERLAY_CACHE_CONTROL);
     await app.close();
   });
 

@@ -432,7 +432,7 @@ export interface WindOverlayBody {
 }
 
 export type WindSelection =
-  | { readonly ok: true; readonly body: WindOverlayBody }
+  | { readonly ok: true; readonly body: WindOverlayBody; readonly validThroughMs: EpochMs }
   | { readonly ok: false; readonly reason: 'no_steps' | 'stale'; readonly detail: string };
 
 /**
@@ -449,7 +449,11 @@ export function selectWindStep(
   let bestDistance = Infinity;
   for (const step of document.steps) {
     const distance = Math.abs(epochMsFromIso(step.valid_at) - now);
-    if (distance < bestDistance) {
+    if (
+      best === null ||
+      distance < bestDistance ||
+      (distance === bestDistance && step.step_hours < best.step_hours)
+    ) {
       best = step;
       bestDistance = distance;
     }
@@ -462,8 +466,17 @@ export function selectWindStep(
       detail: `the nearest recorded step is valid at ${best.valid_at}`,
     };
   }
+  // A later step becomes nearer just after the midpoint. A gap in observations
+  // can instead make this step stale before the next one is close enough.
+  let remainingHours = values.maxStepDistanceHours;
+  for (const step of document.steps) {
+    if (step.step_hours > best.step_hours) {
+      remainingHours = Math.min(remainingHours, (step.step_hours - best.step_hours) / 2);
+    }
+  }
   return {
     ok: true,
+    validThroughMs: epochMsFromIso(best.valid_at) + remainingHours * HOUR_MS,
     body: {
       schema_version: document.schema_version,
       provider: document.provider,

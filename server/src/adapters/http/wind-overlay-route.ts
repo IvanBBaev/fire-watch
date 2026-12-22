@@ -20,8 +20,8 @@
  *     `wind_overlay_v1.maxStepDistanceHours` from now — the worker has been down for a day
  *     — the answer is a 503, not yesterday's wind with a time label nobody reads.
  *   * **`ETag` from the served bytes** (a step switch changes the body, so the tag), and
- *     `Cache-Control: public, max-age=600`: the forecast moves in 6 h steps and the job in
- *     1 h cycles, so a ten-minute edge TTL costs nothing in truth and absorbs the reads.
+ *     up to ten minutes of public caching. The TTL ends at the earlier of the next
+ *     step switch and the distance bound, even for conditional requests.
  *   * **The ECMWF attribution, whole.** The five components `ecmwfComponents()` names, in
  *     order, in `attribution` — a consumer of this JSON owes them exactly as the map does.
  *   * **Integrity.** The document is hashed against its sidecar; a mismatch is retried
@@ -58,7 +58,13 @@ import { matchesIfNoneMatch } from './snapshot-route.js';
 /** Named because two places must agree on it: the route and the probe hook's exemption. */
 export const WIND_OVERLAY_PATH = '/overlays/wind/latest.json';
 
-export const WIND_OVERLAY_CACHE_CONTROL = 'public, max-age=600';
+const MAX_AGE_SECONDS = 600;
+
+function cacheControl(seconds: number): string {
+  return `public, max-age=${String(seconds)}, must-revalidate`;
+}
+
+export const WIND_OVERLAY_CACHE_CONTROL = cacheControl(MAX_AGE_SECONDS);
 
 /** A map fetches once per toggle and per refresh; sixty a minute is a loop, not a reader. */
 export const DEFAULT_WIND_RATE_LIMIT = 60;
@@ -142,7 +148,14 @@ export function registerWindOverlayRoute(app: FastifyInstance, deps: WindOverlay
           .slice(0, 32)}"`;
 
         reply.header('etag', etag);
-        reply.header('cache-control', WIND_OVERLAY_CACHE_CONTROL);
+        const seconds = Math.max(
+          0,
+          Math.floor((selection.validThroughMs - deps.clock.now()) / 1000),
+        );
+        reply.header(
+          'cache-control',
+          seconds >= MAX_AGE_SECONDS ? WIND_OVERLAY_CACHE_CONTROL : cacheControl(seconds),
+        );
         reply.header(
           'last-modified',
           new Date(epochMsFromIso(response.available_at)).toUTCString(),
