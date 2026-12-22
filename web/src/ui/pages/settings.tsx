@@ -5,7 +5,7 @@
  * disclaimer layer (TASKS I5) ahead of the alert settings themselves.
  */
 
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 import { fetchAccountExport } from '../../core/auth/account-export.js';
 import { downloadBlob } from '../share/share-image.js';
@@ -37,7 +37,7 @@ const exportStatus = {
 function AccountDownload() {
   const [status, setStatus] = useState<keyof typeof exportStatus>('idle');
   const current = useRef<AbortController | null>(null);
-  useEffect(
+  useLayoutEffect(
     () => () => {
       current.current?.abort();
       current.current = null;
@@ -132,7 +132,8 @@ function AccountSection() {
           {WatchZones &&
             typeof window !== 'undefined' &&
             zonePreviewEnabled(__LOCAL_ZONE_PREVIEW__, window.location.origin) && <WatchZones />}
-          <AccountDownload />
+          {/* Unmount and cancel a private download as soon as logout starts. */}
+          {logout !== 'pending' && <AccountDownload />}
         </>
       ) : (
         <>

@@ -1,6 +1,7 @@
 /** The session cookie selects the account. Never put an identifier in the URL or
  * mirror the document into application state, the offline cache or browser storage. */
 export async function fetchAccountExport(signal: AbortSignal, request: typeof fetch = fetch) {
+  signal.throwIfAborted();
   const response = await request('/api/v1/account/export', {
     credentials: 'same-origin',
     mode: 'same-origin',
@@ -10,6 +11,7 @@ export async function fetchAccountExport(signal: AbortSignal, request: typeof fe
     headers: { accept: 'application/json' },
     signal,
   });
+  signal.throwIfAborted();
   if (response.status === 401) return 'signed-out';
   if (response.status === 404) return 'unavailable';
   if (response.status === 429) return 'rate-limited';
@@ -27,6 +29,7 @@ export async function fetchAccountExport(signal: AbortSignal, request: typeof fe
     throw new Error('Unexpected account export response');
   }
   const blob = await response.blob();
+  signal.throwIfAborted();
   if (!blob.size) throw new Error('Empty account export');
   return { fileName, blob };
 }

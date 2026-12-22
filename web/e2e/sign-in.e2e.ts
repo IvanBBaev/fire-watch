@@ -575,6 +575,77 @@ describe('I1 sign-in — the signed-in indicator', SCENARIO, () => {
     expect(authRequests(proxy, 'continue')).toHaveLength(1);
   });
 
+  it('cancels a private export before logout settles and requires a new click after failure', async () => {
+    const { proxy, page } = await open({ kind: 'enabled', fallback: 'logout' });
+    await enterSettings(proxy, page);
+    const tab = page.page;
+    const wait = { timeout: within(PAGE_BOUND_MS) };
+    const during = await tab.evaluate(
+      async (path, label) => {
+        const original = window.fetch.bind(window);
+        const state = document.body.dataset;
+        document.addEventListener(
+          'click',
+          (event) => {
+            if (
+              event.target instanceof HTMLAnchorElement &&
+              event.target.href.startsWith('blob:')
+            ) {
+              event.preventDefault();
+              state['download'] = 'yes';
+            }
+          },
+          true,
+        );
+        window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+          if (input !== path) return original(input, init);
+          if (state['exportStarted']) return Promise.resolve(new Response(null, { status: 401 }));
+          state['exportStarted'] = 'yes';
+          return new Promise<Response>((resolve) => {
+            init?.signal?.addEventListener(
+              'abort',
+              () => {
+                state['exportAborted'] = 'yes';
+                // Even a transport that ignores cancellation must not start a download.
+                resolve(
+                  Response.json(
+                    { format: 'account_export_v1' },
+                    {
+                      headers: {
+                        'content-disposition':
+                          'attachment; filename="fire-watch-account-export-2026-12-21.json"',
+                      },
+                    },
+                  ),
+                );
+              },
+              { once: true },
+            );
+          });
+        };
+        const logout = Array.from(
+          document.querySelectorAll<HTMLButtonElement>('.settings-account button'),
+        ).find((button) => button.textContent?.trim() === label);
+        document.querySelector<HTMLButtonElement>('.account-download button')?.click();
+        logout?.click();
+        await Promise.resolve();
+        return {
+          aborted: state['exportAborted'],
+          hidden: document.querySelector('.account-download') === null,
+        };
+      },
+      EXPORT_PATH,
+      en.signIn.signOut,
+    );
+    expect(during).toEqual({ aborted: 'yes', hidden: true });
+    await tab.waitForSelector('.account-download button:enabled', wait);
+    expect(await tab.evaluate(() => document.body.dataset['download'])).toBeUndefined();
+    await tab.click('.account-download button');
+    await tab.waitForSelector('.settings-account a[href="/sign-in"]', wait);
+    expect(await tab.$('.account-download')).toBeNull();
+    expect(authRequests(proxy, 'logout')).toHaveLength(1);
+  });
+
   it('allows another logout after a fallback page instead of indicating success', async () => {
     const { proxy, page } = await open({ kind: 'enabled', fallback: 'logout' });
     const wait = { timeout: within(PAGE_BOUND_MS) };

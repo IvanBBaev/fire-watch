@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { fetchAccountExport } from './account-export.js';
 
@@ -28,6 +28,37 @@ describe('signed-in account export', () => {
     expect(result.fileName).toBe(fileName);
     expect(await result.blob.text()).toBe(body);
   });
+  it('does not request a private document when already cancelled', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const request = vi.fn<typeof fetch>();
+    await expect(fetchAccountExport(controller.signal, request)).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('ignores a late 401 after cancellation', async () => {
+    const controller = new AbortController();
+    const pending = fetchAccountExport(controller.signal, () =>
+      Promise.resolve(new Response(null, { status: 401 })),
+    );
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('discards a blob that finishes after cancellation', async () => {
+    const controller = new AbortController();
+    const response = new Response(null, { headers });
+    vi.spyOn(response, 'blob').mockImplementation(() => {
+      controller.abort();
+      return Promise.resolve(new Blob(['{}']));
+    });
+    await expect(
+      fetchAccountExport(controller.signal, () => Promise.resolve(response)),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
   it.each([
     [401, 'signed-out'],
     [404, 'unavailable'],
