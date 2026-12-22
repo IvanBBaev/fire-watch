@@ -101,15 +101,16 @@ export function startNewSignals({
   audio,
 }: NewSignalsDeps): () => void {
   const baseTitle = visibility.readTitle();
-  let seen: SeenState | null = parseSeenState(readStorage(SEEN_STORAGE_KEY));
-  if (seen !== null) seen = pruneSeen(seen, serverNow());
+  const persist = (current: SeenState, previous?: SeenState): SeenState => {
+    const saved = pruneSeen(current, serverNow());
+    if (saved !== previous) writeStorage(SEEN_STORAGE_KEY, serializeSeenState(saved));
+    return saved;
+  };
+  const restored = parseSeenState(readStorage(SEEN_STORAGE_KEY));
+  let seen = restored === null ? null : persist(restored, restored);
   const cued = new Set<string>();
   /** The first data of this page load never makes a sound. */
   let firstData = true;
-
-  const persist = (): void => {
-    if (seen !== null) writeStorage(SEEN_STORAGE_KEY, serializeSeenState(seen));
-  };
 
   const publish = (current: SeenState): void => {
     const signals = diffNewSignals(store.state().events, current);
@@ -126,7 +127,7 @@ export function startNewSignals({
     if (state.lastSnapshotAt === null) return;
     if (seen === null) {
       seen = baselineSeenState(state.events, serverNow());
-      persist();
+      persist(seen);
     }
     const current = seen;
     const signals = diffNewSignals(state.events, current);
@@ -137,11 +138,13 @@ export function startNewSignals({
     publish(current);
   };
 
-  const update = (next: SeenState): void => {
+  // Keep the full comparison set until the visit ends. Pruning can hide older
+  // unread signals or lose a detection-count change on an evicted event.
+  const update = (next: SeenState, endVisit = false): void => {
     if (next === seen) return;
-    seen = next;
-    persist();
-    publish(next);
+    const saved = persist(next);
+    seen = endVisit ? saved : next;
+    publish(seen);
   };
 
   const stopStore = store.subscribe(evaluate);
@@ -154,9 +157,7 @@ export function startNewSignals({
     if (seen === null) return;
     if (hidden) {
       // What was on screen while visible counts as seen; the visit ends now.
-      update(
-        pruneSeen(withLastVisit(markAllSeen(seen, store.state().events), serverNow()), serverNow()),
-      );
+      update(withLastVisit(markAllSeen(seen, store.state().events), serverNow()), true);
     } else {
       publish(seen);
     }

@@ -14,6 +14,13 @@ import { DEFAULT_CONFIG } from '../core/config.js';
 import bg from '../core/i18n/bg.js';
 import en from '../core/i18n/en.js';
 import type { Messages } from '../core/i18n/messages.js';
+import {
+  DEFAULT_SEEN_HORIZON_MS,
+  DEFAULT_SEEN_MAX_ENTRIES,
+  baselineSeenState,
+  parseSeenState,
+  serializeSeenState,
+} from '../core/store/new-signals.js';
 import type { FireEvent, FireEventStore, StoreState } from '../core/types.js';
 import { AppContext } from './context.js';
 import type { AppServices } from './context.js';
@@ -147,6 +154,56 @@ function start(initiallyHidden = false) {
 const ids = (): readonly string[] => newSignals.value.map((signal) => signal.id);
 
 describe('startNewSignals', () => {
+  const saved = () => parseSeenState(storage.get(SEEN_STORAGE_KEY) ?? null);
+  const batch = Array.from({ length: DEFAULT_SEEN_MAX_ENTRIES + 1 }, (_, i) =>
+    makeEvent(String(i), T0 + i + 1),
+  );
+
+  it('bounds the initial write and keeps the first visit quiet', () => {
+    now = T0 + MIN;
+    const page = start();
+    page.apply(...batch);
+    expect(saved()?.seen.size).toBe(DEFAULT_SEEN_MAX_ENTRIES);
+    const oldest = batch[0]!;
+    expect(saved()?.seen.has(oldest.id)).toBe(false);
+    expect(ids()).toEqual([]);
+    // Pruning the stored copy must not lose count-only updates in the open tab.
+    page.apply({ ...oldest, detectionCount: oldest.detectionCount + 1 });
+    expect(ids()).toEqual([oldest.id]);
+  });
+
+  it('bounds selective acknowledgements without hiding another unseen signal', () => {
+    const page = start();
+    page.apply();
+    now = T0 + MIN;
+    page.apply(...batch, makeEvent('unseen', T0 + 1));
+    acknowledgeSignals(batch.map((event) => event.id));
+    expect(saved()?.seen.size).toBe(DEFAULT_SEEN_MAX_ENTRIES);
+    expect(ids()).toEqual(['fw-2026-unseen']);
+    acknowledgeAllSignals();
+    expect(saved()?.seen.size).toBe(DEFAULT_SEEN_MAX_ENTRIES);
+    expect(ids()).toEqual([]);
+    stop?.();
+    const next = start();
+    next.apply(...batch, makeEvent('unseen', T0 + 1));
+    expect(ids()).toEqual([]);
+  });
+
+  it('drops expired records when marking all seen without leaving the tab', () => {
+    const page = start();
+    page.apply(makeEvent('old', T0));
+    now = T0 + DEFAULT_SEEN_HORIZON_MS + 1;
+    page.apply(makeEvent('fresh', now));
+    acknowledgeAllSignals();
+    expect([...saved()!.seen.keys()]).toEqual(['fw-2026-fresh']);
+  });
+
+  it('repairs oversized browser storage on startup before any snapshot', () => {
+    const previous = baselineSeenState(new Map(batch.map((event) => [event.id, event])), T0 + MIN);
+    storage.set(SEEN_STORAGE_KEY, serializeSeenState(previous));
+    start();
+    expect(saved()?.seen.size).toBe(DEFAULT_SEEN_MAX_ENTRIES);
+  });
   it('keeps the first visit quiet, then counts arrivals newest first', () => {
     const { apply, audio } = start();
     apply(makeEvent('a', T0 - 30 * MIN));
