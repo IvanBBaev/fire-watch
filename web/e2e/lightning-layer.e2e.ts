@@ -177,7 +177,9 @@ async function expectQuietPage(page: InstrumentedPage): Promise<void> {
 }
 
 it('does not show a different event’s flash count on the selected fire', async () => {
-  const { page } = await bootAt(coveredThroughMs, 'en');
+  // Navigation and reload can cancel a blocked style request before CDP answers.
+  // Keep the basemap local throughout the event swap.
+  const { page } = await bootAt(coveredThroughMs, 'en', undefined, '', true);
   const tab = page.page;
   const target = new URL('/event/fw-2026-q7f3d', tab.url()).href;
   const hook = await tab.evaluateOnNewDocument(() => {
@@ -205,7 +207,10 @@ it('does not show a different event’s flash count on the selected fire', async
   expect(await tab.$eval('.lightning-context-note', (node) => node.textContent)).toContain(
     'no flashes were recorded',
   );
-  await expectQuietPage(page);
+  expect(page.blocked).toEqual([]);
+  expect(page.consoleErrors).toEqual([]);
+  expect(page.pageErrors).toEqual([]);
+  expect(await page.eventSourceCount()).toBe(0);
 });
 
 describe('CI-7 lightning context layer (F18)', () => {

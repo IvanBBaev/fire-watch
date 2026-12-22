@@ -256,7 +256,8 @@ describe('CI-7 static hot-source mask (F16)', () => {
   });
 
   it('does not show sensors or a detection caveat from another event', async () => {
-    const page = await openPage('/');
+    // The local style avoids racing a blocked third-party request on navigation.
+    const page = await openPage('/', true);
     await page.page.evaluateOnNewDocument(
       (id, other) => {
         const original = window.fetch.bind(window);
@@ -284,7 +285,10 @@ describe('CI-7 static hot-source mask (F16)', () => {
     );
     expect(await page.page.$('.sensor-list')).toBeNull();
     expect(await page.page.$('.static-source-note')).toBeNull();
-    await expectQuietPage(page);
+    expect(page.blocked).toEqual([]);
+    expect(page.consoleErrors).toEqual([]);
+    expect(page.pageErrors).toEqual([]);
+    expect(await page.eventSourceCount()).toBe(0);
   });
 
   it('caveats the event per detection, where its centre alone would not be', async () => {
