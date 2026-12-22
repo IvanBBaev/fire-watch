@@ -6,6 +6,7 @@
  * and a body cap, because the honest answer is half a kilobyte of HTML.
  */
 
+import { readBoundedText } from '../http/read-bounded-text.js';
 import type {
   FwiPointClient,
   FwiPointFetch,
@@ -47,34 +48,15 @@ export function createGwisPointClient(options: GwisPointClientOptions = {}): Fwi
         return { body: null, error: `GWIS point request returned ${String(response.status)}` };
       }
       try {
-        return await readPointBody(response);
+        const body = await readBoundedText(response, GWIS_POINT_MAX_BODY_BYTES);
+        return body === null
+          ? { body: null, error: 'GWIS point body exceeded the size cap' }
+          : { body, error: null };
       } catch (error) {
         return { body: null, error: `GWIS point body was unreadable: ${describe(error)}` };
       }
     },
   };
-}
-
-async function readPointBody(response: Response): Promise<FwiPointFetch> {
-  const reader: ReadableStreamDefaultReader<Uint8Array> | undefined = response.body?.getReader();
-  if (!reader) return { body: '', error: null };
-  const bytes = new Uint8Array(GWIS_POINT_MAX_BODY_BYTES);
-  let length = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value.byteLength > bytes.length - length) {
-        await reader.cancel().catch(() => undefined);
-        return { body: null, error: 'GWIS point body exceeded the size cap' };
-      }
-      bytes.set(value, length);
-      length += value.byteLength;
-    }
-    return { body: new TextDecoder().decode(bytes.subarray(0, length)), error: null };
-  } finally {
-    reader.releaseLock();
-  }
 }
 
 function describe(error: unknown): string {

@@ -8,6 +8,7 @@ import {
 import {
   METEOALARM_FEED_BASE_URL,
   METEOALARM_MAX_FEED_BYTES,
+  METEOALARM_MAX_CAP_BYTES,
   createMeteoalarmHttpClient,
 } from './meteoalarm-http-client.js';
 
@@ -22,6 +23,45 @@ function clientAnswering(respond: (url: string) => Response | Promise<Response>)
   });
   return { client, calls };
 }
+
+describe('MeteoAlarm response limits', () => {
+  it.each([
+    ['feed', 200, METEOALARM_MAX_FEED_BYTES],
+    ['cap', 200, METEOALARM_MAX_CAP_BYTES],
+    ['feed', 502, 2048],
+    ['cap', 502, 2048],
+  ] as const)(
+    'stops reading an oversized %s response with status %i',
+    async (kind, status, limit) => {
+      let cancelled = false;
+      let pulls = 0;
+      const stream = new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            if (++pulls === 1) controller.enqueue(new TextEncoder().encode('notice '));
+            else if (pulls === 2) controller.enqueue(new Uint8Array(limit));
+            else controller.close();
+          },
+          cancel() {
+            cancelled = true;
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      const { client } = clientAnswering(() => new Response(stream, { status }));
+      const result =
+        kind === 'cap'
+          ? await client.fetchCap(SYNTHETIC_CAP_FIRE_URL)
+          : await client.fetchFeed('greece', null);
+      expect('error' in result && result.error).toContain(
+        status === 200 ? 'over the cap' : 'notice',
+      );
+      expect(cancelled).toBe(true);
+      expect(pulls).toBe(2);
+      expect(stream.locked).toBe(false);
+    },
+  );
+});
 
 function header(init: RequestInit, name: string): string | undefined {
   return (init.headers as Record<string, string> | undefined)?.[name];

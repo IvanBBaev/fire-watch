@@ -12,6 +12,7 @@
  * not a host to chase. Bodies are capped. Value-style: nothing is thrown.
  */
 
+import { readBoundedText } from '../http/read-bounded-text.js';
 import { isCapUrl, METEOALARM_CAP_ORIGIN } from '../../core/meteoalarm/meteoalarm-feed.js';
 import type {
   FeedValidators,
@@ -130,16 +131,12 @@ async function readCapped(
   response: Response,
   maxBytes: number,
 ): Promise<string | { readonly error: string }> {
-  let bytes: ArrayBuffer;
   try {
-    bytes = await response.arrayBuffer();
+    const body = await readBoundedText(response, maxBytes);
+    return body ?? { error: 'body is over the cap' };
   } catch (error) {
     return { error: `body was unreadable: ${describe(error)}` };
   }
-  if (bytes.byteLength > maxBytes) {
-    return { error: `body is ${String(bytes.byteLength)} bytes, over the cap` };
-  }
-  return new TextDecoder().decode(bytes);
 }
 
 async function discardBody(response: Response): Promise<void> {
@@ -152,7 +149,8 @@ async function discardBody(response: Response): Promise<void> {
 
 async function readBodySafely(response: Response): Promise<string> {
   try {
-    return await response.text();
+    // Allow up to four UTF-8 bytes per character in the diagnostic excerpt.
+    return (await readBoundedText(response, BODY_EXCERPT_CHARS * 4, 'excerpt')) ?? '';
   } catch {
     return '';
   }
