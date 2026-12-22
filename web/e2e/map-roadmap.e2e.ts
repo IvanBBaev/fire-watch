@@ -651,6 +651,52 @@ describe('CI-7 map roadmap (F10–F13)', () => {
     expect(page.pageErrors).toEqual([]);
   });
 
+  it('keeps coordinates working after a malformed place download and retries on focus', async () => {
+    const { page } = await boot();
+    await page.page.evaluate(() => {
+      const original = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        if (typeof input === 'string' && input.includes('/settlements-')) {
+          window.fetch = original;
+          return Promise.resolve(
+            Response.json({
+              v: 1,
+              source: 'test',
+              scale: 1000,
+              places: [['Plovdiv', 42150, 24750, 29, 1]],
+            }),
+          );
+        }
+        return original(input, init);
+      };
+    });
+    const input = '#place-search-input';
+    await page.page.click(input);
+    await page.page.type(input, 'Plovdiv');
+    await page.page.waitForFunction(
+      (message) => document.querySelector('.place-search-status')?.textContent === message,
+      { timeout: 5000 },
+      EN.search.failed,
+    );
+    expect(await page.page.$('.place-search-option')).toBeNull();
+    await page.page.$eval('input#place-search-input', (node) => node.select());
+    await page.page.type(input, '42.15, 24.75');
+    await until(
+      async () =>
+        ((await text(page.page, '.place-search-option')) ?? '').includes('42.1500, 24.7500'),
+      { timeoutMs: 5000, what: 'coordinate search without settlement data' },
+    );
+    await page.page.keyboard.press('Tab');
+    await page.page.click(input);
+    await page.page.$eval('input#place-search-input', (node) => node.select());
+    await page.page.type(input, 'Plovdiv');
+    await until(
+      async () => ((await text(page.page, '.place-search-option')) ?? '').startsWith('Plovdiv'),
+      { timeoutMs: 5000, what: 'settlement search after another focus' },
+    );
+    await expectQuietPage(page);
+  });
+
   it('moves the camera onto a settlement chosen in place search', async () => {
     const gazetteer = JSON.parse(await readFile(SETTLEMENTS_ASSET, 'utf8')) as {
       readonly scale: number;

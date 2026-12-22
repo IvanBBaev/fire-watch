@@ -18,6 +18,38 @@ const ASSET: GazetteerAsset = {
   ],
 };
 
+describe('isGazetteerAsset', () => {
+  it('accepts a missing oblast and an optional alias', () => {
+    expect(
+      isGazetteerAsset({ ...ASSET, places: [...ASSET.places, ['Place', 42000, 23000, 0, 4]] }),
+    ).toBe(true);
+  });
+
+  it.each([0, -1, 0.5, NaN, Infinity])('rejects invalid coordinate scale %s', (scale) => {
+    expect(isGazetteerAsset({ ...ASSET, scale })).toBe(false);
+  });
+
+  it('rejects missing provenance and empty data', () => {
+    expect(isGazetteerAsset({ ...ASSET, source: null })).toBe(false);
+    expect(isGazetteerAsset({ ...ASSET, places: [] })).toBe(false);
+  });
+
+  it.each([
+    ['missing row', null],
+    ['missing rank', ['Place', 42000, 23000, 16]],
+    ['blank name', [' ', 42000, 23000, 16, 1]],
+    ['invalid alias', ['Place', 42000, 23000, 16, 1, null]],
+    ['out-of-range latitude', ['Place', 90001, 23000, 16, 1]],
+    ['out-of-range longitude', ['Place', 42000, -180001, 16, 1]],
+    ['non-integer coordinate', ['Place', 42000, 23.25, 16, 1]],
+    ['unknown oblast', ['Place', 42000, 23000, 29, 1]],
+    ['fractional oblast', ['Place', 42000, 23000, 1.5, 1]],
+    ['invalid rank', ['Place', 42000, 23000, 16, 5]],
+  ])('rejects the whole copy on a later %s', (_label, row) => {
+    expect(isGazetteerAsset({ ...ASSET, places: [...ASSET.places, row] })).toBe(false);
+  });
+});
+
 describe('createGazetteer', () => {
   const gazetteer = createGazetteer(ASSET);
 

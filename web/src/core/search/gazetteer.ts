@@ -7,6 +7,7 @@
  * GeoNames' own Latin spelling is searched too when the build kept it as an alias.
  */
 
+import { isOblastNumber } from '../filter/oblasts.js';
 import { foldName, transliterate } from './transliterate.js';
 
 /** `[name, latE3, lonE3, oblast (ISO number, 0 = none), rank, latinAlias?]`. */
@@ -46,11 +47,49 @@ export interface Gazetteer {
 /** Shorter queries match half the country; the box asks for one more letter instead. */
 export const MIN_QUERY_LENGTH = 2;
 
-/** Loose validation: a malformed asset is a build bug, and search must not crash the app. */
+function nonBlank(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function isRow(row: unknown, scale: number): row is GazetteerRow {
+  if (!Array.isArray(row) || (row.length !== 5 && row.length !== 6)) return false;
+  const fields: readonly unknown[] = row;
+  const [name, lat, lon, oblast, rank, alias] = fields;
+  return (
+    nonBlank(name) &&
+    (row.length === 5 || nonBlank(alias)) &&
+    typeof lat === 'number' &&
+    Number.isSafeInteger(lat) &&
+    Math.abs(lat) <= 90 * scale &&
+    typeof lon === 'number' &&
+    Number.isSafeInteger(lon) &&
+    Math.abs(lon) <= 180 * scale &&
+    typeof oblast === 'number' &&
+    (oblast === 0 || isOblastNumber(oblast)) &&
+    typeof rank === 'number' &&
+    Number.isInteger(rank) &&
+    rank >= 0 &&
+    rank <= 4
+  );
+}
+
+/** Reject a bad copy before any row reaches the camera or the oblast label renderer. */
 export function isGazetteerAsset(value: unknown): value is GazetteerAsset {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as Record<string, unknown>;
-  return v['v'] === 1 && typeof v['scale'] === 'number' && Array.isArray(v['places']);
+  const scale = v['scale'];
+  const places = v['places'];
+  if (
+    v['v'] !== 1 ||
+    !nonBlank(v['source']) ||
+    typeof scale !== 'number' ||
+    !Number.isSafeInteger(scale) ||
+    scale <= 0
+  )
+    return false;
+  return (
+    Array.isArray(places) && places.length > 0 && places.every((row: unknown) => isRow(row, scale))
+  );
 }
 
 export function createGazetteer(asset: GazetteerAsset): Gazetteer {
