@@ -219,6 +219,48 @@ describe('createAuthClient', () => {
     expect(fetchFn).toHaveBeenCalledTimes(4);
   });
 
+  it('shares an outstanding logout and permits retry after a transient failure', async () => {
+    const fetchFn = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(new TypeError('offline'))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const client = createAuthClient({ fetchFn });
+    const first = client.signOut();
+    const repeat = client.signOut();
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(await Promise.all([first, repeat])).toEqual([{ kind: 'failed' }, { kind: 'failed' }]);
+    expect(await client.signOut()).toEqual({ kind: 'signed-out' });
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not apply an old logout to a new session or cancel its pending request', async () => {
+    let finish!: (response: Response) => void;
+    const slow = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    const fetchFn = vi
+      .fn<typeof fetch>()
+      .mockReturnValueOnce(slow)
+      .mockResolvedValueOnce(Response.json({ account_created: false }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const client = createAuthClient({ fetchFn });
+    const old = client.signOut();
+    expect((await client.continueSignIn(TOKEN)).kind).toBe('signed-in');
+    finish(new Response(null, { status: 204 }));
+    const current = client.signOut();
+    expect(await old).toEqual({ kind: 'failed' });
+    expect(await current).toEqual({ kind: 'signed-out' });
+    expect(fetchFn).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not share outstanding logout requests across clients', async () => {
+    const fetchFn = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+    const one = createAuthClient({ fetchFn });
+    const two = createAuthClient({ fetchFn });
+    await Promise.all([one.signOut(), two.signOut()]);
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
   it('does not report logout when a static host returns a fallback page', async () => {
     const client = createAuthClient({
       fetchFn: () =>

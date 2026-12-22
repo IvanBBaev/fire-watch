@@ -308,6 +308,17 @@ export { availabilityOf } from './entry.js';
 export function createAuthClient({ fetchFn }: AuthClientDeps): AuthClient {
   /** Set once a 404/405 said sign-in is not served here; never cleared in a page's life. */
   let absent = false;
+  let pendingLogout: Promise<SignOutOutcome> | undefined;
+
+  async function sendLogout(): Promise<SignOutOutcome> {
+    try {
+      const response = await fetchFn(AUTH_LOGOUT_URL, post({}));
+      if (response.status === 204) return { kind: 'signed-out' };
+      return isAbsent(response.status) ? { kind: 'unavailable' } : { kind: 'failed' };
+    } catch {
+      return { kind: 'failed' };
+    }
+  }
 
   return {
     async session() {
@@ -331,20 +342,24 @@ export function createAuthClient({ fetchFn }: AuthClientDeps): AuthClient {
 
     async continueSignIn(token) {
       try {
-        return await continueOutcomeOf(await fetchFn(AUTH_CONTINUE_URL, post({ token })));
+        const outcome = await continueOutcomeOf(await fetchFn(AUTH_CONTINUE_URL, post({ token })));
+        if (outcome.kind === 'signed-in') pendingLogout = undefined;
+        return outcome;
       } catch {
         return { kind: 'failed' };
       }
     },
 
-    async signOut() {
-      try {
-        const response = await fetchFn(AUTH_LOGOUT_URL, post({}));
-        if (response.status === 204) return { kind: 'signed-out' };
-        return isAbsent(response.status) ? { kind: 'unavailable' } : { kind: 'failed' };
-      } catch {
-        return { kind: 'failed' };
-      }
+    signOut() {
+      if (pendingLogout) return pendingLogout;
+      const request: Promise<SignOutOutcome> = sendLogout().then((outcome) => {
+        // A successful token exchange starts a new session, even on the same client.
+        if (request !== pendingLogout) return { kind: 'failed' };
+        pendingLogout = undefined;
+        return outcome;
+      });
+      pendingLogout = request;
+      return request;
     },
   };
 }

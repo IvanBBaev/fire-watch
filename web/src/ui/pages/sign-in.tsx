@@ -99,10 +99,11 @@ function SignedIn({
   readonly messages: Messages;
   readonly created: boolean;
 }) {
-  const [state, setState] = useState<'in' | 'out' | 'failed'>('in');
+  const [state, setState] = useState<'in' | 'out' | 'pending' | 'failed'>('in');
   const onSignOut = (): void => {
     const client = authClient();
-    if (client === null) return;
+    if (client === null || state === 'pending') return;
+    setState('pending');
     void client.signOut().then((outcome) => {
       if (outcome.kind === 'signed-out') noteSession('signed-out');
       setState(outcome.kind === 'signed-out' ? 'out' : 'failed');
@@ -125,7 +126,12 @@ function SignedIn({
             ? messages.signIn.accountCreated
             : messages.signIn.signedIn}
       </p>
-      <button type="button" class="button-secondary" onClick={onSignOut}>
+      <button
+        type="button"
+        class="button-secondary"
+        disabled={state === 'pending'}
+        onClick={onSignOut}
+      >
         {messages.signIn.signOut}
       </button>
     </>

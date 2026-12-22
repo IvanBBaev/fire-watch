@@ -177,6 +177,21 @@ async function textOf(page: InstrumentedPage, selector: string): Promise<string>
   return page.page.$eval(selector, (element) => element.textContent ?? '');
 }
 
+// Dispatch both clicks in one turn, before the UI can render the disabled state.
+async function repeatLogout(page: InstrumentedPage): Promise<void> {
+  const disabled = await page.page.evaluate(async (label) => {
+    const button = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('.auth-page button, .settings-account button'),
+    ).find((candidate) => candidate.textContent?.trim() === label);
+    if (!button) throw new Error('Missing logout button');
+    button.click();
+    button.click();
+    await Promise.resolve();
+    return button.disabled;
+  }, en.signIn.signOut);
+  expect(disabled).toBe(true);
+}
+
 async function clickButton(page: InstrumentedPage, label: string): Promise<void> {
   const buttons = await page.page.$$('.auth-page button, .settings-account button');
   for (const button of buttons) {
@@ -277,7 +292,7 @@ describe('I1 sign-in — token hygiene', SCENARIO, () => {
     // Same-origin, and an Origin the server's CSRF check accepts (not `null`).
     expect(exchange?.headers['origin']).toBe(proxy.baseUrl);
 
-    await clickButton(page, en.signIn.signOut);
+    await repeatLogout(page);
     await until(() => authRequests(proxy, 'logout').length === 1, {
       timeoutMs: within(PAGE_BOUND_MS),
       what: 'the logout POST',
@@ -515,7 +530,7 @@ describe('I1 sign-in — the signed-in indicator', SCENARIO, () => {
     const { proxy, page } = await open({ kind: 'enabled', fallback: 'logout' });
     const wait = { timeout: within(PAGE_BOUND_MS) };
     await enterSettings(proxy, page);
-    await clickButton(page, en.signIn.signOut);
+    await repeatLogout(page);
     await page.page.waitForFunction(
       (text: string) => document.querySelector('.settings-account')?.textContent?.includes(text),
       wait,

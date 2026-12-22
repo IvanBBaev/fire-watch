@@ -96,7 +96,7 @@ function AccountDownload() {
  */
 function AccountSection() {
   const { messages } = useApp();
-  const [signOutFailed, setSignOutFailed] = useState(false);
+  const [logout, setLogout] = useState<'idle' | 'pending' | 'failed'>('idle');
   useEffect(() => {
     void refreshSession();
   }, []);
@@ -105,9 +105,10 @@ function AccountSection() {
 
   const onSignOut = (): void => {
     const client = authClient();
-    if (client === null) return;
+    if (client === null || logout === 'pending') return;
+    setLogout('pending');
     void client.signOut().then((outcome) => {
-      setSignOutFailed(outcome.kind !== 'signed-out');
+      setLogout(outcome.kind === 'signed-out' ? 'idle' : 'failed');
       if (outcome.kind === 'signed-out') noteSession('signed-out');
     });
   };
@@ -118,9 +119,14 @@ function AccountSection() {
       {session === 'signed-in' ? (
         <>
           <p class="auth-status" role="status">
-            {signOutFailed ? messages.signIn.failed : messages.signIn.signedIn}
+            {logout === 'failed' ? messages.signIn.failed : messages.signIn.signedIn}
           </p>
-          <button type="button" class="button-secondary" onClick={onSignOut}>
+          <button
+            type="button"
+            class="button-secondary"
+            disabled={logout === 'pending'}
+            onClick={onSignOut}
+          >
             {messages.signIn.signOut}
           </button>
           {WatchZones &&
