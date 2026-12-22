@@ -46,10 +46,30 @@ const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
 const KNOWN_OVER_BUDGET: readonly BudgetName[] = [];
 
 describe('CI-12 bundle budgets (ADR-005 D3)', () => {
-  const report = checkBuild(readBuild(distDir, publicDir));
+  const build = readBuild(distDir, publicDir);
+  const report = checkBuild(build);
 
   it('classifies every chunk and file of the build, and ships no webfont', () => {
     expect(report.errors).toStrictEqual([]);
+  });
+
+  it('keeps staff validation and private problem codes off the critical path', () => {
+    const critical = report.measurements.find((m) => m.budget === 'criticalPath');
+    expect(critical).toBeDefined();
+    // Read Vite's source maps so the check follows modules across chunk renames.
+    const sources = build.distFiles
+      .filter((path) => path.endsWith('.js.map'))
+      .map((path) => ({
+        file: path.slice(0, -4),
+        modules: (JSON.parse(build.text(path)) as { sources: string[] }).sources,
+      }));
+    for (const module of ['curated-statement.js', 'problem-codes.js']) {
+      const owners = sources.filter(({ modules }) =>
+        modules.some((source) => source.endsWith('/contracts/dist/' + module)),
+      );
+      expect(owners.length, module).toBeGreaterThan(0);
+      for (const { file } of owners) expect(critical?.files, module).not.toContain(file);
+    }
   });
 
   it('stays within every byte budget, but for the overages on record', () => {

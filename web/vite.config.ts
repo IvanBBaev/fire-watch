@@ -324,7 +324,8 @@ export default defineConfig({
     // `core/history-body.ts`, which only the two lazy replay chunks share and so stays off
     // the first-render path. The private zone clients, their contract and email channel
     // validation are shared only by lazy pages and the optional local editor. Image sharing and downloads
-    // also run on demand. Keep their helpers outside the initial map.
+    // also run on demand. The error vocabulary is shared only by sign-in and staff
+    // curation. Keep those rules off the initial map along with the staff validator.
     rolldownOptions: {
       output: {
         codeSplitting: {
@@ -333,6 +334,7 @@ export default defineConfig({
               name: 'shared',
               test: (id: string) =>
                 !id.includes('maplibre-gl') &&
+                !/\/contracts\/dist\/(?:problem-codes|curated-statement)\.js$/.test(id) &&
                 !/\/i18n\/(bg|en)\.ts$|\/core\/history-body\.ts$/.test(id) &&
                 !/\/(?:alert-explanation|watch-zones|share-image|channel-response)\.[jt]s$/.test(
                   id,

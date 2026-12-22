@@ -19,6 +19,14 @@
  */
 
 import { CURATED_LIFECYCLE_STATES, type CuratedLifecycleState } from './lifecycle.js';
+import { isSourceUrl, SOURCE_REFERENCE_MAX_LENGTH } from './statement-provenance.js';
+
+export {
+  isSourceUrl,
+  SOURCE_REFERENCE_MAX_LENGTH,
+  statementProvenance,
+  type StatementProvenance,
+} from './statement-provenance.js';
 
 /**
  * The source ladder (review 16 §5.2).
@@ -69,9 +77,6 @@ export const CORRECTION_TEXT_MAX_LENGTH = 500;
 
 /** The longest event identifier the form accepts. */
 export const EVENT_ID_MAX_LENGTH = 64;
-
-/** The longest source URL or capture reference the form accepts. */
-export const SOURCE_REFERENCE_MAX_LENGTH = 2048;
 
 /**
  * A cited source. `capture` is the evidence (an archived copy's reference — a stored
@@ -142,42 +147,6 @@ export function isCuratedStatementType(value: unknown): value is CuratedStatemen
 
 export function isTwoSourceException(value: unknown): value is TwoSourceException {
   return typeof value === 'string' && (TWO_SOURCE_EXCEPTIONS as readonly string[]).includes(value);
-}
-
-/** An absolute http(s) URL with a host; nothing else is a link a reader can follow. */
-export function isSourceUrl(value: string): boolean {
-  if (value.length === 0 || value.length > SOURCE_REFERENCE_MAX_LENGTH) return false;
-  try {
-    const url = new URL(value);
-    return (url.protocol === 'https:' || url.protocol === 'http:') && url.hostname.length > 0;
-  } catch {
-    return false;
-  }
-}
-
-/** Public quote attribution travels as a pair, without captures or staff details. */
-export interface StatementProvenance {
-  readonly sourceUrl: string;
-  readonly statementTs: string;
-}
-
-export function statementProvenance(
-  sourceUrl: unknown,
-  statementTs: unknown,
-): StatementProvenance | undefined {
-  if (
-    typeof sourceUrl !== 'string' ||
-    !isSourceUrl(sourceUrl) ||
-    typeof statementTs !== 'string' ||
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/u.test(
-      statementTs,
-    ) ||
-    !Number.isFinite(Date.parse(statementTs))
-  )
-    return undefined;
-  const url = new URL(sourceUrl);
-  if (url.username || url.password) return undefined;
-  return { sourceUrl: url.href, statementTs };
 }
 
 /** A URL compared for independence: scheme, case of the host and a trailing slash ignored. */
