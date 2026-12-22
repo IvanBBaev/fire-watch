@@ -3,8 +3,8 @@
  * panel is open, and the drawing the map pane hands the controller. The panel itself and
  * its maths load lazily (`measure-panel.tsx`), only when a reader opens it.
  *
- * The measure panel and the Layers panel share the space under the map controls, so
- * opening one closes the other. Nothing here is persisted: a measurement is a question of
+ * Measure, Layers and playback share the space under the map controls, so opening
+ * one closes the others. Nothing here is persisted: a measurement is a question of
  * the moment, and a page reload that re-drew last week's outline would be a stale answer.
  */
 
@@ -12,6 +12,7 @@ import { effect, signal } from '@preact/signals';
 
 import type { MeasureOverlay } from '../core/types.js';
 import { layersPanelOpen, setLayersPanelOpen } from './layers.js';
+import { playbackPanelOpen } from './playback.js';
 
 export const MEASURE_PANEL_ID = 'fw-measure-panel';
 
@@ -21,14 +22,20 @@ export const measurePanelOpen = signal(false);
 export const measureOverlay = signal<MeasureOverlay | null>(null);
 
 export function setMeasurePanelOpen(open: boolean): void {
-  if (open && layersPanelOpen.peek()) setLayersPanelOpen(false);
+  if (open) {
+    if (layersPanelOpen.peek()) setLayersPanelOpen(false);
+    // Hide the scrubber without leaving the selected replay window.
+    playbackPanelOpen.value = false;
+  }
   measurePanelOpen.value = open;
   if (!open) measureOverlay.value = null;
 }
 
-// The Layers toggle knows nothing of this panel; this is where the two meet.
+// Release map taps when another disclosure takes the place of the measure tool.
 effect(() => {
-  if (layersPanelOpen.value && measurePanelOpen.peek()) setMeasurePanelOpen(false);
+  if ((layersPanelOpen.value || playbackPanelOpen.value) && measurePanelOpen.peek()) {
+    setMeasurePanelOpen(false);
+  }
 });
 
 /** Test seam. */

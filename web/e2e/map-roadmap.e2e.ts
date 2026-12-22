@@ -292,6 +292,15 @@ describe('CI-7 map roadmap (F10–F13)', () => {
     await tab.focus(slider);
     await tab.keyboard.press('ArrowLeft');
     const time = await tab.$eval(slider, (el) => el.getAttribute('aria-valuetext'));
+    const measure = 'button[aria-controls="fw-measure-panel"]';
+    await tab.click(measure);
+    await tab.waitForSelector('#fw-measure-panel .measure-actions', { visible: true });
+    expect(await tab.$(toggle + '[aria-expanded="false"][aria-pressed="true"]')).not.toBeNull();
+    expect(await text(tab, '.playback-strip')).toContain(time);
+    await tab.click(toggle);
+    await tab.waitForSelector(slider, { visible: true });
+    expect(await tab.$(measure + '[aria-expanded="false"]')).not.toBeNull();
+    expect(await tab.$eval(slider, (el) => el.getAttribute('aria-valuetext'))).toBe(time);
     await tab.click(toggle);
     expect(await tab.$(toggle + '[aria-expanded="false"][aria-pressed="true"]')).not.toBeNull();
     expect(time).toBeTruthy();

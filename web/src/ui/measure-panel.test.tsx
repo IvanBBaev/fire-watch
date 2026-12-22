@@ -10,6 +10,8 @@ import {
   resetMeasureForTest,
   setMeasurePanelOpen,
 } from './measure-state.js';
+import { playbackPanelOpen } from './playback.js';
+import { setPlaybackPanelOpen } from './playback-panel.js';
 
 const noPlaces = new Map<string, string>();
 
@@ -53,6 +55,7 @@ describe('measure panel wording (V2-D3)', () => {
 describe('measure panel state (V2-D3)', () => {
   afterEach(() => {
     resetMeasureForTest();
+    setPlaybackPanelOpen(false);
     setLayersPanelOpen(false);
   });
 
@@ -64,6 +67,21 @@ describe('measure panel state (V2-D3)', () => {
 
     setLayersPanelOpen(true);
     expect(measurePanelOpen.value).toBe(false);
+  });
+
+  it('swaps the scrubber and measure panel, releasing map taps on return', () => {
+    setPlaybackPanelOpen(true);
+    setMeasurePanelOpen(true);
+    expect(playbackPanelOpen.value).toBe(false);
+    expect(measurePanelOpen.value).toBe(true);
+    measureOverlay.value = {
+      collection: { type: 'FeatureCollection', features: [] },
+      onPick: () => undefined,
+    };
+    setPlaybackPanelOpen(true);
+    expect(measurePanelOpen.value).toBe(false);
+    expect(measureOverlay.value).toBeNull();
+    expect(playbackPanelOpen.value).toBe(true);
   });
 
   it('closing drops the drawing', () => {
