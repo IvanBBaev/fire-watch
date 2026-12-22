@@ -14,8 +14,8 @@
  *   * **No frozen "no activation".** Once `available_at` is older than
  *     `CEMS_MAX_STALENESS_MS` the answer is a 503: a badge missing because the job stopped
  *     would read as "Copernicus was not activated for this fire".
- *   * **`ETag` from the served bytes**, `Cache-Control: public, max-age=300` — the list is
- *     read hourly and an activation is news on the scale of hours.
+ *   * **`ETag` from the served bytes**, with up to five minutes of public caching.
+ *     Cached responses must revalidate by the list's staleness deadline.
  *   * **The Copernicus EMS credit** (`copernicus-ems`) in `attribution`, with the year of
  *     the list read.
  *   * **Integrity.** Document hashed against its sidecar, one retry, then 503.
@@ -31,6 +31,7 @@ import { creditSource, CREDITS, renderCredit, type CemsOverlayBody } from '@fire
 
 import {
   CEMS_CURRENT_META_PATH,
+  CEMS_MAX_STALENESS_MS,
   CEMS_CURRENT_PATH,
   parseCemsDocument,
   selectCems,
@@ -38,6 +39,7 @@ import {
 import { createRateLimiter } from '../../core/http/rate-limiter.js';
 import { epochMsFromIso, type Clock } from '../../core/ports/clock.js';
 import { PRODUCT_NAME, type SnapshotAttribution } from '../../core/snapshot/snapshot-builder.js';
+import { freshnessCacheControl } from './freshness-cache.js';
 import { clientKey } from './client-key.js';
 import { createProblemHandler, ProblemError, type ProblemObserver } from './problem.js';
 import { matchesIfNoneMatch } from './snapshot-route.js';
@@ -45,7 +47,8 @@ import { matchesIfNoneMatch } from './snapshot-route.js';
 /** Named because two places must agree on it: the route and the probe hook's exemption. */
 export const CEMS_OVERLAY_PATH = '/overlays/cems/activations.json';
 
-export const CEMS_OVERLAY_CACHE_CONTROL = 'public, max-age=300';
+const MAX_AGE_SECONDS = 300;
+export const CEMS_OVERLAY_CACHE_CONTROL = freshnessCacheControl(MAX_AGE_SECONDS);
 
 /** An event page fetches it once per visit; sixty a minute from one client is a loop. */
 export const DEFAULT_CEMS_RATE_LIMIT = 60;
@@ -107,7 +110,7 @@ export function registerCemsOverlayRoute(app: FastifyInstance, deps: CemsOverlay
         refuseQuery(request.query);
 
         const document = await readVerifiedDocument(root);
-        const selection = selectCems(document, now);
+        const selection = selectCems(document, deps.clock.now());
         if (!selection.ok) {
           throw new ProblemError({
             status: 503,
@@ -127,11 +130,10 @@ export function registerCemsOverlayRoute(app: FastifyInstance, deps: CemsOverlay
           .slice(0, 32)}"`;
 
         reply.header('etag', etag);
-        reply.header('cache-control', CEMS_OVERLAY_CACHE_CONTROL);
-        reply.header(
-          'last-modified',
-          new Date(epochMsFromIso(response.available_at)).toUTCString(),
-        );
+        const availableAt = epochMsFromIso(response.available_at);
+        const remainingMs = availableAt + CEMS_MAX_STALENESS_MS - deps.clock.now();
+        reply.header('cache-control', freshnessCacheControl(MAX_AGE_SECONDS, remainingMs));
+        reply.header('last-modified', new Date(availableAt).toUTCString());
         reply.header('x-fire-watch-overlay-available-at', response.available_at);
         reply.header(
           'access-control-expose-headers',

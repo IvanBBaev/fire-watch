@@ -51,6 +51,7 @@ import {
   type WindDocument,
   type WindOverlayBody,
 } from '../../core/weather/wind-overlay.js';
+import { freshnessCacheControl } from './freshness-cache.js';
 import { clientKey } from './client-key.js';
 import { createProblemHandler, ProblemError, type ProblemObserver } from './problem.js';
 import { matchesIfNoneMatch } from './snapshot-route.js';
@@ -60,11 +61,7 @@ export const WIND_OVERLAY_PATH = '/overlays/wind/latest.json';
 
 const MAX_AGE_SECONDS = 600;
 
-function cacheControl(seconds: number): string {
-  return `public, max-age=${String(seconds)}, must-revalidate`;
-}
-
-export const WIND_OVERLAY_CACHE_CONTROL = cacheControl(MAX_AGE_SECONDS);
+export const WIND_OVERLAY_CACHE_CONTROL = freshnessCacheControl(MAX_AGE_SECONDS);
 
 /** A map fetches once per toggle and per refresh; sixty a minute is a loop, not a reader. */
 export const DEFAULT_WIND_RATE_LIMIT = 60;
@@ -148,14 +145,8 @@ export function registerWindOverlayRoute(app: FastifyInstance, deps: WindOverlay
           .slice(0, 32)}"`;
 
         reply.header('etag', etag);
-        const seconds = Math.max(
-          0,
-          Math.floor((selection.validThroughMs - deps.clock.now()) / 1000),
-        );
-        reply.header(
-          'cache-control',
-          seconds >= MAX_AGE_SECONDS ? WIND_OVERLAY_CACHE_CONTROL : cacheControl(seconds),
-        );
+        const remainingMs = selection.validThroughMs - deps.clock.now();
+        reply.header('cache-control', freshnessCacheControl(MAX_AGE_SECONDS, remainingMs));
         reply.header(
           'last-modified',
           new Date(epochMsFromIso(response.available_at)).toUTCString(),

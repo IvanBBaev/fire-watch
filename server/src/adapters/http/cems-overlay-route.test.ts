@@ -57,25 +57,29 @@ afterEach(() => {
   rmSync(stateDir, { recursive: true, force: true });
 });
 
-async function recordDocument(): Promise<void> {
+async function recordDocument(activations = DOCUMENT.activations): Promise<void> {
   const store = createFsPayloadStore(stateDir);
-  const written = await store.writeText(CEMS_CURRENT_PATH, JSON.stringify(DOCUMENT));
+  const written = await store.writeText(
+    CEMS_CURRENT_PATH,
+    JSON.stringify({ ...DOCUMENT, activations }),
+  );
   await store.writeText(CEMS_CURRENT_META_PATH, JSON.stringify({ sha256: written.sha256 }));
 }
 
 function cemsApp(
   now: string,
   rateLimit?: { limit: number; windowMs: number },
-): { app: FastifyInstance; problems: ProblemLogEntry[] } {
+): { app: FastifyInstance; problems: ProblemLogEntry[]; clock: VirtualClock } {
   const problems: ProblemLogEntry[] = [];
   const app = Fastify();
+  const clock = new VirtualClock(now);
   registerCemsOverlayRoute(app, {
     stateDir,
-    clock: new VirtualClock(now),
+    clock,
     onProblem: (entry) => problems.push(entry),
     rateLimit,
   });
-  return { app, problems };
+  return { app, problems, clock };
 }
 
 describe('GET /overlays/cems/activations.json', () => {
@@ -123,6 +127,25 @@ describe('GET /overlays/cems/activations.json', () => {
     const response = await app.inject({ method: 'GET', url: CEMS_OVERLAY_PATH });
     expect(response.statusCode).toBe(503);
     expect(response.headers['retry-after']).toBe('900');
+  });
+
+  it('expires cached empty activation lists by the freshness deadline, including on 304', async () => {
+    await recordDocument([]);
+    const deadline = epochMsFromIso(AVAILABLE_AT) + CEMS_MAX_STALENESS_MS;
+    const { app, clock } = cemsApp(new Date(deadline - 12500).toISOString());
+    const url = CEMS_OVERLAY_PATH;
+    const first = await app.inject({ url });
+    expect(first.headers['cache-control']).toBe('public, max-age=12, must-revalidate');
+    clock.set(deadline - 500);
+    const headers = { 'if-none-match': String(first.headers['etag']) };
+    const same = await app.inject({ url, headers });
+    expect(same.statusCode).toBe(304);
+    expect(same.headers['cache-control']).toBe('public, max-age=0, must-revalidate');
+    const head = await app.inject({ method: 'HEAD', url });
+    expect(head.headers['cache-control']).toBe(same.headers['cache-control']);
+    clock.set(deadline + 1);
+    expect((await app.inject({ url, headers })).statusCode).toBe(503);
+    await app.close();
   });
 
   it('is a 503, not "no activation", once the list read is stale', async () => {

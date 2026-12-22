@@ -30,6 +30,7 @@ import {
 import { createRateLimiter } from '../../core/http/rate-limiter.js';
 import type { Clock } from '../../core/ports/clock.js';
 import { PRODUCT_NAME, type SnapshotAttribution } from '../../core/snapshot/snapshot-builder.js';
+import { freshnessCacheControl } from './freshness-cache.js';
 import { clientKey } from './client-key.js';
 import { createProblemHandler, ProblemError, type ProblemObserver } from './problem.js';
 import { matchesIfNoneMatch } from './snapshot-route.js';
@@ -40,11 +41,7 @@ export const FWI_FORECAST_PATH = '/api/v1/fwi-forecast/:lat/:lon';
 const MAX_AGE_SECONDS = 600;
 const DAY_MS = 86_400_000;
 
-function cacheControl(seconds: number): string {
-  return `public, max-age=${String(seconds)}, must-revalidate`;
-}
-
-export const FWI_FORECAST_CACHE_CONTROL = cacheControl(MAX_AGE_SECONDS);
+export const FWI_FORECAST_CACHE_CONTROL = freshnessCacheControl(MAX_AGE_SECONDS);
 
 /** A reader taps a handful of points; thirty a minute is a script. */
 export const DEFAULT_FWI_FORECAST_RATE_LIMIT = 30;
@@ -139,12 +136,8 @@ export function registerFwiForecastRoute(app: FastifyInstance, deps: FwiForecast
           .slice(0, 32)}"`;
         reply.header('etag', etag);
         const start = utcDayStartMs(response.base_date);
-        const seconds =
-          start === null ? 0 : Math.max(0, Math.floor((start + DAY_MS - deps.clock.now()) / 1000));
-        reply.header(
-          'cache-control',
-          seconds >= MAX_AGE_SECONDS ? FWI_FORECAST_CACHE_CONTROL : cacheControl(seconds),
-        );
+        const remainingMs = start === null ? 0 : start + DAY_MS - deps.clock.now();
+        reply.header('cache-control', freshnessCacheControl(MAX_AGE_SECONDS, remainingMs));
         reply.header('access-control-expose-headers', 'etag');
         reply.header('x-content-type-options', 'nosniff');
         if (matchesIfNoneMatch(request.headers['if-none-match'], etag)) {
