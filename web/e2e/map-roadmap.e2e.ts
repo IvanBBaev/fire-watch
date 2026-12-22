@@ -806,13 +806,17 @@ describe('CI-7 map roadmap (F10–F13)', () => {
       EN.search.failed,
     );
     expect(await page.page.$('.place-search-option')).toBeNull();
-    await page.page.$eval('input#place-search-input', (node) => node.select());
-    await page.page.type(input, '42.15, 24.75');
-    await until(
-      async () =>
-        ((await text(page.page, '.place-search-option')) ?? '').includes('42.1500, 24.7500'),
-      { timeoutMs: 5000, what: 'coordinate search without settlement data' },
-    );
+    for (const [query, expected] of [
+      ['42.15, 24.75', '42.1500, 24.7500'],
+      ['42,19, 24,76', '42.1900, 24.7600'],
+    ] as const) {
+      await page.page.$eval('input#place-search-input', (node) => node.select());
+      await page.page.type(input, query);
+      await until(
+        async () => ((await text(page.page, '.place-search-option')) ?? '').includes(expected),
+        { timeoutMs: 5000, what: 'coordinate search without settlement data' },
+      );
+    }
     await page.page.keyboard.press('Tab');
     await page.page.click(input);
     await page.page.$eval('input#place-search-input', (node) => node.select());

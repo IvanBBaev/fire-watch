@@ -44,6 +44,9 @@ function parseDecimal(text: string): LatLon | null {
   m ??= new RegExp(
     String.raw`^([-+]?\d{1,3}(?:,\d+)?)\s*(?:;\s*|\s+)([-+]?\d{1,3}(?:,\d+)?)$`,
   ).exec(s);
+  // A comma can also separate two comma fractions when followed by a space.
+  // Require both fractions so a third integer cannot silently change the target.
+  m ??= /^([-+]?\d{1,3},\d+) ?, ([-+]?\d{1,3},\d+)$/u.exec(s);
   if (m === null) return null;
   const a = Number((m[1] as string).replace(',', '.'));
   const b = Number((m[2] as string).replace(',', '.'));
@@ -62,14 +65,14 @@ const DMS_PART = new RegExp(
 
 /** Degrees[-minutes[-seconds]] with a hemisphere letter after each part. */
 function parseDms(text: string): LatLon | null {
-  const parts = [...text.matchAll(DMS_PART)];
-  if (parts.length !== 2) return null;
-  // Everything but the two parts and separators must be consumed, or it is not a coordinate.
-  const leftover = text.replace(DMS_PART, '').replace(/[\s,;]/g, '');
-  if (leftover !== '') return null;
+  const [first, second, extra] = text.matchAll(DMS_PART);
+  if (!first || !second || extra) return null;
+  if (first.index !== 0 || second.index + second[0].length !== text.length) return null;
+  const separator = text.slice(first[0].length, second.index).trim();
+  if (separator !== '' && separator !== ',' && separator !== ';') return null;
   let lat: number | null = null;
   let lon: number | null = null;
-  for (const part of parts) {
+  for (const part of [first, second]) {
     const deg = Number((part[1] as string).replace(',', '.'));
     const min = part[2] === undefined ? 0 : Number(part[2].replace(',', '.'));
     const sec = part[3] === undefined ? 0 : Number(part[3].replace(',', '.'));
@@ -92,7 +95,8 @@ function parseDms(text: string): LatLon | null {
 }
 
 export function parseCoordinates(input: string): LatLon | null {
-  const text = input.trim();
+  // Collapse pasted whitespace once so separator patterns never backtrack over long runs.
+  const text = input.trim().replace(/\s+/gu, ' ');
   if (text === '') return null;
   return parseDecimal(text) ?? parseDms(text);
 }

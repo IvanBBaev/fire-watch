@@ -15,6 +15,22 @@ describe('parseCoordinates', () => {
     expect(parseCoordinates('42,6977; 23,3219')).toStrictEqual({ lat: 42.6977, lon: 23.3219 });
   });
 
+  it('reads two decimal-comma fractions with a spaced comma between them', () => {
+    expect(parseCoordinates('42,6977, 23,3219')).toEqual({ lat: 42.6977, lon: 23.3219 });
+    expect(parseCoordinates('−42,69 ,\u00a0+23,32')).toEqual({ lat: -42.69, lon: 23.32 });
+    expect(parseCoordinates('42,69,23,32')).toBeNull();
+    expect(parseCoordinates('42,69, 23')).toBeNull();
+    expect(parseCoordinates('42, 23, 1')).toBeNull();
+  });
+
+  it('normalizes pasted spacing without joining separate digits', () => {
+    const spaces = ' '.repeat(10000);
+    expect(parseCoordinates('42.5' + spaces + '23')).toEqual({ lat: 42.5, lon: 23 });
+    expect(parseCoordinates('42' + spaces + 'X')).toBeNull();
+    expect(parseCoordinates('42°С;\t23°И')).toEqual({ lat: 42, lon: 23 });
+    expect(parseCoordinates('4 2°С 23°И')).toBeNull();
+  });
+
   it('swaps a GeoJSON-order pair only when the swap is unambiguous', () => {
     expect(parseCoordinates('123.5, 42.1')).toStrictEqual({ lat: 42.1, lon: 123.5 });
     // Both readings valid: latitude first, as written.
@@ -45,6 +61,10 @@ describe('parseCoordinates', () => {
   });
 
   it.each([
+    '42°N,,23°E',
+    '42°N; , 23°E',
+    ',42°N 23°E',
+    '42°N 23°E;',
     '42′N 23′E',
     '42°49″N 23°19′E',
     '42.5°30′N 23°19′E',
