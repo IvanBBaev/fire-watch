@@ -220,6 +220,7 @@ describe('selectLightning', () => {
       NOW,
     );
     const selected = selectLightning(doc, NOW, BOX);
+    expect(selected.ok && selected.expiresAt).toBe(future.at);
     expect(selected.ok && selected.body).toMatchObject({
       covered_through: doc.covered_through,
       products: 2,

@@ -365,7 +365,7 @@ export interface LightningOverlayBody {
 }
 
 export type LightningSelection =
-  | { readonly ok: true; readonly body: LightningOverlayBody }
+  | { readonly ok: true; readonly body: LightningOverlayBody; readonly expiresAt: EpochMs }
   | { readonly ok: false; readonly reason: 'empty' | 'stale' };
 
 /**
@@ -385,23 +385,28 @@ export function selectLightning(
   const available = maxIso(products.map((p) => p.available_at));
   if (from === null || through === null || available === null)
     return { ok: false, reason: 'empty' };
-  if (now - Date.parse(through) > LIGHTNING_MAX_STALENESS_MS) return { ok: false, reason: 'stale' };
-  const flashes = products
-    .flatMap((p) => p.flashes)
-    .filter((f) => {
+  let expiresAt = Date.parse(through) + LIGHTNING_MAX_STALENESS_MS;
+  if (now > expiresAt) return { ok: false, reason: 'stale' };
+  const flashes: LightningDocumentFlash[] = [];
+  for (const product of products) {
+    // Even an empty product contributes to the coverage and product count.
+    expiresAt = Math.min(expiresAt, Date.parse(product.end) + LIGHTNING_RETENTION_MS);
+    for (const f of product.flashes) {
+      if (f.lat < box.south || f.lat > box.north || f.lon < box.west || f.lon > box.east) continue;
       const at = Date.parse(f.t);
-      return (
-        at > cutoff &&
-        at <= now &&
-        f.lat >= box.south &&
-        f.lat <= box.north &&
-        f.lon >= box.west &&
-        f.lon <= box.east
-      );
-    })
-    .sort(compareDocumentFlash);
+      if (at <= cutoff) continue;
+      if (at > now) {
+        expiresAt = Math.min(expiresAt, at);
+        continue;
+      }
+      expiresAt = Math.min(expiresAt, at + LIGHTNING_RETENTION_MS);
+      flashes.push(f);
+    }
+  }
+  flashes.sort(compareDocumentFlash);
   return {
     ok: true,
+    expiresAt,
     body: {
       schema_version: LIGHTNING_OVERLAY_SCHEMA_VERSION,
       source: document.source,

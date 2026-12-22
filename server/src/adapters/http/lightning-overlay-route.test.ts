@@ -13,6 +13,7 @@ import {
   LIGHTNING_CURRENT_META_PATH,
   LIGHTNING_CURRENT_PATH,
   LIGHTNING_MAX_STALENESS_MS,
+  LIGHTNING_RETENTION_MS,
   buildRecord,
   emptyDocument,
   mergeRecords,
@@ -48,7 +49,7 @@ function flash(at: number, lat: number, lon: number): Flash {
 }
 
 /** One product over Bulgaria plus one flash outside the served box. */
-async function recordDocument(): Promise<void> {
+async function recordDocument(extra: ReturnType<typeof buildRecord>[] = []): Promise<void> {
   const store = createFsPayloadStore(stateDir);
   const record = buildRecord({
     productId: 'p1',
@@ -56,7 +57,7 @@ async function recordDocument(): Promise<void> {
     availableAt: END + 40_000,
     flashes: [flash(END - 5 * MIN, 42.7, 23.3), flash(END - 4 * MIN, 50, 10)],
   });
-  const document = mergeRecords(emptyDocument(END), [record], END + MIN);
+  const document = mergeRecords(emptyDocument(END), [record, ...extra], END + MIN);
   const written = await store.writeText(LIGHTNING_CURRENT_PATH, JSON.stringify(document));
   await store.writeText(LIGHTNING_CURRENT_META_PATH, JSON.stringify({ sha256: written.sha256 }));
 }
@@ -64,16 +65,17 @@ async function recordDocument(): Promise<void> {
 function lightningApp(
   now: string,
   rateLimit?: { limit: number; windowMs: number },
-): { app: FastifyInstance; problems: ProblemLogEntry[] } {
+): { app: FastifyInstance; problems: ProblemLogEntry[]; clock: VirtualClock } {
   const problems: ProblemLogEntry[] = [];
   const app = Fastify();
+  const clock = new VirtualClock(now);
   registerLightningOverlayRoute(app, {
     stateDir,
-    clock: new VirtualClock(now),
+    clock,
     onProblem: (entry) => problems.push(entry),
     rateLimit,
   });
-  return { app, problems };
+  return { app, problems, clock };
 }
 
 describe('GET /overlays/lightning/recent.json', () => {
@@ -110,6 +112,54 @@ describe('GET /overlays/lightning/recent.json', () => {
     });
     expect(second.statusCode).toBe(304);
     expect(second.body).toBe('');
+  });
+
+  it('expires the cache as flashes and products leave the six-hour window', async () => {
+    const now = Date.parse(NOW_ISO);
+    const cutoff = now - LIGHTNING_RETENTION_MS;
+    await recordDocument([
+      buildRecord({
+        productId: 'old',
+        window: { start: cutoff - 9 * MIN, end: cutoff + 45_000 },
+        availableAt: cutoff + 90_000,
+        flashes: [flash(cutoff + 500, 50, 10), flash(cutoff + 12_500, 42, 24)],
+      }),
+    ]);
+    const { app, clock } = lightningApp(NOW_ISO);
+    const url = LIGHTNING_OVERLAY_PATH;
+    const first = await app.inject({ url });
+    expect(first.headers['cache-control']).toBe('public, max-age=12, must-revalidate');
+    clock.advanceMs(12_500);
+    const next = await app.inject({
+      url,
+      headers: { 'if-none-match': String(first.headers['etag']) },
+    });
+    expect(next.statusCode).toBe(200);
+    expect(next.json<LightningOverlayResponse>().flashes).toHaveLength(1);
+    expect(next.headers['cache-control']).toBe('public, max-age=32, must-revalidate');
+    clock.advanceMs(32_500);
+    const last = await app.inject({ url });
+    expect(last.json<LightningOverlayResponse>().products).toBe(1);
+    expect(last.headers['cache-control']).toBe(LIGHTNING_OVERLAY_CACHE_CONTROL);
+    await app.close();
+  });
+
+  it('revalidates before the coverage becomes stale', async () => {
+    const { app, clock } = lightningApp(
+      new Date(END + LIGHTNING_MAX_STALENESS_MS - 3250).toISOString(),
+    );
+    await recordDocument();
+    const url = LIGHTNING_OVERLAY_PATH;
+    const head = await app.inject({ method: 'HEAD', url });
+    expect(head.headers['cache-control']).toBe('public, max-age=3, must-revalidate');
+    const headers = { 'if-none-match': String(head.headers['etag']) };
+    clock.advanceMs(3000);
+    const same = await app.inject({ url, headers });
+    expect(same.statusCode).toBe(304);
+    expect(same.headers['cache-control']).toBe('public, max-age=0, must-revalidate');
+    clock.advanceMs(251);
+    expect((await app.inject({ url, headers })).statusCode).toBe(503);
+    await app.close();
   });
 
   it('is a 503 before any product is recorded', async () => {

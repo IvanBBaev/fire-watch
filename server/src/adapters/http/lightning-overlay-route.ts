@@ -17,8 +17,8 @@
  *     `LIGHTNING_MAX_STALENESS_MS` the answer is a 503: an empty map from a stopped job
  *     would read as "no lightning", which is a claim this layer cannot make.
  *   * **Clipped to the served box** (`POLLING_BBOX`), whatever the document holds.
- *   * **`ETag` from the served bytes**, `Cache-Control: public, max-age=60` — products
- *     arrive every ten minutes and flashes age across class boundaries by the minute.
+ *   * **`ETag` from the served bytes**, with up to a minute of public caching.
+ *     Refresh sooner when a flash or product leaves the window or coverage goes stale.
  *   * **The EUMETSAT attribution** (`eumetsat-meteosat`, Data Policy Art. 6.3) in
  *     `attribution`, with the year of the data.
  *   * **Integrity.** Document hashed against its sidecar, one retry, then 503.
@@ -44,6 +44,7 @@ import {
 } from '../../core/lightning/lightning-document.js';
 import { epochMsFromIso, type Clock } from '../../core/ports/clock.js';
 import { PRODUCT_NAME, type SnapshotAttribution } from '../../core/snapshot/snapshot-builder.js';
+import { freshnessCacheControl } from './freshness-cache.js';
 import { clientKey } from './client-key.js';
 import { createProblemHandler, ProblemError, type ProblemObserver } from './problem.js';
 import { matchesIfNoneMatch } from './snapshot-route.js';
@@ -51,7 +52,8 @@ import { matchesIfNoneMatch } from './snapshot-route.js';
 /** Named because two places must agree on it: the route and the probe hook's exemption. */
 export const LIGHTNING_OVERLAY_PATH = '/overlays/lightning/recent.json';
 
-export const LIGHTNING_OVERLAY_CACHE_CONTROL = 'public, max-age=60';
+const MAX_AGE_SECONDS = 60;
+export const LIGHTNING_OVERLAY_CACHE_CONTROL = freshnessCacheControl(MAX_AGE_SECONDS);
 
 /** A map refetches every few minutes while the layer is on; sixty a minute is a loop. */
 export const DEFAULT_LIGHTNING_RATE_LIMIT = 60;
@@ -119,7 +121,7 @@ export function registerLightningOverlayRoute(
         refuseQuery(request.query);
 
         const document = await readVerifiedDocument(root);
-        const selection = selectLightning(document, now, box);
+        const selection = selectLightning(document, deps.clock.now(), box);
         if (!selection.ok) {
           throw new ProblemError({
             status: 503,
@@ -142,7 +144,8 @@ export function registerLightningOverlayRoute(
           .slice(0, 32)}"`;
 
         reply.header('etag', etag);
-        reply.header('cache-control', LIGHTNING_OVERLAY_CACHE_CONTROL);
+        const remainingMs = selection.expiresAt - deps.clock.now();
+        reply.header('cache-control', freshnessCacheControl(MAX_AGE_SECONDS, remainingMs));
         reply.header(
           'last-modified',
           new Date(epochMsFromIso(response.available_at)).toUTCString(),
