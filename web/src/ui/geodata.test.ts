@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 beforeEach(() => {
@@ -16,7 +17,9 @@ async function loader(kind: 'settlements' | 'regions') {
       load: loadRegionIndex,
       index: regionIndex,
       state: regionIndexState,
-      asset: { v: 1, scale: 1000, regions: [] },
+      asset: JSON.parse(
+        readFileSync(new URL('../assets/geodata/oblasts.json', import.meta.url), 'utf8'),
+      ) as unknown,
     };
   }
   const { loadGazetteer, gazetteer, gazetteerState } = await import('./place-search-data.js');

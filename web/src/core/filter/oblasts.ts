@@ -85,10 +85,62 @@ export interface RegionsAsset {
   readonly regions: readonly (readonly [string, readonly (readonly number[])[]])[];
 }
 
+function validRing(raw: unknown, scale: number): boolean {
+  if (!Array.isArray(raw) || raw.length < 8 || raw.length % 2 !== 0) return false;
+  const flat: readonly unknown[] = raw;
+  let x = 0;
+  let y = 0;
+  let twiceArea = 0;
+  for (let i = 0; i < flat.length; i += 2) {
+    const dx = flat[i];
+    const dy = flat[i + 1];
+    if (
+      typeof dx !== 'number' ||
+      typeof dy !== 'number' ||
+      !Number.isSafeInteger(dx) ||
+      !Number.isSafeInteger(dy)
+    )
+      return false;
+    twiceArea += x * dy - y * dx;
+    x += dx;
+    y += dy;
+    if (
+      !Number.isSafeInteger(x) ||
+      !Number.isSafeInteger(y) ||
+      Math.abs(x) > 180 * scale ||
+      Math.abs(y) > 90 * scale
+    )
+      return false;
+  }
+  return x === flat[0] && y === flat[1] && twiceArea !== 0;
+}
+
+/** A partial index would silently hide events in any missing oblast. */
 export function isRegionsAsset(value: unknown): value is RegionsAsset {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as Record<string, unknown>;
-  return v['v'] === 1 && typeof v['scale'] === 'number' && Array.isArray(v['regions']);
+  const scale = v['scale'];
+  const regions = v['regions'];
+  if (
+    v['v'] !== 1 ||
+    typeof v['source'] !== 'string' ||
+    !v['source'].trim() ||
+    typeof scale !== 'number' ||
+    !Number.isSafeInteger(scale) ||
+    scale <= 0 ||
+    !Array.isArray(regions) ||
+    regions.length !== OBLAST_COUNT
+  )
+    return false;
+  const expected = new Set(Array.from({ length: OBLAST_COUNT }, (_, i) => oblastIso(i + 1)));
+  for (const row of regions as unknown[]) {
+    if (!Array.isArray(row) || row.length !== 2) return false;
+    const [iso, rings] = row as unknown[];
+    if (typeof iso !== 'string' || !expected.delete(iso)) return false;
+    if (!Array.isArray(rings) || !rings.length) return false;
+    for (const ring of rings) if (!validRing(ring, scale)) return false;
+  }
+  return true;
 }
 
 type Ring = readonly (readonly [number, number])[];

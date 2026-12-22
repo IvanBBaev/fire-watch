@@ -36,6 +36,43 @@ describe('oblast names', () => {
   });
 });
 
+describe('isRegionsAsset', () => {
+  const ring = [23000, 42000, 1000, 0, 0, 1000, -1000, -1000];
+  const regions = Array.from({ length: 28 }, (_, i) => [oblastIso(i + 1), [ring]]);
+  const valid = { v: 1, scale: 1000, source: 'test', regions };
+
+  it('requires all 28 areas exactly once, in any order', () => {
+    expect(isRegionsAsset({ ...valid, regions: [...regions].reverse() })).toBe(true);
+    for (const replacement of [null, ['BG-29', [ring]], ['BG-02', [ring]], ['BG-01', []]]) {
+      expect(isRegionsAsset({ ...valid, regions: [replacement, ...regions.slice(1)] })).toBe(false);
+    }
+    expect(isRegionsAsset({ ...valid, regions: regions.slice(1) })).toBe(false);
+    expect(isRegionsAsset({ ...valid, source: ' ' })).toBe(false);
+  });
+
+  it.each([0, -1, 0.1, Infinity, NaN])('rejects scale %s', (scale) => {
+    expect(isRegionsAsset({ ...valid, scale })).toBe(false);
+  });
+
+  it('checks outer rings and holes before indexing any area', () => {
+    for (const bad of [
+      null,
+      [],
+      ring.slice(1),
+      [...ring, 0, 1],
+      [1, 1, 1, 1, 1, 1, -2, -2],
+      [179000, 42000, 2000, 0, 0, 1000, -2000, -1000],
+      [1, 2, '1', 2, 1, 1, -2, -3],
+    ]) {
+      for (const rings of [[bad], [ring, bad]]) {
+        expect(
+          isRegionsAsset({ ...valid, regions: [...regions.slice(0, 27), ['BG-28', rings]] }),
+        ).toBe(false);
+      }
+    }
+  });
+});
+
 describe('createOblastIndex', () => {
   // Two unit squares, BG-01 at lon 0..1 and BG-02 at lon 1..2, lat 42..43 (delta-coded).
   const square = (x: number): number[] => [x * 1000, 42000, 1000, 0, 0, 1000, -1000, 0, 0, -1000];

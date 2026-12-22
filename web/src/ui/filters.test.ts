@@ -3,6 +3,7 @@
  * applying it never writes storage, and the region polygons load lazily and retry on failure.
  */
 
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as AgeWindowModule from './age-window.js';
@@ -28,7 +29,9 @@ let setSourceFamily: typeof FiltersModule.setSourceFamily;
 let sourceFamily: typeof FiltersModule.sourceFamily;
 let startFilterUrlSync: typeof FiltersModule.startFilterUrlSync;
 
-const EMPTY_ASSET = { v: 1, scale: 1000, regions: [] };
+const REGIONS: unknown = JSON.parse(
+  readFileSync(new URL('../assets/geodata/oblasts.json', import.meta.url), 'utf8'),
+);
 
 function jsonResponse(body: unknown, ok = true): Response {
   return { ok, status: ok ? 200 : 503, json: () => Promise.resolve(body) } as Response;
@@ -89,7 +92,7 @@ describe('scope filters', () => {
 
 describe('loadRegionIndex', () => {
   it('goes loading → ready and builds the index', async () => {
-    const fetchImpl = vi.fn(() => Promise.resolve(jsonResponse(EMPTY_ASSET)));
+    const fetchImpl = vi.fn(() => Promise.resolve(jsonResponse(REGIONS)));
     const pending = loadRegionIndex(fetchImpl);
     expect(regionIndexState.value).toBe('loading');
     await pending;
@@ -98,7 +101,7 @@ describe('loadRegionIndex', () => {
   });
 
   it('is idempotent once loaded', async () => {
-    const fetchImpl = vi.fn(() => Promise.resolve(jsonResponse(EMPTY_ASSET)));
+    const fetchImpl = vi.fn(() => Promise.resolve(jsonResponse(REGIONS)));
     await loadRegionIndex(fetchImpl);
     await loadRegionIndex(fetchImpl);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
@@ -110,9 +113,19 @@ describe('loadRegionIndex', () => {
     expect(regionIndexState.value).toBe('failed');
     expect(regionIndex.value).toBeNull();
 
-    const good = vi.fn(() => Promise.resolve(jsonResponse(EMPTY_ASSET)));
+    const good = vi.fn(() => Promise.resolve(jsonResponse(REGIONS)));
     await loadRegionIndex(good);
     expect(regionIndexState.value).toBe('ready');
+  });
+
+  it('keeps region filtering inactive after a truncated asset and accepts a retry', async () => {
+    await loadRegionIndex(() =>
+      Promise.resolve(jsonResponse({ v: 1, source: 'test', scale: 1000, regions: [] })),
+    );
+    expect(regionIndexState.value).toBe('failed');
+    expect(regionIndex.value).toBeNull();
+    await loadRegionIndex(() => Promise.resolve(jsonResponse(REGIONS)));
+    expect(regionIndex.value?.regionAt(23.32, 42.69)).toBe(22);
   });
 
   it('fails on a malformed asset', async () => {
@@ -129,7 +142,7 @@ describe('loadRegionIndex', () => {
 
 describe('applyFilterHash', () => {
   it('applies every member the fragment names', () => {
-    vi.stubGlobal('fetch', () => Promise.resolve(jsonResponse(EMPTY_ASSET)));
+    vi.stubGlobal('fetch', () => Promise.resolve(jsonResponse(REGIONS)));
     applyFilterHash('#map=8.0/42.6977/23.3219&t=6h&src=v&r=22');
     expect(ageWindow.value).toBe('6h');
     expect(sourceFamily.value).toBe('v');
@@ -168,7 +181,7 @@ describe('applyFilterHash', () => {
   });
 
   it('starts loading the oblast polygons when a region arrives', () => {
-    vi.stubGlobal('fetch', () => Promise.resolve(jsonResponse(EMPTY_ASSET)));
+    vi.stubGlobal('fetch', () => Promise.resolve(jsonResponse(REGIONS)));
     setRegionFilter(5);
     expect(regionIndexState.value).toBe('loading');
   });
