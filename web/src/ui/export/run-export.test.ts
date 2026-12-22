@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import en from '../../core/i18n/en.js';
 import type { FireEvent } from '../../core/types.js';
-import { buildExportDocument } from './run-export.js';
+import { buildExportDocument, runExport } from './run-export.js';
 
 const EVENT: FireEvent = {
   id: 'fw-2026-q7f3d',
@@ -27,6 +27,28 @@ const CONTEXT = {
   generatedAtMs: Date.UTC(2026, 7, 9, 12),
   credit: { year: 2026, productName: 'Fire Watch' },
 };
+
+describe('runExport', () => {
+  it('does not start a request after the lazy module missed its deadline', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      runExport({ kind: 'detections', event: EVENT, url: '/x' }, 'csv', CONTEXT, controller.signal),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('stops a late list export before saving a file', async () => {
+    const controller = new AbortController();
+    const result = runExport(
+      { kind: 'events', events: [EVENT] },
+      'csv',
+      CONTEXT,
+      controller.signal,
+    );
+    controller.abort();
+    await expect(result).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
 
 describe('buildExportDocument', () => {
   it('exports the listed events without any request', async () => {

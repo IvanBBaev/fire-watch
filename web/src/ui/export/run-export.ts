@@ -35,8 +35,8 @@ export type ExportRequest =
 
 export type FetchJson = (url: string) => Promise<unknown>;
 
-const fetchJson: FetchJson = async (url) => {
-  const response = await fetch(url);
+const fetchJson = async (url: string, signal?: AbortSignal): Promise<unknown> => {
+  const response = await fetch(url, { signal: signal ?? null });
   if (!response.ok) throw new Error(`detections file answered ${response.status}`);
   return (await response.json()) as unknown;
 };
@@ -71,8 +71,14 @@ export async function runExport(
   request: ExportRequest,
   format: ExportFormat,
   context: ExportContext,
+  signal: AbortSignal,
 ): Promise<void> {
-  const { document, stem } = await buildExportDocument(request, context);
+  // The module or a body reader can finish after the menu has allowed a retry.
+  signal.throwIfAborted();
+  const { document, stem } = await buildExportDocument(request, context, (url) =>
+    fetchJson(url, signal),
+  );
+  signal.throwIfAborted();
   const text = serialiseExport(document, format);
   downloadBlob(
     new Blob([text], { type: EXPORT_MEDIA_TYPE[format] }),

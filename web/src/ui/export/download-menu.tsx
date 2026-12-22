@@ -44,14 +44,23 @@ export function DownloadMenu({
       generatedAtMs,
       credit: creditRenderContext({ epochNow: () => generatedAtMs }, messages),
     };
+    // Bound both the lazy import and the detections read. Only this attempt
+    // can save a file or change its status before the deadline.
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timer = setTimeout(() => {
+      controller.abort();
+      setPhase('failed');
+    }, 15_000);
     import('./run-export.js')
-      .then(({ runExport }) => runExport(request(), format, context))
+      .then(({ runExport }) => runExport(request(), format, context, signal))
       .then(() => {
-        setPhase('idle');
+        if (!signal.aborted) setPhase('idle');
       })
       .catch(() => {
-        setPhase('failed');
-      });
+        if (!signal.aborted) setPhase('failed');
+      })
+      .finally(() => clearTimeout(timer));
   };
 
   return (
