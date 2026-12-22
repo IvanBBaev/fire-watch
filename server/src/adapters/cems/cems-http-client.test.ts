@@ -69,6 +69,39 @@ describe('createCemsHttpClient', () => {
     expect(fetched.error).toMatch(/fetch failed/);
   });
 
+  it.each([200, 403])('stops reading an oversized activation detail on HTTP %i', async (status) => {
+    let cancelled = false;
+    const chunks = [
+      new TextEncoder().encode('Restricted detail '),
+      new Uint8Array(status === 200 ? CEMS_MAX_BODY_BYTES : 2048),
+      new Uint8Array(1),
+    ];
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          const next = chunks.shift();
+          if (next) controller.enqueue(next);
+          else controller.close();
+        },
+        cancel() {
+          cancelled = true;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const { client } = clientAnswering(() => new Response(stream, { status }));
+    const result = await client.activationDetail('EMSR700');
+    expect(result).toMatchObject({
+      body: null,
+      availableAt: null,
+      status: status === 200 ? null : status,
+    });
+    expect(result.error).toContain(status === 200 ? 'over the cap' : 'Restricted detail');
+    expect(cancelled).toBe(true);
+    expect(chunks).toHaveLength(1);
+    expect(stream.locked).toBe(false);
+  });
+
   it('refuses a body over the cap', async () => {
     const { client } = clientAnswering(
       () => new Response(new Uint8Array(CEMS_MAX_BODY_BYTES + 1), { status: 200 }),

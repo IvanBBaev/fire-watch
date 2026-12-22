@@ -17,6 +17,8 @@
 import type { CemsClient, CemsFetch } from '../../core/ports/cems-client.js';
 import type { Clock } from '../../core/ports/clock.js';
 
+import { readBoundedText } from '../http/read-bounded-text.js';
+
 export const CEMS_BASE_URL = 'https://rapidmapping.emergency.copernicus.eu/backend/dashboard-api';
 
 export const CEMS_TIMEOUT_MS = 30_000;
@@ -74,19 +76,17 @@ export function createCemsHttpClient(options: CemsHttpClientOptions): CemsClient
         error: `Copernicus EMS returned ${String(response.status)} for ${what}: ${excerpt(body)}`,
       };
     }
-    let bytes: ArrayBuffer;
+    let body: string | null;
     try {
-      bytes = await response.arrayBuffer();
+      body = await readBoundedText(response, CEMS_MAX_BODY_BYTES);
     } catch (error) {
       return noResponse(`Copernicus EMS body was unreadable for ${what}: ${describe(error)}`);
     }
-    if (bytes.byteLength > CEMS_MAX_BODY_BYTES) {
-      return noResponse(
-        `Copernicus EMS body for ${what} is ${String(bytes.byteLength)} bytes, over the cap`,
-      );
+    if (body === null) {
+      return noResponse(`Copernicus EMS body for ${what} is over the cap`);
     }
     return {
-      body: new TextDecoder().decode(bytes),
+      body,
       status: 200,
       availableAt: options.clock.now(),
       error: null,
@@ -125,7 +125,7 @@ function noResponse(error: string): CemsFetch {
 
 async function readBodySafely(response: Response): Promise<string> {
   try {
-    return await response.text();
+    return (await readBoundedText(response, BODY_EXCERPT_CHARS * 4, 'excerpt')) ?? '';
   } catch {
     return '';
   }
