@@ -1,9 +1,9 @@
-/** Keep on-demand search assets retryable even if headers or JSON never arrive. */
+/** Bound each geodata read and its parser, whether already bundled or loaded on demand. */
 export async function readGeodata<T>(
   url: string,
   fetchImpl: typeof fetch,
-  indexModule: Promise<T>,
-): Promise<[unknown, T]> {
+  parser: T,
+): Promise<[unknown, Awaited<T>]> {
   const controller = new AbortController();
   const read = async (): Promise<unknown> => {
     const response = await fetchImpl(url, { signal: controller.signal });
@@ -18,7 +18,7 @@ export async function readGeodata<T>(
   });
   // Only the winner can reach the index builder, even if a late body ignores abort.
   try {
-    return await Promise.race([Promise.all([read(), indexModule]), deadline]);
+    return await Promise.race([Promise.all([read(), parser]), deadline]);
   } catch (error) {
     controller.abort();
     throw error;

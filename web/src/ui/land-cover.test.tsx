@@ -101,6 +101,13 @@ describe('loadLandCover', () => {
     );
   });
 
+  it('ignores a valid grid delivered with an HTTP failure and allows a retry', async () => {
+    await loadLandCover(() => Promise.resolve(Response.json(BODY, { status: 503 })));
+    expect(landCoverSentence.value).toBeNull();
+    await loadLandCover(okFetch(BODY));
+    expect(landCoverSentence.value).not.toBeNull();
+  });
+
   it('fails without a grid, and a later call retries', async () => {
     await loadLandCover(() => Promise.resolve(new Response('nope', { status: 404 })));
     expect(landCoverSentence.value).toBeNull();

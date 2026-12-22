@@ -42,6 +42,7 @@ import {
 import staticSourcesUrl from '../assets/geodata/static-sources.json?url';
 import type { StaticSourceVerdictOnWire } from '../core/types.js';
 import { readStorage, writeStorage } from './storage.js';
+import { readGeodata } from './geodata.js';
 
 export const STATIC_SOURCES_STORAGE_KEY = 'fw:static-sources';
 
@@ -56,10 +57,9 @@ let load: Promise<void> | null = null;
 export function loadStaticSources(fetchImpl: typeof fetch = fetch): Promise<void> {
   if (load !== null) return load;
   staticSourcesState.value = 'loading';
-  load = fetchImpl(staticSourcesUrl)
-    .then(async (response) => {
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      staticSourceMask.value = parseStaticSourceMask((await response.json()) as unknown);
+  load = readGeodata(staticSourcesUrl, fetchImpl, parseStaticSourceMask)
+    .then(([json, parse]) => {
+      staticSourceMask.value = parse(json);
       staticSourcesState.value = 'ready';
     })
     .catch(() => {

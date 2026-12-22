@@ -31,6 +31,31 @@ async function loader(kind: 'settlements' | 'regions') {
   };
 }
 
+it.each(['static', 'protected', 'land'] as const)(
+  'releases the %s context loader after a stalled download',
+  async (kind) => {
+    const { loadStaticSources, staticSourcesState } = await import('./static-sources.js');
+    const { loadProtectedSites, protectedSitesState } = await import('./protected-sites.js');
+    const { loadLandCover, landCoverSentence } = await import('./land-cover.js');
+    const load = { static: loadStaticSources, protected: loadProtectedSites, land: loadLandCover }[
+      kind
+    ];
+    const stalled = vi.fn<typeof fetch>(() => new Promise<Response>(() => undefined));
+    const first = load(stalled);
+    expect(load(stalled)).toBe(first);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(stalled.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    await first;
+    if (kind === 'static') expect(staticSourcesState.value).toBe('failed');
+    if (kind === 'protected') expect(protectedSitesState.value).toBe('failed');
+    if (kind === 'land') expect(landCoverSentence.value).toBeNull();
+    const retry = vi.fn<typeof fetch>(() => Promise.resolve(new Response(null, { status: 404 })));
+    await load(retry);
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  },
+);
+
 it('aborts the asset request if the index module fails to load', async () => {
   const { readGeodata } = await import('./geodata.js');
   const stalled = vi.fn<typeof fetch>(() => new Promise<Response>(() => undefined));

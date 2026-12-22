@@ -16,6 +16,7 @@ import { signal } from '@preact/signals';
 
 import landCoverUrl from '../assets/geodata/landcover.json?url';
 import type { Messages } from '../core/i18n/messages.js';
+import { readGeodata } from './geodata.js';
 
 /** The sentence for the land under `points`, or `null` when there is nothing to say. */
 export type LandCoverSentence = (
@@ -30,12 +31,8 @@ let load: Promise<void> | null = null;
 
 /** Idempotent while a load is in flight or done; a failed load may be retried. */
 export function loadLandCover(fetchImpl: typeof fetch = fetch): Promise<void> {
-  load ??= Promise.all([
-    import('../core/geo/land-cover.js'),
-    // No `ok` check: an error page is not the asset, so `json()` or the parser rejects it.
-    fetchImpl(landCoverUrl).then((response) => response.json() as Promise<unknown>),
-  ])
-    .then(([geo, json]) => {
+  load ??= readGeodata(landCoverUrl, fetchImpl, import('../core/geo/land-cover.js'))
+    .then(([json, geo]) => {
       const grid = geo.parseLandCover(json);
       landCoverSentence.value = (points, t) => geo.landCoverSentence(grid, points, t);
     })

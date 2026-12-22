@@ -28,6 +28,7 @@ import type {
   protectedSitesGeoJson,
 } from '../core/geo/protected-sites.js';
 import { readStorage, writeStorage } from './storage.js';
+import { readGeodata } from './geodata.js';
 
 export const PROTECTED_SITES_STORAGE_KEY = 'fw:protected-sites';
 
@@ -56,10 +57,9 @@ let load: Promise<void> | null = null;
 export function loadProtectedSites(fetchImpl: typeof fetch = fetch): Promise<void> {
   if (load !== null) return load;
   protectedSitesState.value = 'loading';
-  load = Promise.all([import('../core/geo/protected-sites.js'), fetchImpl(natura2000Url)])
-    .then(async ([geo, response]) => {
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      protectedSites.value = geo.parseProtectedSites((await response.json()) as unknown);
+  load = readGeodata(natura2000Url, fetchImpl, import('../core/geo/protected-sites.js'))
+    .then(([json, geo]) => {
+      protectedSites.value = geo.parseProtectedSites(json);
       protectedSitesGeo.value = geo;
       protectedSitesState.value = 'ready';
     })
