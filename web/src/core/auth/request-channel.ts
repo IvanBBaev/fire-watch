@@ -1,3 +1,5 @@
+import { channelResponse } from './channel-response.js';
+
 export type ChannelRequestResult =
   'pending' | 'confirmed' | 'invalid' | 'signed-out' | 'limited' | 'disabled' | 'failed';
 
@@ -29,16 +31,7 @@ export async function requestChannel(
       if (response.status === 400 && data.code === 'invalid_email') return 'invalid';
       return 'failed';
     }
-    if (
-      !('status' in data) ||
-      !('channel_id' in data) ||
-      typeof data.channel_id !== 'string' ||
-      !data.channel_id
-    )
-      return 'failed';
-    if (response.status === 200 && data.status === 'confirmed') return 'confirmed';
-    if (response.status === 202 && data.status === 'pending') return 'pending';
-    return 'failed';
+    return channelResponse(response, data);
   } catch {
     return 'failed';
   }

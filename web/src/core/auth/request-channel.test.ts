@@ -1,12 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import { requestChannel } from './request-channel.js';
 
+const channelId = '13131313-0000-4000-8000-0000000000a1';
+const expires = '2099-01-01T12:23:34Z';
 const email = 'reader@example.invalid';
 const signal = new AbortController().signal;
 describe('request an email alert channel', () => {
   it('only sends the address in a same-origin authenticated POST body', async () => {
     const request = vi.fn(() =>
-      Promise.resolve(Response.json({ status: 'pending', channel_id: 'id' }, { status: 202 })),
+      Promise.resolve(
+        Response.json(
+          { status: 'pending', channel_id: channelId, expires_at: expires },
+          { status: 202 },
+        ),
+      ),
     );
     expect(await requestChannel(' ' + email + ' ', signal, request)).toBe('pending');
     expect(request).toHaveBeenCalledTimes(1);
@@ -25,10 +32,22 @@ describe('request an email alert channel', () => {
     );
   });
   it.each([
-    [200, { status: 'confirmed', channel_id: 'id' }, 'confirmed'],
-    [202, { status: 'confirmed', channel_id: 'id' }, 'failed'],
-    [200, { status: 'pending', channel_id: 'id' }, 'failed'],
+    [200, { status: 'confirmed', channel_id: channelId }, 'confirmed'],
+    [202, { status: 'confirmed', channel_id: channelId }, 'failed'],
+    [200, { status: 'pending', channel_id: channelId }, 'failed'],
     [200, { status: 'confirmed' }, 'failed'],
+    [200, { status: 'confirmed', channel_id: 'not-a-uuid' }, 'failed'],
+    [202, { status: 'pending', channel_id: channelId }, 'failed'],
+    [
+      202,
+      { status: 'pending', channel_id: channelId, expires_at: '2099-02-29T00:00:00Z' },
+      'failed',
+    ],
+    [
+      202,
+      { status: 'pending', channel_id: channelId, expires_at: '2099-02-28T00:00:00.123Z' },
+      'pending',
+    ],
     [503, { code: 'channel_unavailable' }, 'disabled'],
     [503, { detail: email }, 'failed'],
     [400, { code: 'invalid_email' }, 'invalid'],

@@ -1,3 +1,5 @@
+import { channelResponse } from './channel-response.js';
+
 export type ConfirmationResult =
   'confirmed' | 'invalid' | 'expired' | 'used' | 'replaced' | 'removed' | 'unavailable' | 'failed';
 
@@ -24,7 +26,7 @@ export async function confirmEmail(
     const data: unknown = await response.json();
     if (typeof data !== 'object' || data === null) return 'failed';
     if (response.status === 200)
-      return 'status' in data && data.status === 'confirmed' ? 'confirmed' : 'failed';
+      return channelResponse(response, data) === 'confirmed' ? 'confirmed' : 'failed';
     if (!('code' in data)) return 'failed';
     switch (data.code) {
       case 'link_invalid':

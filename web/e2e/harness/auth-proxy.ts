@@ -18,6 +18,7 @@ export type AuthMode =
   | {
       readonly kind: 'enabled';
       readonly fallback?: 'continue' | 'logout';
+      readonly incompleteConfirmation?: boolean;
       readonly zoneFailure?: 401 | 503;
       readonly link?: 'sent' | 'rate-limited';
       /** Refuse `continue` with this problem, as the server's `AUTH_REFUSALS` would. */
@@ -159,12 +160,24 @@ export async function startAuthProxy(upstream: string): Promise<AuthProxy> {
       const path = url.split('?')[0] ?? url;
       if (mode.kind === 'enabled' && path === CONFIRM_EMAIL_PATH && incoming.method === 'POST') {
         response.writeHead(200, { 'content-type': 'application/json' });
-        response.end(JSON.stringify({ status: 'confirmed', channel_id: TEST_ZONE }));
+        response.end(
+          JSON.stringify(
+            mode.incompleteConfirmation
+              ? { status: 'confirmed' }
+              : { status: 'confirmed', channel_id: TEST_ZONE },
+          ),
+        );
         return;
       }
       if (session.signedIn && path === REQUEST_EMAIL_PATH && incoming.method === 'POST') {
         response.writeHead(202, { 'content-type': 'application/json' });
-        response.end(JSON.stringify({ status: 'pending', channel_id: TEST_ZONE }));
+        response.end(
+          JSON.stringify({
+            status: 'pending',
+            channel_id: TEST_ZONE,
+            expires_at: '2099-01-01T00:00:00Z',
+          }),
+        );
         return;
       }
       if (session.signedIn && path === '/api/zones/choices') {

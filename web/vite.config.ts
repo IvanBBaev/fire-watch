@@ -322,8 +322,8 @@ export default defineConfig({
     // module two or more chunks need instead. Left out: MapLibre (laid out by
     // `maplibreSharedModule()`), the locale catalogs (the `locale` role loads one), and
     // `core/history-body.ts`, which only the two lazy replay chunks share and so stays off
-    // the first-render path. The private zone clients and their contract are shared
-    // only by lazy pages and the optional local editor. Image sharing and downloads
+    // the first-render path. The private zone clients, their contract and email channel
+    // validation are shared only by lazy pages and the optional local editor. Image sharing and downloads
     // also run on demand. Keep their helpers outside the initial map.
     rolldownOptions: {
       output: {
@@ -334,7 +334,9 @@ export default defineConfig({
               test: (id: string) =>
                 !id.includes('maplibre-gl') &&
                 !/\/i18n\/(bg|en)\.ts$|\/core\/history-body\.ts$/.test(id) &&
-                !/\/(?:alert-explanation|watch-zones|share-image)\.[jt]s$/.test(id),
+                !/\/(?:alert-explanation|watch-zones|share-image|channel-response)\.[jt]s$/.test(
+                  id,
+                ),
               minShareCount: 2,
             },
           ],

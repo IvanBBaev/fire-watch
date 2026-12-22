@@ -205,6 +205,28 @@ async function clickButton(page: InstrumentedPage, label: string): Promise<void>
 }
 
 describe('I3 email confirmation', SCENARIO, () => {
+  it('does not claim consent or retry when the channel acknowledgement is incomplete', async () => {
+    const { proxy, page } = await open({ kind: 'enabled', incompleteConfirmation: true });
+    const tab = page.page;
+    const wait = { timeout: within(PAGE_BOUND_MS) };
+    await tab.goto(proxy.baseUrl + '/#confirm-email=' + 'x'.repeat(43), {
+      ...wait,
+      waitUntil: 'load',
+    });
+    await tab.waitForSelector('.email-confirmation button', wait);
+    await tab.click('.email-confirmation button');
+    await tab.waitForFunction(
+      () =>
+        document
+          .querySelector('.email-confirmation [role=status]')
+          ?.textContent?.includes('Could not verify the result'),
+      wait,
+    );
+    expect(await tab.$('.email-confirmation button')).toBeNull();
+    expect(proxy.requests.filter((r) => r.url === CONFIRM_EMAIL_PATH)).toHaveLength(1);
+    expect(authRequests(proxy, 'continue')).toHaveLength(0);
+  });
+
   it('cleans the link before fetch and only confirms on explicit consent, without signing in', async () => {
     const session = await open({ kind: 'enabled' });
     const { proxy, page } = session;
