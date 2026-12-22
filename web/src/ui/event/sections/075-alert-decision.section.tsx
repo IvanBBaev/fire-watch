@@ -4,6 +4,7 @@ import { useEffect, useState } from 'preact/hooks';
 import {
   readExplanation,
   zoneChoices,
+  ZoneSessionExpired,
   type AlertExplanation,
   type ZoneChoice,
 } from '../../../core/alert-explanation.js';
@@ -11,7 +12,7 @@ import { formatDateTimeSofia } from '../../../core/i18n/format.js';
 import { servesFixtures } from '../../../core/config.js';
 import { useApp } from '../../context.js';
 import type { EventSectionProps } from './registry.js';
-import { authClient, authSession } from '../../auth.js';
+import { authClient, authSession, noteSession } from '../../auth.js';
 import { readStorage } from '../../storage.js';
 
 // English draft for the private checker. A send decision never proves delivery.
@@ -56,8 +57,13 @@ function useLookup<T>(load: (signal: AbortSignal) => Promise<T>) {
         (value) => {
           if (!controller.signal.aborted) setResult(value);
         },
-        () => {
-          if (!controller.signal.aborted) setFailed(true);
+        (error: unknown) => {
+          if (controller.signal.aborted) return;
+          if (error instanceof ZoneSessionExpired) {
+            noteSession('signed-out');
+            return;
+          }
+          setFailed(true);
         },
       )
       .finally(() => window.clearTimeout(timeout));

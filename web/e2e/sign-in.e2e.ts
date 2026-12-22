@@ -575,6 +575,31 @@ describe('I1 sign-in — the signed-in indicator', SCENARIO, () => {
     expect(authRequests(proxy, 'continue')).toHaveLength(1);
   });
 
+  if (process.env['VITE_FIRE_WATCH_DATA'] === 'live') {
+    it('keeps alert decisions retryable on 503 and drops private zones on 401', async () => {
+      const { proxy, page } = await open({ kind: 'enabled', decisionFailure: 503 });
+      const wait = { timeout: within(PAGE_BOUND_MS) };
+      await enterSettings(proxy, page);
+      const tab = page.page;
+      await tab.evaluate(() => localStorage.setItem('fw:account-hint', '1'));
+      await tab.goto(proxy.baseUrl + '/event/fw-2026-q7f3d', { ...wait, waitUntil: 'load' });
+      const panel = 'details.event-section[lang="en"]';
+      await tab.waitForSelector(panel + ' summary', wait);
+      await tab.click(panel + ' summary');
+      await tab.waitForSelector(panel + ' select', wait);
+      await tab.select(panel + ' select', TEST_ZONE);
+      const retry = panel + ' [role=status] button';
+      await tab.waitForSelector(retry, wait);
+      expect(await textOf(page, panel)).toContain('Private test zone');
+      proxy.setMode({ kind: 'enabled', decisionFailure: 401 });
+      await tab.click(retry);
+      await tab.waitForSelector(panel, { ...wait, hidden: true });
+      expect(await textOf(page, 'body')).not.toContain('Private test zone');
+      expect(proxy.requests.filter((r) => r.url.endsWith('/explanation'))).toHaveLength(2);
+      expect(authRequests(proxy, 'logout')).toHaveLength(0);
+    });
+  }
+
   it('cancels a private export before logout settles and requires a new click after failure', async () => {
     const { proxy, page } = await open({ kind: 'enabled', fallback: 'logout' });
     await enterSettings(proxy, page);

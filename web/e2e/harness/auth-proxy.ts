@@ -20,6 +20,7 @@ export type AuthMode =
       readonly fallback?: 'continue' | 'logout';
       readonly incompleteConfirmation?: boolean;
       readonly shiftedZone?: boolean;
+      readonly decisionFailure?: 401 | 503;
       readonly zoneFailure?: 401 | 503;
       readonly link?: 'sent' | 'rate-limited';
       /** Refuse `continue` with this problem, as the server's `AUTH_REFUSALS` would. */
@@ -187,7 +188,20 @@ export async function startAuthProxy(upstream: string): Promise<AuthProxy> {
           return;
         }
         response.writeHead(200, { 'content-type': 'application/json' });
-        response.end(JSON.stringify({ zones: [] }));
+        const zones =
+          mode.kind === 'enabled' && mode.decisionFailure
+            ? [{ id: TEST_ZONE, name: 'Private test zone' }]
+            : [];
+        response.end(JSON.stringify({ zones }));
+        return;
+      }
+      if (
+        session.signedIn &&
+        mode.kind === 'enabled' &&
+        mode.decisionFailure &&
+        path === '/api/zones/' + TEST_ZONE + '/events/fw-2026-q7f3d/explanation'
+      ) {
+        problem(response, mode.decisionFailure, 'Decision lookup failed', undefined);
         return;
       }
       if (session.signedIn && path === '/api/v1/zones' && incoming.method === 'POST') {
@@ -236,7 +250,11 @@ export async function startAuthProxy(upstream: string): Promise<AuthProxy> {
           hostname: upstreamUrl.hostname,
           port: upstreamUrl.port,
           method: incoming.method,
-          path: url,
+          // Exercise the API-mode event page only against the local harness snapshot.
+          path:
+            path === '/snapshot.json'
+              ? url.replace('/snapshot.json', '/fixtures/snapshot.json')
+              : url,
           headers: { ...incoming.headers, host: upstreamUrl.host },
         },
         (answer) => {

@@ -1,6 +1,6 @@
 import { EXPLANATION_CODES } from '@fire-watch/contracts';
 import { describe, expect, it, vi } from 'vitest';
-import { readExplanation, zoneChoices } from './alert-explanation.js';
+import { readExplanation, zoneChoices, ZoneSessionExpired } from './alert-explanation.js';
 
 const zone = '12345678-0000-4000-8000-000000000001';
 const event = 'fw-2026-h7abc';
@@ -65,11 +65,21 @@ describe('private alert checker', () => {
         readExplanation(zone, event, signal, () => Promise.resolve(Response.json(body))),
       ).rejects.toThrow();
     }
-    for (const status of [401, 404, 503])
-      await expect(
-        readExplanation(zone, event, signal, () => Promise.resolve(new Response(null, { status }))),
-      ).rejects.toThrow();
   });
+  it.each([401, 404, 503])(
+    'only treats 401 as session expiry on both private lookups (%i)',
+    async (status) => {
+      const request = () => Promise.resolve(new Response(null, { status }));
+      for (const lookup of [
+        () => zoneChoices(signal, request),
+        () => readExplanation(zone, event, signal, request),
+      ]) {
+        const error = await lookup().catch((cause: unknown) => cause);
+        expect(error).toBeInstanceOf(Error);
+        expect(error instanceof ZoneSessionExpired).toBe(status === 401);
+      }
+    },
+  );
   it('refuses invalid identifiers before requesting anything', async () => {
     const request = vi.fn<typeof fetch>();
     await expect(readExplanation('../', event, signal, request)).rejects.toThrow();
