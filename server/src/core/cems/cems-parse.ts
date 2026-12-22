@@ -166,24 +166,62 @@ export function wktBox(value: unknown): CemsBox | null {
   if (typeof value !== 'string') return null;
   const match = /^(MULTIPOLYGON|POLYGON)\s*(\(.*\))$/s.exec(value.trim());
   if (match === null) return null;
-  const inner = (match[2] ?? '').replace(/[()]/g, ' ');
+  // Keep the separators so every ring must close within its own polygon.
+  const tokens = (match[2] ?? '')
+    .split(/([(),])/)
+    .map((token) => token.trim())
+    .filter(Boolean);
+  let index = 0;
+  let dimensions = 0;
   let west = Infinity;
   let south = Infinity;
   let east = -Infinity;
   let north = -Infinity;
-  for (const vertex of inner.split(',')) {
-    const parts = vertex.trim().split(/\s+/);
-    if (parts.length < 2 || parts.length > 3) return null;
-    if (!parts.every((part) => new RegExp(`^${NUMBER}$`).test(part))) return null;
-    const lon = Number(parts[0]);
-    const lat = Number(parts[1]);
-    if (!validLonLat(lon, lat)) return null;
-    west = Math.min(west, lon);
-    east = Math.max(east, lon);
-    south = Math.min(south, lat);
-    north = Math.max(north, lat);
+
+  function group(readItem: () => boolean): boolean {
+    if (tokens[index++] !== '(' || !readItem()) return false;
+    while (tokens[index] === ',') {
+      index++;
+      if (!readItem()) return false;
+    }
+    return tokens[index++] === ')';
   }
-  if (!Number.isFinite(west)) return null;
+
+  const numeric = new RegExp(`^${NUMBER}$`);
+  function ring(): boolean {
+    let count = 0;
+    let first: number[] = [];
+    let last: number[] = [];
+    let area = 0;
+    const complete = group(() => {
+      const parts = (tokens[index++] ?? '').split(/\s+/);
+      if (dimensions === 0) dimensions = parts.length;
+      if (parts.length !== dimensions || (dimensions !== 2 && dimensions !== 3)) return false;
+      if (!parts.every((part) => numeric.test(part))) return false;
+      const point = parts.map(Number);
+      const [lon = NaN, lat = NaN] = point;
+      if (!validLonLat(lon, lat) || !point.every(Number.isFinite)) return false;
+      if (count === 0) first = point;
+      else {
+        // Sum triangle areas relative to the first point to avoid large coordinate products.
+        const [x = 0, y = 0] = first;
+        const [px = 0, py = 0] = last;
+        area += (px - x) * (lat - y) - (py - y) * (lon - x);
+      }
+      last = point;
+      count++;
+      west = Math.min(west, lon);
+      east = Math.max(east, lon);
+      south = Math.min(south, lat);
+      north = Math.max(north, lat);
+      return true;
+    });
+    return complete && count >= 4 && area !== 0 && first.every((v, i) => v === last[i]);
+  }
+
+  const polygon = () => group(ring);
+  const complete = match[1] === 'POLYGON' ? polygon() : group(polygon);
+  if (!complete || index !== tokens.length) return null;
   return [floor4(west), floor4(south), ceil4(east), ceil4(north)];
 }
 

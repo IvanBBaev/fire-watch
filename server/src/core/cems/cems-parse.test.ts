@@ -154,6 +154,27 @@ describe('WKT', () => {
     expect(parseWktPoint('POINT (1)')).toBeNull();
   });
 
+  it.each([
+    'POLYGON ((1 1))',
+    'POLYGON ((1 1, 2 2, 1 1))',
+    'POLYGON ((1 1, 2 2, 3 3, 1 1))',
+    'POLYGON ((1 1, 2 1, 2 2, 1 2))',
+    'POLYGON (1 1, 2 1, 2 2, 1 1)',
+    'POLYGON ((1 1, 2 1 0, 2 2, 1 1))',
+    'MULTIPOLYGON (((1 1, 2 1, 2 2, 1 1)), ((5 -3, 6 -3, 6 -2)))',
+  ])('refuses incomplete or malformed AOI rings in %s', (extent) => {
+    const body = JSON.stringify({
+      results: [{ code: 'EMSR700', sensitive: false, aois: [{ extent }] }],
+    });
+    expect(parseCemsDetail(body, 'EMSR700').ok).toBe(false);
+  });
+
+  it('reads exterior and interior rings separately', () => {
+    expect(wktBox('POLYGON ((0 0, 0 5, 5 5, 5 0, 0 0), (1 1, 2 1, 2 2, 1 1))')).toEqual([
+      0, 0, 5, 5,
+    ]);
+  });
+
   it('boxes a multipolygon over all its parts', () => {
     expect(wktBox('MULTIPOLYGON (((1 1, 2 1, 2 2, 1 1)), ((5 -3, 6 -3, 6 -2, 5 -3)))')).toEqual([
       1, -3, 6, 2,
