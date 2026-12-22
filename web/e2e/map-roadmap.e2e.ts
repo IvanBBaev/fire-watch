@@ -283,6 +283,14 @@ describe('CI-7 map roadmap (F10–F13)', () => {
     const toggle = 'button[aria-controls="fw-playback-panel"]';
     const outlines = 'estimated-outlines-line';
     await untilMapLayer(tab, 15_000, outlines, 'the live outline layer');
+    const measure = 'button[aria-controls="fw-measure-panel"]';
+    const nearest = '#fw-measure-panel input[value="nearest"]';
+    await tab.click(measure);
+    await tab.waitForSelector(nearest, { visible: true });
+    await tab.click(nearest);
+    await tab.click('#fw-measure-panel .measure-actions button');
+    const liveResult = await text(tab, '#fw-measure-panel .measure-result');
+    expect(await tab.$(nearest + ':checked:enabled')).not.toBeNull();
     await tab.click(toggle);
     const range = '#fw-playback-panel input[type="radio"]';
     await tab.waitForSelector(range, { visible: true });
@@ -292,9 +300,12 @@ describe('CI-7 map roadmap (F10–F13)', () => {
     await tab.focus(slider);
     await tab.keyboard.press('ArrowLeft');
     const time = await tab.$eval(slider, (el) => el.getAttribute('aria-valuetext'));
-    const measure = 'button[aria-controls="fw-measure-panel"]';
     await tab.click(measure);
     await tab.waitForSelector('#fw-measure-panel .measure-actions', { visible: true });
+    expect(await tab.$(nearest + ':disabled:not(:checked)')).not.toBeNull();
+    expect(await tab.$('#fw-measure-panel input[value="distance"]:enabled:checked')).not.toBeNull();
+    expect(await tab.$('#fw-measure-panel input[value="area"]:enabled')).not.toBeNull();
+    expect(await text(tab, '#fw-measure-panel .measure-result')).not.toBe(liveResult);
     expect(await tab.$(toggle + '[aria-expanded="false"][aria-pressed="true"]')).not.toBeNull();
     expect(await text(tab, '.playback-strip')).toContain(time);
     await tab.click(toggle);
@@ -326,6 +337,10 @@ describe('CI-7 map roadmap (F10–F13)', () => {
     );
     expect(await tab.$('.playback-strip')).toBeNull();
     expect(await tab.$(toggle + '[aria-pressed="false"]')).not.toBeNull();
+    await tab.click(measure);
+    await tab.waitForSelector(nearest + ':enabled', { visible: true });
+    await tab.click(nearest);
+    expect(await text(tab, '#fw-measure-panel .measure-result')).toBe(liveResult);
     await expectQuietPage(page);
   });
 

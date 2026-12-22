@@ -15,7 +15,7 @@
  * searched when it finds none.
  */
 
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'preact/hooks';
 
 import {
   addMeasurePoint,
@@ -86,8 +86,8 @@ export interface MeasurePanelProps {
   readonly open: boolean;
   /** The map's centre, or `null` while there is no frame. */
   readonly centre: LonLat | null;
-  /** Active events that pass the reader's window and filters, with their place names. */
-  readonly candidates: readonly MeasureCandidate[];
+  /** Visible active events, or null when the map shows historical detections. */
+  readonly candidates: readonly MeasureCandidate[] | null;
   /** Hands the map its drawing and its tap handler; `null` takes them away. */
   readonly onDrawing: (overlay: MeasureOverlay | null) => void;
 }
@@ -100,9 +100,15 @@ export function MeasurePanel({
   onDrawing,
 }: MeasurePanelProps) {
   const { messages, locale } = useApp();
-  const [mode, setMode] = useState<MeasureMode>('distance');
+  const [selection, setMode] = useState<MeasureMode>('distance');
+  const replay = visibleActive === null;
+  const mode = replay && selection === 'nearest' ? 'distance' : selection;
+  // Keep the picked point, but do not reinterpret a new line as a nearest-fire query on exit.
+  useEffect(() => {
+    if (selection !== mode) setMode(mode);
+  }, [selection, mode]);
   const [points, setPoints] = useState<readonly LonLat[]>([]);
-  const candidates = mode === 'nearest' ? visibleActive : NO_CANDIDATES;
+  const candidates = mode === 'nearest' && visibleActive !== null ? visibleActive : NO_CANDIDATES;
 
   const result = measureResult(mode, points, candidates);
   const places = useMemo(
@@ -111,7 +117,7 @@ export function MeasurePanel({
   );
 
   // The drawing follows the points; a tap on the map comes back here through `onPick`.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     onDrawing({
       collection: measureCollection(mode, points, result),
@@ -144,6 +150,8 @@ export function MeasurePanel({
               name={groupName}
               value={id}
               checked={mode === id}
+              disabled={replay && id === 'nearest'}
+              aria-describedby={replay && id === 'nearest' ? groupName + '-replay' : undefined}
               onChange={() => {
                 setMode(id);
                 setPoints((current) => pointsForMode(id, current));
@@ -152,6 +160,11 @@ export function MeasurePanel({
             <span>{messages.measure.mode[id]}</span>
           </label>
         ))}
+        {replay ? (
+          <p id={groupName + '-replay'} class="layers-note">
+            {messages.playback.title}
+          </p>
+        ) : null}
       </fieldset>
       <div class="measure-actions">
         <button

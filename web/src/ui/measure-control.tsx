@@ -33,6 +33,7 @@ import {
   measurePanelOpen,
   setMeasurePanelOpen,
 } from './measure-state.js';
+import { playbackActive } from './playback.js';
 import { useNow } from './use-now.js';
 import { useStoreState } from './use-store.js';
 
@@ -103,20 +104,20 @@ function LoadedPanel({
   const oblast = regionFilter.value;
   const sensitivity = sensitivityFilter.value;
   const regionAt = regionIndex.value?.regionAt ?? null;
-  const candidates = useMemo(
-    (): readonly MeasureCandidate[] =>
-      open
-        ? partitionEvents(sortedEvents(state), { cutoffMs, family, oblast, sensitivity }, regionAt)
-            .visible.filter((event) => event.status === 'active')
-            .map((event) => ({
-              id: event.id,
-              lon: event.lon,
-              lat: event.lat,
-              place: placeName(event, locale),
-            }))
-        : [],
-    [open, state, cutoffMs, family, oblast, sensitivity, regionAt, locale],
-  );
+  // History supplies detections and event IDs, but no active status at the cursor.
+  const replay = playbackActive.value;
+  const candidates = useMemo((): readonly MeasureCandidate[] | null => {
+    if (replay) return null;
+    if (!open) return [];
+    return partitionEvents(sortedEvents(state), { cutoffMs, family, oblast, sensitivity }, regionAt)
+      .visible.filter((event) => event.status === 'active')
+      .map((event) => ({
+        id: event.id,
+        lon: event.lon,
+        lat: event.lat,
+        place: placeName(event, locale),
+      }));
+  }, [replay, open, state, cutoffMs, family, oblast, sensitivity, regionAt, locale]);
   const viewport = mapViewport.value;
   const centre = useMemo(
     () => (viewport === null ? null : { lon: viewport.lon, lat: viewport.lat }),
