@@ -5,15 +5,30 @@
  * during a fire.
  */
 
+import { useLayoutEffect, useRef } from 'preact/hooks';
+
 import { useApp } from './context.js';
 
 export function Onboarding({ onDone }: { readonly onDone: () => void }) {
   const { messages } = useApp();
   const onboarding = messages.onboarding;
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useLayoutEffect(() => {
+    // The top layer escapes the mobile sheet's transformed, clipped container.
+    // Start at the first card even when the action is below the fold.
+    const node = dialog.current;
+    if (!node) return;
+    node.showModal();
+    node.querySelector('h2')?.focus({ preventScroll: true });
+    node.scrollTop = 0;
+    return () => node.close();
+  }, []);
   return (
-    <div
+    <dialog
+      ref={dialog}
       class="onboarding-overlay"
-      role="dialog"
+      onCancel={onDone}
       aria-modal="true"
       aria-label={messages.appTitle}
       onClick={onDone}
@@ -25,7 +40,7 @@ export function Onboarding({ onDone }: { readonly onDone: () => void }) {
         }}
       >
         <section class="onboarding-card">
-          <h2>{onboarding.card1Title}</h2>
+          <h2 tabIndex={-1}>{onboarding.card1Title}</h2>
           <p>{onboarding.card1Body}</p>
         </section>
         <section class="onboarding-card">
@@ -47,6 +62,6 @@ export function Onboarding({ onDone }: { readonly onDone: () => void }) {
           {onboarding.showTheMap}
         </button>
       </div>
-    </div>
+    </dialog>
   );
 }
