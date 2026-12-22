@@ -211,6 +211,11 @@ export function ReplayTimeStrip({ snapshotAt }: { readonly snapshotAt: string | 
 function Scrubber({ range, body }: { readonly range: HistoryRange; readonly body: HistoryBody }) {
   const { messages, locale, clock } = useApp();
   const cursor = playbackCursor.value;
+  const step = PLAYBACK_STEP_MINUTES[range];
+  // Pinned links can name any minute. A native range rounds an off-grid
+  // value before the reader touches it, so allow that exact position until
+  // the first movement returns the cursor to the usual grid.
+  const pinnedBetweenSteps = cursor % step !== 0;
   const playing = playbackPlaying.value;
   const speed = playbackSpeed.value;
   usePlayLoop(playing, speed);
@@ -226,14 +231,22 @@ function Scrubber({ range, body }: { readonly range: HistoryRange; readonly body
         class="playback-slider"
         min={0}
         max={HISTORY_RANGE_MINUTES[range]}
-        step={PLAYBACK_STEP_MINUTES[range]}
+        step={pinnedBetweenSteps ? 1 : step}
         value={cursor}
         aria-label={messages.playback.scrubberLabel}
         aria-valuetext={cursorTime}
+        onKeyDown={(event) => {
+          if (!pinnedBetweenSteps) return;
+          const { key } = event;
+          const back = key === 'ArrowLeft' || key === 'ArrowDown';
+          if (!back && key !== 'ArrowRight' && key !== 'ArrowUp') return;
+          event.preventDefault();
+          stepPlayback(back ? -1 : 1);
+        }}
         onInput={(event) => {
           // Dragging pauses, so the hand and the play loop never fight over the cursor.
           playbackPlaying.value = false;
-          setPlaybackCursor(Number(event.currentTarget.value));
+          setPlaybackCursor(Math.round(event.currentTarget.valueAsNumber / step) * step);
         }}
       />
       <div class="playback-buttons">

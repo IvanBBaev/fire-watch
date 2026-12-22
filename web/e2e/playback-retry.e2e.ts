@@ -96,6 +96,18 @@ for (const activation of ['Space', 'click']) {
     expect(await tab.$eval('.playback-slider', (node) => node.getAttribute('aria-valuetext'))).toBe(
       formatShortDateTimeSofia('2026-08-08T00:00:00Z', 'en'),
     );
+    // The local three-day window starts on Aug 6 at 09:50 UTC. The pinned
+    // midnight is 2290 minutes in, between two native 30-minute steps.
+    const slider = '.playback-slider';
+    const value = () => tab.$eval(slider, (node) => (node as HTMLInputElement).valueAsNumber);
+    expect(await value()).toBe(2290);
+    await tab.focus(slider);
+    const backwards = activation === 'Space';
+    await tab.keyboard.press(backwards ? 'ArrowLeft' : 'ArrowRight');
+    expect(await value()).toBe(backwards ? 2280 : 2310);
+    expect(tab.url()).toContain(backwards ? 'pb=3d@202608072350' : 'pb=3d@202608080020');
+    await tab.keyboard.press(backwards ? 'ArrowLeft' : 'ArrowRight');
+    expect(await value()).toBe(backwards ? 2250 : 2340);
     expect(page.pageErrors).toEqual([]);
   });
 }
