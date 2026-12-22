@@ -1,10 +1,11 @@
-import { SOURCE_IDS } from '@fire-watch/contracts';
+import { SOURCE_IDS, type FreshnessReport } from '@fire-watch/contracts';
 import { describe, expect, it } from 'vitest';
 
 import {
   SOURCE_STALENESS_THRESHOLDS_MS,
   VIIRS_SOURCE_IDS,
   VIIRS_STALE_AFTER_MS,
+  shouldReplaceFreshness,
   staleSources,
   viirsQuietSince,
   type SourceStalenessThresholds,
@@ -22,6 +23,28 @@ const ALL_UNARMED = Object.fromEntries(SOURCE_IDS.map((id) => [id, null])) as Re
 function armed(overrides: Partial<SourceStalenessThresholds>): SourceStalenessThresholds {
   return { ...ALL_UNARMED, ...overrides };
 }
+
+describe('freshness report ordering (F4-c)', () => {
+  const report = (offsetMs: number): FreshnessReport => ({
+    generatedAt: new Date(NOW_MS + offsetMs).toISOString(),
+    status: 'ok',
+    budgetVersion: 'v1',
+    rows: [],
+  });
+  const budget = 10 * 60_000;
+
+  it('keeps the newer generation within the skew budget', () => {
+    expect(shouldReplaceFreshness(report(budget), report(-1), NOW_MS)).toBe(false);
+  });
+
+  it('recovers from a future clock jump only with a current report', () => {
+    const skewed = report(HOUR_MS);
+    expect(shouldReplaceFreshness(skewed, report(-budget - 1), NOW_MS)).toBe(false);
+    expect(shouldReplaceFreshness(skewed, report(budget + 1), NOW_MS)).toBe(false);
+    expect(shouldReplaceFreshness(skewed, report(-budget), NOW_MS)).toBe(true);
+    expect(shouldReplaceFreshness(skewed, report(0), NOW_MS)).toBe(true);
+  });
+});
 
 describe('staleSources (F4)', () => {
   it('ships VIIRS armed at 36 h and every other registry source unarmed (F4-a)', () => {

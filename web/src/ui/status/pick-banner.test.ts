@@ -7,6 +7,7 @@ import type {
   FreshnessState,
   FreshnessStatus,
 } from '@fire-watch/contracts';
+import { createFireEventStore } from '../../core/store/store.js';
 import type { StoreState } from '../../core/types.js';
 import { pickBanner, reportIsCurrent } from './pick-banner.js';
 
@@ -103,6 +104,26 @@ describe('priority: offline beats stale-sources', () => {
 });
 
 describe('stale-sources', () => {
+  it('keeps a critical banner through delayed or malformed reports until recovery', () => {
+    const store = createFireEventStore({ serverNow: () => NOW });
+    store.setFeedStatus('live');
+    const critical = makeReport('critical', allMonitoredRows('critical', TWO_HOURS_AGO));
+    store.dispatch({ kind: 'freshness', report: critical });
+    const healthy = allMonitoredRows('ok', FRESH_SNAPSHOT);
+    for (const stamp of [SNAPSHOT_PAST_THRESHOLD, FRESH_SNAPSHOT, 'invalid']) {
+      store.dispatch({ kind: 'freshness', report: makeReport('ok', healthy, stamp) });
+      expect(pickBanner(store.state(), NOW)).toEqual({
+        kind: 'stale-sources',
+        sinceIso: TWO_HOURS_AGO,
+      });
+    }
+    store.dispatch({
+      kind: 'freshness',
+      report: makeReport('ok', healthy, new Date(NOW).toISOString()),
+    });
+    expect(pickBanner(store.state(), NOW)).toBeNull();
+  });
+
   it('banners on a critical report and cites the freshest monitored lastDataAt', () => {
     const state = makeState({
       freshness: makeReport('critical', allMonitoredRows('critical', TWO_HOURS_AGO)),

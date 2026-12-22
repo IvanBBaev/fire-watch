@@ -16,9 +16,43 @@
  * not live yet, and arming a source that produces nothing would report it stale forever.
  */
 
-import { SOURCE_IDS, isSourceId, type SourceId } from '@fire-watch/contracts';
+import {
+  SNAPSHOT_PUSH_WARN_SECONDS,
+  SOURCE_IDS,
+  isSourceId,
+  type FreshnessReport,
+  type SourceId,
+} from '@fire-watch/contracts';
 
 import type { SnapshotSourceRow } from '../types.js';
+
+/**
+ * §3b trigger 1, "past 2× cadence budget". The budget doubled is the snapshot-push *warn*
+ * threshold, not its nominal one-minute cycle: doubling the cycle would banner on ordinary
+ * poll jitter, while doubling the budget lands at ten minutes — after ADR-003's
+ * five-minute promise is already broken, and before the pager's critical at fifteen.
+ */
+export const SNAPSHOT_STALE_AFTER_MS = 2 * SNAPSHOT_PUSH_WARN_SECONDS * 1_000;
+
+/** A delayed healthy report must not displace a newer critical one (F4-c). */
+export function shouldReplaceFreshness(
+  current: FreshnessReport | null,
+  report: FreshnessReport,
+  nowMs: number,
+): boolean {
+  const incoming = Date.parse(report.generatedAt);
+  if (!Number.isFinite(incoming)) return false;
+  if (current === null) return true;
+  const previous = Date.parse(current.generatedAt);
+  if (incoming === previous) return false;
+  if (incoming > previous) return true;
+  // Recover from a forward clock jump only when the replacement falls
+  // within the banner's freshness budget on either side of server time.
+  return (
+    previous > nowMs + SNAPSHOT_STALE_AFTER_MS &&
+    Math.abs(incoming - nowMs) <= SNAPSHOT_STALE_AFTER_MS
+  );
+}
 
 /** Staleness threshold per source, in ms; `null` = unarmed (never reported stale). */
 export type SourceStalenessThresholds = Readonly<Record<SourceId, number | null>>;

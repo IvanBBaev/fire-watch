@@ -18,6 +18,7 @@
 import type { ServerNow } from '../ports.js';
 import type { FeedMessage, FeedStatus, FireEventStore, Snapshot, StoreState } from '../types.js';
 import type { ReconcilerState } from './reconciler.js';
+import { shouldReplaceFreshness } from './source-staleness.js';
 import {
   applyConfirmation,
   applyDelta,
@@ -88,15 +89,9 @@ export function createFireEventStore(
         commit(applyReset(reconciled));
         return;
       case 'freshness':
-        // The side-poll re-delivers the same report between server refreshes; a report is
-        // immutable per `generatedAt`, so an equal instant is the same report.
-        if (
-          message.report === current.freshness ||
-          message.report.generatedAt === current.freshness?.generatedAt
-        ) {
-          return;
+        if (shouldReplaceFreshness(current.freshness, message.report, deps.serverNow())) {
+          publish({ ...current, freshness: message.report });
         }
-        publish({ ...current, freshness: message.report });
         return;
       case 'stream-freshness':
         commit(

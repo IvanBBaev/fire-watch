@@ -38,22 +38,15 @@
  * Pure: state in, verdict out. `serverNowMs` comes from `serverNow()` (core/ports.ts).
  */
 
-import { MONITORED_SOURCE_IDS, SNAPSHOT_PUSH_WARN_SECONDS } from '@fire-watch/contracts';
+import { MONITORED_SOURCE_IDS } from '@fire-watch/contracts';
 import type { FreshnessReport, FreshnessRow } from '@fire-watch/contracts';
+import { SNAPSHOT_STALE_AFTER_MS } from '../../core/store/source-staleness.js';
 import type { StoreState } from '../../core/types.js';
 
 export type Banner =
   { readonly kind: 'offline' } | { readonly kind: 'stale-sources'; readonly sinceIso: string };
 
 const MONITORED: ReadonlySet<string> = new Set<string>(MONITORED_SOURCE_IDS);
-
-/**
- * §3b trigger 1, "past 2× cadence budget". The budget doubled is the snapshot-push *warn*
- * threshold, not its nominal one-minute cycle: doubling the cycle would banner on ordinary
- * poll jitter, while doubling the budget lands at ten minutes — after ADR-003's
- * five-minute promise is already broken, and before the pager's critical at fifteen.
- */
-const SNAPSHOT_STALE_AFTER_MS = 2 * SNAPSHOT_PUSH_WARN_SECONDS * 1_000;
 
 export function pickBanner(state: StoreState, serverNowMs: number): Banner | null {
   if (isOffline(state)) return { kind: 'offline' };

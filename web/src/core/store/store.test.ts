@@ -333,6 +333,18 @@ describe('createFireEventStore', () => {
       expect(store.state().freshness).toBe(report);
     });
 
+    it('rejects invalid generations and compares equivalent instants across offsets', () => {
+      const { store, notifications } = makeStore();
+      store.dispatch({ kind: 'freshness', report: makeReport('invalid') });
+      expect(store.state().freshness).toBeNull();
+      const report = makeReport('2026-08-08T12:59:30Z');
+      store.dispatch({ kind: 'freshness', report });
+      store.dispatch({ kind: 'freshness', report: makeReport('2026-08-08T15:59:30+03:00') });
+      store.dispatch({ kind: 'freshness', report: makeReport('2026-08-08T15:58:30+03:00') });
+      expect(notifications()).toBe(1);
+      expect(store.state().freshness).toBe(report);
+    });
+
     it('replaces the freshness report when a newer generation arrives', () => {
       const { store, notifications } = makeStore();
       store.dispatch({ kind: 'freshness', report: makeReport('2026-08-08T13:05:00Z') });
