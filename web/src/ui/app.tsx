@@ -150,7 +150,22 @@ function Shell({ services }: { readonly services: AppServices }) {
             <MapPane selectedId={selectedId} />
           </div>
         )}
-        <section class={`side-panel${panelOpen ? ' open' : ''}`}>
+        <section
+          class={`side-panel${panelOpen ? ' open' : ''}`}
+          onFocusCapture={({ currentTarget, target }) => {
+            // Tab can reach the list while it is translated below the map.
+            // Let the handle itself keep its normal open/close behaviour.
+            if (
+              !withMap ||
+              panelOpen ||
+              !(target instanceof Element) ||
+              target.closest('.panel-toggle, dialog')
+            )
+              return;
+            if (currentTarget.querySelector('.panel-toggle')?.getClientRects().length)
+              setPanelOpen(true);
+          }}
+        >
           {withMap && (
             <button
               type="button"

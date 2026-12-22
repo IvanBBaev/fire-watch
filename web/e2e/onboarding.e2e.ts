@@ -88,6 +88,53 @@ it('opens above the collapsed sheet and dismisses once with Escape', async () =>
   expect(page.blocked).toEqual([]);
 });
 
+it('opens the mobile sheet when Tab moves past its handle and keeps reverse focus visible', async () => {
+  const page = await firstVisit(360, 640);
+  const tab = page.page;
+  await tab.keyboard.press('Escape');
+  await tab.waitForSelector('.home-list a.event-row', { timeout: 15000 });
+  const handle = '.panel-toggle';
+  await tab.focus(handle);
+  expect(await tab.$eval(handle, (node) => node.getAttribute('aria-expanded'))).toBe('false');
+  await tab.keyboard.press('Tab');
+  const checkVisible = async () => {
+    await tab.waitForFunction(
+      () => {
+        const focused = document.activeElement;
+        const button = document.querySelector('.panel-toggle');
+        if (!focused || !button || !focused.closest('.side-panel-body')) return false;
+        const rect = focused.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          rect.left + rect.width / 2,
+          rect.top + rect.height / 2,
+        );
+        return (
+          button.getAttribute('aria-expanded') === 'true' &&
+          rect.top >= button.getBoundingClientRect().bottom - 1 &&
+          rect.bottom <= innerHeight + 1 &&
+          focused.contains(hit) &&
+          document.querySelector('.shell-main')?.scrollTop === 0
+        );
+      },
+      { timeout: 5000 },
+    );
+  };
+  await checkVisible();
+  expect(await tab.$eval('#place-search-input', (node) => document.activeElement === node)).toBe(
+    true,
+  );
+  await tab.focus('.home-list a.event-row');
+  await checkVisible();
+  await tab.keyboard.down('Shift');
+  await tab.keyboard.press('Tab');
+  await tab.keyboard.up('Shift');
+  await checkVisible();
+  await tab.focus(handle);
+  await tab.keyboard.press('Space');
+  expect(await tab.$eval(handle, (node) => node.getAttribute('aria-expanded'))).toBe('false');
+  expect(page.pageErrors).toEqual([]);
+});
+
 it.each(['button', 'backdrop'])('allows dismissal via the %s', async (action) => {
   const page = await firstVisit(1024, 800);
   const tab = page.page;

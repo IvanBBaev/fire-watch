@@ -240,7 +240,8 @@ button {
   display: block;
   position: relative;
   min-height: 18rem;
-  overflow: hidden;
+  /* Focus inside a collapsed sheet must not scroll the map frame itself. */
+  overflow: clip;
 }
 
 /* ---------- Banner + freshness chip (neutral — never red) ---------- */
@@ -773,6 +774,8 @@ button {
   inset-inline: 0;
   bottom: 0;
   max-height: 70%;
+  /* Leave room for the sticky handle and the keyboard focus outline. */
+  scroll-padding-block: calc(var(--tap-target) + 5px) 5px;
   transform: translateY(calc(100% - var(--tap-target)));
   transition: transform 160ms ease;
   background: var(--color-bg);
@@ -830,6 +833,7 @@ button {
   .with-map .side-panel {
     position: static;
     max-height: none;
+    scroll-padding-block: 5px;
     transform: none;
     border-top: 0;
     border-inline-start: 1px solid var(--color-border);
