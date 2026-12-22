@@ -15,6 +15,8 @@
 import type { Clock } from '../../core/ports/clock.js';
 import type { TleClient, TleFetch } from '../../core/ports/tle-client.js';
 
+import { readBoundedText } from '../http/read-bounded-text.js';
+
 export const CELESTRAK_BASE_URL = 'https://celestrak.org/NORAD/elements/gp.php';
 
 export const CELESTRAK_TIMEOUT_MS = 30_000;
@@ -72,23 +74,21 @@ export function createCelestrakHttpClient(options: CelestrakHttpClientOptions): 
         };
       }
 
-      let bytes: ArrayBuffer;
+      let body: string | null;
       try {
-        bytes = await response.arrayBuffer();
+        body = await readBoundedText(response, CELESTRAK_MAX_BODY_BYTES);
       } catch (error) {
         return noResponse(
           `CelesTrak body was unreadable for NORAD ${String(noradId)}: ${describe(error)}`,
         );
       }
-      if (bytes.byteLength > CELESTRAK_MAX_BODY_BYTES) {
+      if (body === null) {
         // A 200 with a body we will not store: not a refusal from CelesTrak, so no latch —
         // the OMM gate would refuse it anyway, this only bounds what is held in memory.
-        return noResponse(
-          `CelesTrak body for NORAD ${String(noradId)} is ${String(bytes.byteLength)} bytes, over the cap`,
-        );
+        return noResponse(`CelesTrak body for NORAD ${String(noradId)} is over the cap`);
       }
       return {
-        body: new TextDecoder().decode(bytes),
+        body,
         status: 200,
         availableAt: options.clock.now(),
         error: null,
@@ -103,7 +103,7 @@ function noResponse(error: string): TleFetch {
 
 async function readBodySafely(response: Response): Promise<string> {
   try {
-    return await response.text();
+    return (await readBoundedText(response, BODY_EXCERPT_CHARS * 4, 'excerpt')) ?? '';
   } catch {
     return '';
   }

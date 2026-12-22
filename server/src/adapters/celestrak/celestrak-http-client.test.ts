@@ -72,6 +72,39 @@ describe('createCelestrakHttpClient', () => {
     expect(fetched.error).toMatch(/over the cap/);
   });
 
+  it.each([200, 301, 429])(
+    'stops oversized %i responses without changing the halt decision',
+    async (status) => {
+      let cancelled = false;
+      let pulls = 0;
+      const stream = new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            if (++pulls === 1) controller.enqueue(new TextEncoder().encode('notice '));
+            else if (pulls === 2)
+              controller.enqueue(new Uint8Array(status === 200 ? CELESTRAK_MAX_BODY_BYTES : 2048));
+            else controller.close();
+          },
+          cancel() {
+            cancelled = true;
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      const { client } = clientAnswering(() => new Response(stream, { status }));
+      const result = await client.fetchElements(43013);
+      expect(result).toMatchObject({
+        body: null,
+        availableAt: null,
+        status: status === 200 ? null : status,
+      });
+      expect(result.error).toContain(status === 200 ? 'over the cap' : 'notice');
+      expect(cancelled).toBe(true);
+      expect(pulls).toBe(2);
+      expect(stream.locked).toBe(false);
+    },
+  );
+
   it('refuses a nonsense catalogue number before any request', async () => {
     const { client, calls } = clientAnswering(() => new Response('', { status: 200 }));
     expect((await client.fetchElements(-1)).status).toBeNull();
