@@ -20,6 +20,7 @@ import {
   statementProvenance,
 } from '@fire-watch/contracts';
 
+import { parseInstant } from '../time/wire-instant.js';
 import type {
   FireEvent,
   Snapshot,
@@ -49,6 +50,14 @@ function requireString(obj: WireRecord, key: string, path: string): string {
   const value = obj[key];
   if (typeof value !== 'string') fail(`${path}.${key}`, 'string', value);
   return value;
+}
+
+function generationTime(input: WireRecord): string {
+  const raw = requireString(input, 'generated_at', '$');
+  if (parseInstant(raw) === null) {
+    fail('$.generated_at', 'ISO timestamp with a time zone', raw);
+  }
+  return raw;
 }
 
 function requireStringOrNull(obj: WireRecord, key: string, path: string): string | null {
@@ -240,7 +249,7 @@ export function parseSnapshot(input: unknown): Snapshot {
   }
   return {
     schemaVersion: requireNumber(input, 'schema_version', '$'),
-    generatedAt: requireString(input, 'generated_at', '$'),
+    generatedAt: generationTime(input),
     maxSeq: requireNumber(input, 'max_seq', '$'),
     partial: requireBoolean(input, 'partial', '$'),
     events: requireArray(input, 'features', '$').map((feature, i) =>

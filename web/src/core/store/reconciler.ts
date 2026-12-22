@@ -40,6 +40,7 @@
  * (D3 rule 2, measured in server time per A1.6, never by a clock of the reconciler's own).
  */
 
+import { parseInstant } from '../time/wire-instant.js';
 import type { FireEvent, Snapshot, SnapshotSourceRow } from '../types.js';
 
 /** How long a merged-away event stays resident after the merge (ADR-003 D3 rule 2). */
@@ -313,7 +314,6 @@ export function mergeSourceRows(
     }
     const known = rows[index];
     if (known === undefined || row.lastObservedAt === null) continue;
-    if (Number.isNaN(Date.parse(row.lastObservedAt))) continue;
     if (!isNewerInstant(row.lastObservedAt, known.lastObservedAt)) continue;
     const copy = [...rows];
     copy[index] = { sourceId: row.sourceId, lastObservedAt: row.lastObservedAt };
@@ -468,11 +468,9 @@ function settle(state: ReconcilerState, next: ReconcilerState): ReconcilerState 
  * the wire; this is belt-and-braces) is "not newer": the anchor never moves on garbage.
  */
 function isNewerInstant(candidate: string, anchor: string | null): boolean {
-  if (anchor === null) return true;
-  return Date.parse(candidate) > Date.parse(anchor);
-}
-
-function parseInstant(iso: string): number | null {
-  const ms = Date.parse(iso);
-  return Number.isNaN(ms) ? null : ms;
+  const next = parseInstant(candidate);
+  if (next === null) return false;
+  // A malformed first source row is unknown until a valid observation arrives.
+  const previous = anchor === null ? null : parseInstant(anchor);
+  return previous === null || next > previous;
 }

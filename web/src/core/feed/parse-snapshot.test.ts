@@ -122,6 +122,21 @@ describe('parseSnapshot', () => {
     expect(() => parseSnapshot([])).toThrow(ParseError);
   });
 
+  it.each([
+    'invalid',
+    '2026-02-29T00:00:00Z',
+    '2026-08-09',
+    '2026-08-09T09:58:00',
+    '2026-08-09T25:00:00Z',
+  ])('rejects a snapshot without an unambiguous generation instant: %s', (generated_at) => {
+    expect(() => parseSnapshot({ ...wireFixture(), generated_at })).toThrow('$.generated_at');
+  });
+
+  it('preserves fractional seconds and an explicit offset on the generation instant', () => {
+    const generated_at = '2026-08-09T12:58:00.123+03:00';
+    expect(parseSnapshot({ ...wireFixture(), generated_at }).generatedAt).toBe(generated_at);
+  });
+
   it('rejects a wrong top-level type', () => {
     const body = wireFixture();
     body['type'] = 'Feature';

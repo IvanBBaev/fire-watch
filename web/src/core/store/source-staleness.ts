@@ -24,6 +24,7 @@ import {
   type SourceId,
 } from '@fire-watch/contracts';
 
+import { parseInstant } from '../time/wire-instant.js';
 import type { SnapshotSourceRow } from '../types.js';
 
 /**
@@ -40,10 +41,11 @@ export function shouldReplaceFreshness(
   report: FreshnessReport,
   nowMs: number,
 ): boolean {
-  const incoming = Date.parse(report.generatedAt);
-  if (!Number.isFinite(incoming)) return false;
+  const incoming = parseInstant(report.generatedAt);
+  if (incoming === null) return false;
   if (current === null) return true;
-  const previous = Date.parse(current.generatedAt);
+  const previous = parseInstant(current.generatedAt);
+  if (previous === null) return true;
   if (incoming === previous) return false;
   if (incoming > previous) return true;
   // Recover from a forward clock jump only when the replacement falls
@@ -106,8 +108,8 @@ export function staleSources(
       stale.push({ sourceId: row.sourceId, lastObservedAt: null, ageMs: null, thresholdMs });
       continue;
     }
-    const observedMs = Date.parse(row.lastObservedAt);
-    if (Number.isNaN(observedMs)) continue;
+    const observedMs = parseInstant(row.lastObservedAt);
+    if (observedMs === null) continue;
     const ageMs = serverNowMs - observedMs;
     if (ageMs > thresholdMs) {
       stale.push({

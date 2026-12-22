@@ -33,6 +33,12 @@ describe('freshness report ordering (F4-c)', () => {
   });
   const budget = 10 * 60_000;
 
+  it('does not trust local or normalized timestamps as newer reports', () => {
+    for (const generatedAt of ['2026-08-10T12:00:00', '2026-09-31T12:00:00Z']) {
+      expect(shouldReplaceFreshness(report(0), { ...report(0), generatedAt }, NOW_MS)).toBe(false);
+    }
+  });
+
   it('keeps the newer generation within the skew budget', () => {
     expect(shouldReplaceFreshness(report(budget), report(-1), NOW_MS)).toBe(false);
   });
@@ -103,6 +109,7 @@ describe('staleSources (F4)', () => {
           { sourceId: 'firms:viirs:noaa20', lastObservedAt: old },
           { sourceId: 'firms-viirs-snpp', lastObservedAt: old },
           { sourceId: 'firms:viirs:snpp', lastObservedAt: 'yesterday' },
+          { sourceId: 'firms:viirs:snpp', lastObservedAt: '2026-08-01T10:00:00' },
         ],
         thresholds,
         NOW_MS,

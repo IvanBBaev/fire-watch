@@ -142,6 +142,15 @@ describe('applySnapshot — full (set authority)', () => {
     expect(next.maxSeq).toBe(12);
   });
 
+  it('never anchors the first snapshot to an invalid instant', () => {
+    const state = applySnapshot(
+      createInitialReconcilerState(),
+      makeSnapshot({ generatedAt: 'bad' }),
+    );
+    expect(state.lastSnapshotAt).toBeNull();
+    expect(applySnapshot(state, makeSnapshot()).lastSnapshotAt).toBe(makeSnapshot().generatedAt);
+  });
+
   it('never regresses lastSnapshotAt on an older full snapshot', () => {
     const state = stateWith([makeEvent('a', 12)], { lastSnapshotAt: '2026-08-09T10:00:00Z' });
     const older = makeSnapshot({
@@ -801,6 +810,18 @@ describe('per-source recency (F4)', () => {
       );
       expect(next.sources).toBe(known);
     }
+  });
+
+  it('recovers a malformed first source time on the next valid observation', () => {
+    const state = applySnapshot(
+      createInitialReconcilerState(),
+      makeSnapshot({
+        sources: [{ sourceId: SNPP, lastObservedAt: 'bad' }],
+      }),
+    );
+    const rows = [{ sourceId: SNPP, lastObservedAt: '2026-08-09T09:40:00Z' }];
+    const next = applyStreamFreshness(state, state.maxSeq, '2026-08-09T10:00:00Z', rows);
+    expect(next.sources).toEqual(rows);
   });
 
   it('keeps a source the carrier omits, with its last known instant', () => {
