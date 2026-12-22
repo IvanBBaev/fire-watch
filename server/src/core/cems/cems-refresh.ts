@@ -324,12 +324,14 @@ interface ListWalk {
 }
 
 async function walkList(deps: CemsRefreshDeps, horizon: EpochMs): Promise<ListWalk> {
-  const entries: CemsListEntry[] = [];
+  // Offset pages can overlap if activations arrive during the walk. Preserve
+  // first-seen order and spend the detail budget once per activation code.
+  const entries = new Map<string, CemsListEntry>();
   let pages = 0;
   let skipped = 0;
   let availableAt: EpochMs | null = null;
   const stop = (error: string | null): ListWalk => ({
-    entries,
+    entries: [...entries.values()],
     pages,
     skipped,
     availableAt: availableAt ?? deps.clock.now(),
@@ -353,10 +355,20 @@ async function walkList(deps: CemsRefreshDeps, horizon: EpochMs): Promise<ListWa
     skipped += parsed.skipped;
     let reachedHorizon = false;
     for (const entry of parsed.entries) {
-      if (epochMsFromIso(entry.event_time) < horizon) reachedHorizon = true;
-      else entries.push(entry);
+      if (epochMsFromIso(entry.event_time) < horizon) {
+        reachedHorizon = true;
+        continue;
+      }
+      const previous = entries.get(entry.code);
+      if (
+        previous === undefined ||
+        epochMsFromIso(entry.last_update) > epochMsFromIso(previous.last_update)
+      ) {
+        entries.set(entry.code, entry);
+      }
     }
-    if (reachedHorizon || !parsed.hasNext || parsed.entries.length + parsed.skipped === 0) break;
+    const pageSize = parsed.entries.length + parsed.skipped + parsed.otherCategory;
+    if (reachedHorizon || !parsed.hasNext || pageSize === 0) break;
   }
   return stop(null);
 }

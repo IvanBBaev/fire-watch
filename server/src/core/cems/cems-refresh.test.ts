@@ -66,6 +66,20 @@ class ScriptedClient implements CemsClient {
   }
 }
 
+function activationRow(code: string, lastUpdate: string) {
+  return {
+    code,
+    category: 'Wildfire',
+    name: 'Test',
+    closed: false,
+    countries: ['BG'],
+    centroid: 'POINT (24 42)',
+    eventTime: '2026-10-19T10:00:00',
+    activationTime: '2026-10-20T10:00:00',
+    lastUpdate,
+  };
+}
+
 function recordedPages(): Map<number, Answer> {
   return new Map([
     [0, ok(CEMS_LIST_PAGE_0)],
@@ -218,21 +232,49 @@ describe('runCemsRefresh', () => {
     });
   });
 
+  it.each([false, true])(
+    'reads one detail for overlapping pages and keeps the newest revision (reversed: %s)',
+    async (reverse) => {
+      const current = activationRow('EMSR700', '2026-10-22T10:00:00.500');
+      const old = activationRow('EMSR700', '2026-10-22T10:00:00');
+      const other = activationRow('EMSR701', '2026-10-21T11:00:00');
+      const client = new ScriptedClient(
+        new Map([
+          [0, ok(JSON.stringify({ results: [reverse ? current : old, other], next: 'next' }))],
+          [
+            CEMS_PAGE_LIMIT,
+            ok(JSON.stringify({ results: [reverse ? old : current, other], next: null })),
+          ],
+        ]),
+      );
+      const { payloads, run } = setup(client);
+      const report = await run();
+      expect(client.detailed).toEqual(['EMSR700', 'EMSR701']);
+      expect(report.kept).toBe(2);
+      const { activations } = storedDocument(payloads);
+      expect(activations.map((a) => a.code)).toEqual(['EMSR700', 'EMSR701']);
+      expect(activations[0]?.last_update).toBe('2026-10-22T10:00:00.500Z');
+    },
+  );
+
+  it('follows a nonempty page containing only other categories', async () => {
+    const row = activationRow('EMSR700', '2026-10-22T10:00:00');
+    const client = new ScriptedClient(
+      new Map([
+        [0, ok(JSON.stringify({ results: [{ ...row, category: 'Flood' }], next: 'next' }))],
+        [CEMS_PAGE_LIMIT, ok(JSON.stringify({ results: [row], next: null }))],
+      ]),
+    );
+    const report = await setup(client).run();
+    expect(report.pages).toBe(2);
+    expect(client.detailed).toEqual(['EMSR700']);
+  });
+
   it('retries changed details after fallback even when the list stays unchanged', async () => {
     const payloads = new MemoryPayloads();
     const code = 'EMSR700';
     const cycle = async (lastUpdate: string, detail: Answer) => {
-      const row = {
-        code,
-        category: 'Wildfire',
-        name: 'Test',
-        closed: false,
-        countries: ['BG'],
-        centroid: 'POINT (24 42)',
-        eventTime: '2026-10-19T10:00:00',
-        activationTime: '2026-10-20T10:00:00',
-        lastUpdate,
-      };
+      const row = activationRow(code, lastUpdate);
       const page = JSON.stringify({ results: [row], next: null });
       const client = new ScriptedClient(new Map([[0, ok(page)]]), new Map([[code, detail]]));
       const report = await setup(client, payloads).run();
