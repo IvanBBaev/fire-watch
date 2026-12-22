@@ -168,6 +168,34 @@ describe('stale-sources', () => {
     expect(pickBanner(state, NOW)).toBeNull();
   });
 
+  it('skips ambiguous row times and still reports the newest valid source', () => {
+    const rows = allMonitoredRows('critical', '2026-08-09T14:30:00');
+    const state = makeState({ freshness: makeReport('critical', rows) });
+    expect(pickBanner(state, NOW)).toEqual({ kind: 'stale-sources', sinceIso: TWO_HOURS_AGO });
+  });
+
+  it('keeps the original offset of the newest valid observation', () => {
+    const observed = '2026-08-09T14:30:00+03:00';
+    const rows = allMonitoredRows('critical', observed);
+    const state = makeState({ freshness: makeReport('critical', rows) });
+    expect(pickBanner(state, NOW)).toEqual({ kind: 'stale-sources', sinceIso: observed });
+  });
+
+  it('falls back to a valid snapshot when every row time is ambiguous', () => {
+    const rows = allMonitoredRows('critical', AN_HOUR_AGO).map((row) => ({
+      ...row,
+      lastDataAt: '2026-08-09T11:00:00',
+    }));
+    const freshness = makeReport('critical', rows);
+    expect(pickBanner(makeState({ freshness }), NOW)).toEqual({
+      kind: 'stale-sources',
+      sinceIso: FRESH_SNAPSHOT,
+    });
+    const lastSnapshotAt = '2026-08-08T10:00:00';
+    expect(pickBanner(makeState({ freshness, lastSnapshotAt }), NOW)).toBeNull();
+    expect(pickBanner(makeState({ lastSnapshotAt }), NOW)).toBeNull();
+  });
+
   it('falls back to the last snapshot time when no monitored row has data', () => {
     const rows = allMonitoredRows('critical', AN_HOUR_AGO).map((freshnessRow) => ({
       ...freshnessRow,
@@ -304,6 +332,7 @@ describe('report-age budget (F4-c)', () => {
   it('gives no verdict from an unparseable stamp, and treats a future stamp as current', () => {
     const rows = allMonitoredRows('critical', TWO_HOURS_AGO);
     expect(reportIsCurrent(makeReport('critical', rows, 'not-a-time'), NOW)).toBe(false);
+    expect(reportIsCurrent(makeReport('critical', rows, '2026-08-10T12:00:00'), NOW)).toBe(false);
     expect(reportIsCurrent(makeReport('critical', rows, IN_THE_FUTURE), NOW)).toBe(true);
   });
 

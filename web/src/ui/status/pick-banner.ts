@@ -41,6 +41,7 @@
 import { MONITORED_SOURCE_IDS } from '@fire-watch/contracts';
 import type { FreshnessReport, FreshnessRow } from '@fire-watch/contracts';
 import { SNAPSHOT_STALE_AFTER_MS } from '../../core/store/source-staleness.js';
+import { parseInstant } from '../../core/time/wire-instant.js';
 import type { StoreState } from '../../core/types.js';
 
 export type Banner =
@@ -65,8 +66,8 @@ export function pickBanner(state: StoreState, serverNowMs: number): Banner | nul
  * current, the same as the snapshot branch treats one.
  */
 export function reportIsCurrent(report: FreshnessReport, serverNowMs: number): boolean {
-  const generatedMs = Date.parse(report.generatedAt);
-  if (!Number.isFinite(generatedMs)) return false;
+  const generatedMs = parseInstant(report.generatedAt);
+  if (generatedMs === null) return false;
   return serverNowMs - generatedMs <= SNAPSHOT_STALE_AFTER_MS;
 }
 
@@ -92,8 +93,8 @@ function staleSince(
   const sinceIso = freshestLastDataAt(monitoredRows) ?? lastSnapshotAt;
   if (sinceIso === null) return null;
 
-  const sinceMs = Date.parse(sinceIso);
-  if (!Number.isFinite(sinceMs) || sinceMs > serverNowMs) return null;
+  const sinceMs = parseInstant(sinceIso);
+  if (sinceMs === null || sinceMs > serverNowMs) return null;
   return sinceIso;
 }
 
@@ -111,10 +112,10 @@ export function staleSnapshotSince(
   serverNowMs: number,
 ): string | null {
   if (lastSnapshotAt === null) return null;
-  const snapshotMs = Date.parse(lastSnapshotAt);
+  const snapshotMs = parseInstant(lastSnapshotAt);
   // Same honesty rule as the source branch: no verdict from garbage, and none from a stamp
   // in the future of server time.
-  if (!Number.isFinite(snapshotMs) || snapshotMs > serverNowMs) return null;
+  if (snapshotMs === null || snapshotMs > serverNowMs) return null;
   return serverNowMs - snapshotMs > SNAPSHOT_STALE_AFTER_MS ? lastSnapshotAt : null;
 }
 
@@ -123,8 +124,9 @@ function freshestLastDataAt(rows: readonly FreshnessRow[]): string | null {
   let freshestIso: string | null = null;
   for (const freshnessRow of rows) {
     if (freshnessRow.lastDataAt === null) continue;
-    const ms = Date.parse(freshnessRow.lastDataAt);
-    if (Number.isFinite(ms) && ms > freshestMs) {
+    // A zone-less row would otherwise change the banner with the device's time zone.
+    const ms = parseInstant(freshnessRow.lastDataAt);
+    if (ms !== null && ms > freshestMs) {
       freshestMs = ms;
       freshestIso = freshnessRow.lastDataAt;
     }
