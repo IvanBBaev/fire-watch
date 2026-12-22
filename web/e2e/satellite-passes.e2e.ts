@@ -1,5 +1,5 @@
 /**
- * CI-7 — satellite passes end to end (TASKS F15), on T1 alone.
+ * CI-7 — satellite passes and official warning refresh (TASKS F15, V2-B3), on T1 alone.
  *
  * Same rules as `polling-only.e2e.ts`: the *built* app against the harness origin, the
  * stream never asked for, every wait a polled condition with a deadline, and the same
@@ -76,8 +76,8 @@ async function expectQuietPage(page: InstrumentedPage): Promise<void> {
   expect(await page.eventSourceCount()).toBe(0);
 }
 
-describe('CI-7 satellite passes (F15)', () => {
-  it('fetches on opening, labels the prediction and refreshes it without a pan', async () => {
+describe('CI-7 satellite passes and official warnings (F15, V2-B3)', () => {
+  it('fetches on opening, labels the prediction and refreshes both sections without a pan', async () => {
     const world = createWorldClock();
     const origin = await startOrigin({
       clock: world.now,
@@ -95,6 +95,9 @@ describe('CI-7 satellite passes (F15)', () => {
 
     const passesUrl = DEFAULT_CONFIG.passesUrlTemplate ?? '';
     const askedForPasses = () => origin.requests.some((request) => request.path === passesUrl);
+    const warningsCount = () =>
+      origin.requests.filter((request) => request.path === DEFAULT_CONFIG.meteoalarmUrl).length;
+    expect(warningsCount()).toBe(0);
     expect(askedForPasses()).toBe(false);
     expect(await page.page.$(SECTION)).toBeNull();
 
@@ -125,14 +128,18 @@ describe('CI-7 satellite passes (F15)', () => {
     // Keep the panel open and the map still. One real UI tick must refresh the
     // prediction once the clock passes the server's ten-minute bucket.
     const count = () => origin.requests.filter((request) => request.path === passesUrl).length;
+    await page.page.waitForSelector(PANEL + ' .meteoalarm-list', { timeout: 5000 });
+    expect(warningsCount()).toBe(1);
     expect(count()).toBe(1);
     world.advance(10 * 60 * 1000);
     await page.setClockOffset(world.offsetMs());
-    await until(() => count() >= 2, {
+    await until(() => count() >= 2 && warningsCount() >= 2, {
       timeoutMs: 45_000,
-      what: 'the open panel to refresh its prediction',
+      what: 'the open panel to refresh its prediction and official warnings',
     });
     await page.page.waitForSelector(SECTION + ' [data-platform]', { timeout: 5000 });
+    await page.page.waitForSelector(PANEL + ' .meteoalarm-list', { timeout: 5000 });
+    expect(warningsCount()).toBe(2);
     expect(count()).toBe(2);
 
     await expectQuietPage(page);

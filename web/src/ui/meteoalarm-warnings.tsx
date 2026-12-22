@@ -59,10 +59,13 @@ function MeteoalarmBody() {
   const url = config.meteoalarmUrl;
   const view = viewModule.value;
   useEffect(() => {
-    if (url === undefined) return;
-    if (view === null) requestView();
-    else ensureMeteoalarm({ load: view.load, now: () => clock.monotonicNow(), url });
-  }, [clock, url, view]);
+    if (url !== undefined && view === null) requestView();
+  }, [url, view]);
+  useEffect(() => {
+    if (url === undefined || view === null) return;
+    // Recheck the monotonic cache age on the open panel's existing clock tick.
+    ensureMeteoalarm({ load: view.load, now: () => clock.monotonicNow(), url });
+  }, [clock, url, view, now]);
   if (url === undefined || view === null) return null;
   return (
     <view.View

@@ -50,11 +50,28 @@ export async function fetchMeteoalarmDocument(
   url: string,
   fetchImpl: (url: string, init: RequestInit) => Promise<Response> = fetch,
 ): Promise<MeteoalarmDoc | null> {
+  const controller = new AbortController();
+  const { signal } = controller;
+  async function read(): Promise<MeteoalarmDoc | null> {
+    const response = await fetchImpl(url, { credentials: 'omit', signal });
+    if (!response.ok || signal.aborted) return null;
+    const body: unknown = await response.json();
+    return signal.aborted ? null : parseMeteoalarmDocument(body);
+  }
+  // Release the loading state even if the body reader ignores abort.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<null>((resolve) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      resolve(null);
+    }, 15_000);
+  });
   try {
-    const response = await fetchImpl(url, { credentials: 'omit' });
-    return response.ok ? parseMeteoalarmDocument(await response.json()) : null;
+    return await Promise.race([read(), deadline]);
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

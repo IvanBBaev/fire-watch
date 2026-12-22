@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import prerender from 'preact-iso/prerender';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_CONFIG } from '../core/config.js';
 import bg from '../core/i18n/bg.js';
@@ -67,12 +67,56 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   resetMeteoalarmForTest();
   setLayersPanelOpen(false);
   setMeteoalarmViewForTest(null);
 });
 
 describe('loadMeteoalarm', () => {
+  it.each(['headers', 'body'])(
+    'recovers after stalled %s without accepting a late answer',
+    async (stage) => {
+      vi.useFakeTimers();
+      let release!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const slow = vi.fn(async (_url: string, _init: RequestInit) => {
+        if (stage === 'headers') await pending;
+        const response = ok();
+        if (stage === 'body') {
+          vi.spyOn(response, 'json').mockImplementation(async () => {
+            await pending;
+            return JSON.parse(FIXTURE_TEXT) as unknown;
+          });
+        }
+        return response;
+      });
+      const deps = fakeDeps(ok);
+      const first = loadMeteoalarm({
+        ...deps,
+        load: (url) => view.fetchMeteoalarmDocument(url, slow),
+      });
+      await vi.advanceTimersByTimeAsync(14_999);
+      expect(meteoalarmStatus.peek().kind).toBe('loading');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(meteoalarmStatus.peek().kind).toBe('unavailable');
+      expect(slow.mock.calls[0]?.[1].credentials).toBe('omit');
+      expect(slow.mock.calls[0]?.[1].signal?.aborted).toBe(true);
+      await first;
+      deps.clockMs += METEOALARM_REFETCH_AFTER_MS;
+      ensureMeteoalarm(deps);
+      await vi.advanceTimersByTimeAsync(1);
+      const recovered = meteoalarmStatus.peek();
+      expect(recovered.kind).toBe('ready');
+      release();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(meteoalarmStatus.peek()).toBe(recovered);
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+
   it('asks for the document and holds it', async () => {
     const deps = fakeDeps(ok);
     await loadMeteoalarm(deps);
