@@ -13,7 +13,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { LatLon } from '../core/search/coordinates.js';
 import { parseCoordinates } from '../core/search/coordinates.js';
 import type { Place } from '../core/search/gazetteer.js';
-import { COORDINATE_ZOOM, MIN_QUERY_LENGTH, zoomForPlace } from '../core/search/gazetteer.js';
+import { COORDINATE_ZOOM, MIN_QUERY_LENGTH, zoomForPlace } from '../core/search/search-view.js';
 import { oblastName } from '../core/filter/oblasts.js';
 import { requestCamera } from './camera-request.js';
 import { useApp } from './context.js';

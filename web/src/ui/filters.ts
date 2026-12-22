@@ -22,8 +22,7 @@
 
 import { batch, effect, signal } from '@preact/signals';
 
-import type { OblastIndex } from '../core/filter/oblasts.js';
-import { createOblastIndex, isRegionsAsset } from '../core/filter/oblasts.js';
+import type { OblastIndex } from '../core/filter/oblast-index.js';
 import type { FilterSelection } from '../core/filter/filter-hash.js';
 import { parseFilterHash, withFilterHash } from '../core/filter/filter-hash.js';
 import type { SensitivityCriteria } from '../core/filter/sensitivity.js';
@@ -82,8 +81,8 @@ let regionLoad: Promise<void> | null = null;
 export function loadRegionIndex(fetchImpl: typeof fetch = fetch): Promise<void> {
   if (regionLoad !== null) return regionLoad;
   regionIndexState.value = 'loading';
-  regionLoad = readGeodata(oblastsUrl, fetchImpl)
-    .then((asset) => {
+  regionLoad = readGeodata(oblastsUrl, fetchImpl, import('../core/filter/oblast-index.js'))
+    .then(([asset, { createOblastIndex, isRegionsAsset }]) => {
       if (!isRegionsAsset(asset)) throw new Error('malformed oblasts asset');
       regionIndex.value = createOblastIndex(asset);
       regionIndexState.value = 'ready';

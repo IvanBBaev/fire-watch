@@ -28,8 +28,8 @@ import type { Browser, Page } from 'puppeteer-core';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { DEFAULT_CONFIG } from '../src/core/config.js';
-import { createOblastIndex, isRegionsAsset } from '../src/core/filter/oblasts.js';
-import type { OblastIndex } from '../src/core/filter/oblasts.js';
+import { createOblastIndex, isRegionsAsset } from '../src/core/filter/oblast-index.js';
+import type { OblastIndex } from '../src/core/filter/oblast-index.js';
 import { LOCALE_STORAGE_KEY } from '../src/core/i18n/locale.js';
 import EN from '../src/core/i18n/en.js';
 import { ageWindowHours } from '../src/core/time/age-filter.js';

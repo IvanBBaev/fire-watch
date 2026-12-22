@@ -2,15 +2,8 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import type { RegionsAsset } from './oblasts.js';
-import {
-  createOblastIndex,
-  isRegionsAsset,
-  oblastIso,
-  oblastName,
-  oblastsByName,
-  parseOblast,
-} from './oblasts.js';
+import { createOblastIndex, isRegionsAsset, type RegionsAsset } from './oblast-index.js';
+import { oblastIso, oblastName, oblastsByName, parseOblast } from './oblasts.js';
 
 describe('oblast names', () => {
   it('names all 28 in both languages', () => {

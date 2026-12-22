@@ -100,6 +100,9 @@ export const LAZY_ROLES: readonly { readonly role: LazyRole; readonly src: RegEx
   // first-render nor the map path, so charged to no budget; listed by name for the same
   // reason a page is.
   { role: 'action', src: /^src\/ui\/export\/run-export\.ts$/ },
+  // The F12 index builders load alongside their JSON only on search focus or region selection.
+  { role: 'data', src: /^src\/core\/filter\/oblast-index\.ts$/ },
+  { role: 'data', src: /^src\/core\/search\/gazetteer\.ts$/ },
   // V2-F1: the code that reads an on-demand data file, imported together with it on the
   // reader's action (event detail, a Layers toggle) and never on the first-render or map
   // path. Charged to no budget, like the file it reads (`ON_DEMAND_DATA`); listed by name.

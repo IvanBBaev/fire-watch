@@ -8,6 +8,7 @@
  */
 
 import { isOblastNumber } from '../filter/oblasts.js';
+import { MIN_QUERY_LENGTH } from './search-view.js';
 import { foldName, transliterate } from './transliterate.js';
 
 /** `[name, latE3, lonE3, oblast (ISO number, 0 = none), rank, latinAlias?]`. */
@@ -43,9 +44,6 @@ export interface Gazetteer {
   readonly places: readonly Place[];
   search(query: string, limit?: number): readonly Place[];
 }
-
-/** Shorter queries match half the country; the box asks for one more letter instead. */
-export const MIN_QUERY_LENGTH = 2;
 
 function nonBlank(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
@@ -142,17 +140,3 @@ function matchScore(key: string, q: string): number {
   if (q.length >= 3 && key.includes(q)) return 3;
   return Infinity;
 }
-
-/**
- * Zoom for flying to a place: a village needs a closer look than the capital. At these
- * levels the settlement fills a phone screen without the fire dots around it vanishing
- * off the edges.
- */
-export function zoomForPlace(place: Place): number {
-  if (place.rank === 0) return 11;
-  if (place.rank <= 2) return 12;
-  return 13;
-}
-
-/** Zoom for flying to typed coordinates — about a village's width. */
-export const COORDINATE_ZOOM = 12;

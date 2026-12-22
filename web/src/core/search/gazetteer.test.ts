@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import type { GazetteerAsset } from './gazetteer.js';
-import { createGazetteer, isGazetteerAsset, zoomForPlace } from './gazetteer.js';
+import { createGazetteer, isGazetteerAsset } from './gazetteer.js';
+import { zoomForPlace } from './search-view.js';
 
 const ASSET: GazetteerAsset = {
   v: 1,

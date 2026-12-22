@@ -31,6 +31,28 @@ async function loader(kind: 'settlements' | 'regions') {
   };
 }
 
+it('aborts the asset request if the index module fails to load', async () => {
+  const { readGeodata } = await import('./geodata.js');
+  const stalled = vi.fn<typeof fetch>(() => new Promise<Response>(() => undefined));
+  const unavailable = Promise.reject(new Error('missing module'));
+  await expect(readGeodata('/data.json', stalled, unavailable)).rejects.toThrow('missing module');
+  expect(stalled.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('bounds a stalled index module even after the asset has arrived', async () => {
+  const { readGeodata } = await import('./geodata.js');
+  const pending = readGeodata(
+    '/data.json',
+    () => Promise.resolve(Response.json({})),
+    new Promise<never>(() => undefined),
+  );
+  const result = expect(pending).rejects.toThrow('timed out');
+  await vi.advanceTimersByTimeAsync(15_000);
+  await result;
+  expect(vi.getTimerCount()).toBe(0);
+});
+
 describe.each(['settlements', 'regions'] as const)('%s asset', (kind) => {
   it.each(['headers', 'body'])(
     'retries after stalled %s and ignores a late completion',

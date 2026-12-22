@@ -53,7 +53,7 @@ describe('CI-12 bundle budgets (ADR-005 D3)', () => {
     expect(report.errors).toStrictEqual([]);
   });
 
-  it('keeps account, staff and satellite panel code off the critical path', () => {
+  it('keeps account, staff, satellite panel and geodata index code off the critical path', () => {
     const critical = report.measurements.find((m) => m.budget === 'criticalPath');
     expect(critical).toBeDefined();
     // Read Vite's source maps so the check follows modules across chunk renames.
@@ -66,6 +66,9 @@ describe('CI-12 bundle budgets (ADR-005 D3)', () => {
     for (const module of [
       '/contracts/dist/curated-statement.js',
       '/contracts/dist/problem-codes.js',
+      '/src/core/filter/oblast-index.ts',
+      '/src/core/search/gazetteer.ts',
+      '/src/core/search/transliterate.ts',
       '/src/core/passes.ts',
       '/src/core/pass-cloud.ts',
       '/src/ui/pass-cloud.tsx',
