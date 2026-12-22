@@ -18,6 +18,7 @@
 
 import type { RenderContext } from '@fire-watch/contracts';
 
+import { readDetectionRows } from '../event-detections.js';
 import type { Messages } from '../i18n/messages.js';
 import type { FireEvent, Locale } from '../types.js';
 import { exportAttribution } from './attribution.js';
@@ -128,59 +129,26 @@ export interface ExportDetection {
   readonly trackKm: number | null;
 }
 
-function finiteOrNull(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
-
-function detectionOf(feature: unknown): ExportDetection | null {
-  if (typeof feature !== 'object' || feature === null) return null;
-  const record = feature as Record<string, unknown>;
-  const properties = record['properties'];
-  const geometry = record['geometry'];
-  if (typeof properties !== 'object' || properties === null) return null;
-  if (typeof geometry !== 'object' || geometry === null) return null;
-  const props = properties as Record<string, unknown>;
-  const geom = geometry as Record<string, unknown>;
-  const uid = props['uid'];
-  const sourceId = props['source_id'];
-  const observed = props['observed_at'];
-  if (typeof uid !== 'string' || typeof sourceId !== 'string' || typeof observed !== 'string') {
-    return null;
-  }
-  const observedAt = normaliseIso(observed);
-  const coordinates = geom['coordinates'];
-  if (observedAt === null || geom['type'] !== 'Point' || !Array.isArray(coordinates)) return null;
-  const [lon, lat] = coordinates as unknown[];
-  if (typeof lon !== 'number' || typeof lat !== 'number') return null;
-  if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) {
-    return null;
-  }
-  const frp = finiteOrNull(props['frp_mw']);
-  return {
-    uid,
-    lon,
-    lat,
-    observedAt,
-    sourceId,
-    frpMw: frp !== null && frp >= 0 ? frp : null,
-    scanKm: finiteOrNull(props['scan_km']),
-    trackKm: finiteOrNull(props['track_km']),
-  };
-}
-
 /**
  * An event's detections file → rows, oldest first (then by uid, so the order is stable).
  * A row without a usable point or time is dropped, never repaired — the export carries
  * only what the file actually says.
  */
 export function parseExportDetections(input: unknown): ExportDetection[] {
-  if (typeof input !== 'object' || input === null) return [];
-  const features = (input as Record<string, unknown>)['features'];
-  if (!Array.isArray(features)) return [];
   const rows: ExportDetection[] = [];
-  for (const feature of features as unknown[]) {
-    const row = detectionOf(feature);
-    if (row !== null) rows.push(row);
+  for (const { uid, sourceId, observedMs, position, scanKm, trackKm, frpMw } of readDetectionRows(
+    input,
+  )) {
+    if (position !== null)
+      rows.push({
+        uid,
+        sourceId,
+        observedAt: isoUtc(observedMs),
+        ...position,
+        scanKm,
+        trackKm,
+        frpMw,
+      });
   }
   return rows.sort(
     (a, b) =>

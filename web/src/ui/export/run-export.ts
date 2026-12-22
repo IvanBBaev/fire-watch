@@ -59,6 +59,7 @@ export async function buildExportDocument(
   if (!isEventDetections(body, request.event.id))
     throw new Error('invalid detections document for this event');
   const detections = parseExportDetections(body);
+  if (detections.length === 0) throw new Error('no usable detections for export');
   return {
     document: detectionsDocument(request.event, detections, context),
     stem: `${request.event.id}-detections`,

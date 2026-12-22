@@ -12,6 +12,7 @@
 
 import type { LifecycleState, ScoreBucket } from '@fire-watch/contracts';
 
+import { readDetectionRows } from '../core/event-detections.js';
 import type { LinearRing } from '../core/geo/footprint.js';
 import { footprintRing, resolveFootprintKm } from '../core/geo/footprint.js';
 import { isWithinCutoff } from '../core/time/age-filter.js';
@@ -208,71 +209,12 @@ export function buildDetectionCellsCollection(
   return { type: 'FeatureCollection', features };
 }
 
-function readString(record: Record<string, unknown>, key: string): string | null {
-  const value = record[key];
-  return typeof value === 'string' ? value : null;
-}
-
-/**
- * An optional numeric wire field. Absent, null and non-numeric all collapse to `null`,
- * which is the value the nadir substitution keys on — a missing footprint is an ordinary
- * state of the data, not a malformed feature, so it must never cost us the detection.
- */
-function readOptionalNumber(record: Record<string, unknown>, key: string): number | null {
-  const value = record[key];
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
-
-function parseDetectionFeature(feature: unknown): Detection | null {
-  if (typeof feature !== 'object' || feature === null) return null;
-  const record = feature as Record<string, unknown>;
-
-  const geometry = record['geometry'];
-  if (typeof geometry !== 'object' || geometry === null) return null;
-  const geometryRecord = geometry as Record<string, unknown>;
-  if (geometryRecord['type'] !== 'Point') return null;
-  const coordinates = geometryRecord['coordinates'];
-  if (!Array.isArray(coordinates) || coordinates.length < 2) return null;
-  const lon: unknown = coordinates[0];
-  const lat: unknown = coordinates[1];
-  if (typeof lon !== 'number' || !Number.isFinite(lon)) return null;
-  if (typeof lat !== 'number' || !Number.isFinite(lat)) return null;
-
-  const properties = record['properties'];
-  if (typeof properties !== 'object' || properties === null) return null;
-  const propertiesRecord = properties as Record<string, unknown>;
-  const uid = readString(propertiesRecord, 'uid');
-  const observedAt = readString(propertiesRecord, 'observed_at');
-  const sourceId = readString(propertiesRecord, 'source_id');
-  if (uid === null || observedAt === null || sourceId === null) return null;
-
-  return {
-    uid,
-    lon,
-    lat,
-    observedAt,
-    sourceId,
-    scanKm: readOptionalNumber(propertiesRecord, 'scan_km'),
-    trackKm: readOptionalNumber(propertiesRecord, 'track_km'),
-  };
-}
-
-/**
- * Guard the wire GeoJSON of a per-event detections file
- * (`/fixtures/detections/<public-id>.json`: snake_case `uid`/`observed_at`/`source_id`, with
- * optional `scan_km`/`track_km`) into flat `Detection`s. Tolerant by feature: a malformed
- * feature is skipped, a
- * malformed document yields an empty list — detection detail is an inspection aid and
- * must never take the map down.
- */
+// Map dots and footprints need a usable pixel centre.
 export function parseDetectionsGeoJson(input: unknown): Detection[] {
-  if (typeof input !== 'object' || input === null) return [];
-  const features = (input as Record<string, unknown>)['features'];
-  if (!Array.isArray(features)) return [];
   const detections: Detection[] = [];
-  for (const feature of features) {
-    const detection = parseDetectionFeature(feature);
-    if (detection !== null) detections.push(detection);
+  for (const { uid, sourceId, observedAt, position, scanKm, trackKm } of readDetectionRows(input)) {
+    if (position !== null)
+      detections.push({ uid, sourceId, observedAt, ...position, scanKm, trackKm });
   }
   return detections;
 }

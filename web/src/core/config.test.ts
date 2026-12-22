@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { parseDetectionsGeoJson } from '../map/geojson.js';
 import { parseDetectionDetail } from '../ui/event/detection-detail.js';
 import { isEventDetections } from './event-detections.js';
+import { parseExportDetections } from './export/records.js';
 import { activeBasemap } from './basemap.js';
 import {
   DEFAULT_CONFIG,
@@ -169,6 +170,66 @@ describe('the live detections route body', () => {
     ]) {
       expect(isEventDetections({ ...ROUTE_BODY, ...override }, id)).toBe(false);
     }
+  });
+
+  it.each([
+    { uid: ' ' },
+    { source_id: '' },
+    { observed_at: 'unknown' },
+    { observed_at: '2026-02-30T00:00:00Z' },
+    { observed_at: '2026-08-05T03:01:00' },
+    { observed_at: '2026-08-05' },
+  ])('skips invalid detection properties %o consistently', (override) => {
+    const first = ROUTE_BODY.features[0]!;
+    const copy = {
+      features: [
+        { ...first, properties: { ...first.properties, ...override } },
+        ROUTE_BODY.features[1],
+      ],
+    };
+    for (const rows of [
+      parseDetectionsGeoJson(copy),
+      parseDetectionDetail(copy),
+      parseExportDetections(copy),
+    ]) {
+      expect(rows.map((row) => row.uid)).toEqual([ROUTE_BODY.features[1]!.properties.uid]);
+    }
+  });
+
+  it.each([
+    [181, 42],
+    [25, -91],
+  ])('does not draw or export an invalid pixel centre %s, %s', (lon, lat) => {
+    const feature = ROUTE_BODY.features[1]!;
+    const copy = {
+      features: [{ ...feature, geometry: { type: 'Point', coordinates: [lon, lat] } }],
+    };
+    expect(parseDetectionsGeoJson(copy)).toEqual([]);
+    expect(parseExportDetections(copy)).toEqual([]);
+    expect(parseDetectionDetail(copy)).toMatchObject([{ position: null, frpMw: 9.8 }]);
+  });
+
+  it('keeps a valid zero power and discards nonpositive footprint lengths', () => {
+    const first = ROUTE_BODY.features[0]!;
+    const copy = {
+      features: [
+        {
+          ...first,
+          properties: {
+            ...first.properties,
+            frp_mw: 0,
+            scan_km: -2,
+            track_km: 0,
+            observed_at: '2024-02-29T01:00:00+02:00',
+          },
+        },
+      ],
+    };
+    expect(parseDetectionsGeoJson(copy)).toMatchObject([{ scanKm: null, trackKm: null }]);
+    expect(parseExportDetections(copy)).toMatchObject([
+      { frpMw: 0, observedAt: '2024-02-28T23:00:00Z', scanKm: null, trackKm: null },
+    ]);
+    expect(parseDetectionDetail(copy)).toMatchObject([{ frpMw: 0 }]);
   });
 
   it('parses into map detections, every member kept', () => {

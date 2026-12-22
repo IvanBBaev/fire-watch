@@ -16,7 +16,10 @@
  * no position, so it can never be counted as near a heat source.
  */
 
+import { readDetectionRows, type DetectionPosition } from '../../core/event-detections.js';
 import { sensorOrder } from './sensors.js';
+
+export type { DetectionPosition } from '../../core/event-detections.js';
 
 export interface DetailDetection {
   readonly uid: string;
@@ -27,11 +30,6 @@ export interface DetailDetection {
   readonly frpMw: number | null;
   /** The pixel centre; `null` when the feature carries no finite Point geometry. */
   readonly position: DetectionPosition | null;
-}
-
-export interface DetectionPosition {
-  readonly lon: number;
-  readonly lat: number;
 }
 
 /** One pass of one sensor over the event: every detection it made at one instant. */
@@ -74,46 +72,16 @@ export interface DetectionSummary {
 
 /** The detections file → typed rows. Malformed rows are dropped, never repaired. */
 export function parseDetectionDetail(input: unknown): DetailDetection[] {
-  if (typeof input !== 'object' || input === null) return [];
-  const features = (input as Record<string, unknown>)['features'];
-  if (!Array.isArray(features)) return [];
-  const rows: DetailDetection[] = [];
-  for (const feature of features as unknown[]) {
-    const row = parseRow(feature);
-    if (row !== null) rows.push(row);
-  }
-  return rows;
-}
-
-function parseRow(feature: unknown): DetailDetection | null {
-  if (typeof feature !== 'object' || feature === null) return null;
-  const properties = (feature as Record<string, unknown>)['properties'];
-  if (typeof properties !== 'object' || properties === null) return null;
-  const record = properties as Record<string, unknown>;
-  const uid = record['uid'];
-  const observedAt = record['observed_at'];
-  const sourceId = record['source_id'];
-  if (typeof uid !== 'string' || typeof observedAt !== 'string' || typeof sourceId !== 'string') {
-    return null;
-  }
-  const observedMs = Date.parse(observedAt);
-  if (!Number.isFinite(observedMs)) return null;
-  const frp = record['frp_mw'];
-  const frpMw = typeof frp === 'number' && Number.isFinite(frp) && frp >= 0 ? frp : null;
-  return { uid, observedAt, observedMs, sourceId, frpMw, position: pointOf(feature) };
-}
-
-function pointOf(feature: object): DetectionPosition | null {
-  const geometry = (feature as Record<string, unknown>)['geometry'];
-  if (typeof geometry !== 'object' || geometry === null) return null;
-  const record = geometry as Record<string, unknown>;
-  const coordinates = record['coordinates'];
-  if (record['type'] !== 'Point' || !Array.isArray(coordinates)) return null;
-  const [lon, lat] = coordinates as unknown[];
-  if (typeof lon !== 'number' || typeof lat !== 'number') return null;
-  if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lat) > 90) return null;
-  if (Math.abs(lon) > 180) return null;
-  return { lon, lat };
+  return readDetectionRows(input).map(
+    ({ uid, sourceId, observedAt, observedMs, position, frpMw }) => ({
+      uid,
+      sourceId,
+      observedAt,
+      observedMs,
+      position,
+      frpMw,
+    }),
+  );
 }
 
 const byTimeThenSensor = (a: Overpass, b: Overpass): number =>

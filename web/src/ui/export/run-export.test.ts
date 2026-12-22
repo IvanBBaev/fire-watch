@@ -88,6 +88,27 @@ describe('buildExportDocument', () => {
     ).rejects.toThrow();
   });
 
+  it('rejects a matching download with no usable positions', async () => {
+    await expect(
+      buildExportDocument({ kind: 'detections', event: EVENT, url: '/x' }, CONTEXT, () =>
+        Promise.resolve({
+          type: 'FeatureCollection',
+          event_id: EVENT.id,
+          features: [
+            {
+              geometry: null,
+              properties: {
+                uid: 'p',
+                observed_at: '2026-08-09T11:14:00Z',
+                source_id: 'firms:viirs:noaa20',
+              },
+            },
+          ],
+        }),
+      ),
+    ).rejects.toThrow();
+  });
+
   it('fails rather than export an empty file when the detections cannot be read', async () => {
     await expect(
       buildExportDocument({ kind: 'detections', event: EVENT, url: null }, CONTEXT),
