@@ -282,7 +282,8 @@ export function createFwiForecastService(options: FwiForecastServiceOptions): Fw
         }
         cache.delete(key);
       }
-      const pending = inFlight.get(key);
+      const flightKey = `${today}/${key}`;
+      const pending = inFlight.get(flightKey);
       if (pending !== undefined) return pending;
 
       if (now - windowStart >= windowMs) {
@@ -296,14 +297,17 @@ export function createFwiForecastService(options: FwiForecastServiceOptions): Fw
 
       const promise = lookupFwiForecast(options.client, options.clock, point)
         .then((lookup) => {
+          // A slow response from yesterday must not evict today's forecast.
+          const storedAt = options.clock.now();
+          if (effisUtcDate(storedAt) !== today) return lookup;
           if (cache.size >= maxEntries) cache.clear();
-          cache.set(key, { storedAt: options.clock.now(), baseDate: today, lookup });
+          cache.set(key, { storedAt, baseDate: today, lookup });
           return lookup;
         })
         .finally(() => {
-          inFlight.delete(key);
+          inFlight.delete(flightKey);
         });
-      inFlight.set(key, promise);
+      inFlight.set(flightKey, promise);
       return promise;
     },
   };

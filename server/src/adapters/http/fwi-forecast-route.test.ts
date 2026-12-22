@@ -19,6 +19,7 @@ import {
 function app(options: { fail?: boolean; rateLimit?: { limit: number; windowMs: number } } = {}): {
   app: FastifyInstance;
   calls: () => number;
+  clock: VirtualClock;
 } {
   let calls = 0;
   const client: FwiPointClient = {
@@ -36,7 +37,7 @@ function app(options: { fail?: boolean; rateLimit?: { limit: number; windowMs: n
     clock,
     rateLimit: options.rateLimit,
   });
-  return { app: server, calls: () => calls };
+  return { app: server, calls: () => calls, clock };
 }
 
 describe('GET /api/v1/fwi-forecast/:lat/:lon', () => {
@@ -67,6 +68,25 @@ describe('GET /api/v1/fwi-forecast/:lat/:lon', () => {
     });
     expect(second.statusCode).toBe(304);
     expect(calls()).toBe(10);
+  });
+
+  it('bounds cache freshness and revalidation by UTC midnight', async () => {
+    const { app: server, clock, calls } = app();
+    const url = '/api/v1/fwi-forecast/42.7/23.3';
+    clock.set('2026-10-24T23:59:50.250Z');
+    const first = await server.inject({ url });
+    expect(first.headers['cache-control']).toBe('public, max-age=9, must-revalidate');
+    const headers = { 'if-none-match': String(first.headers['etag']) };
+    clock.advanceMs(9000);
+    const same = await server.inject({ url, headers });
+    expect(same.statusCode).toBe(304);
+    expect(same.headers['cache-control']).toBe('public, max-age=0, must-revalidate');
+    clock.advanceMs(750);
+    const next = await server.inject({ url, headers });
+    expect(next.statusCode).toBe(200);
+    expect(next.json<FwiForecastResponse>().base_date).toBe('2026-10-25');
+    expect(next.headers['cache-control']).toBe(FWI_FORECAST_CACHE_CONTROL);
+    expect(calls()).toBe(20);
   });
 
   it('refuses an unsnapped point, a point outside the box and a query string', async () => {

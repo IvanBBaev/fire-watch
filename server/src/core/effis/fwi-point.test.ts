@@ -182,6 +182,38 @@ describe('createFwiForecastService', () => {
     });
   });
 
+  it('keeps in-flight requests on their own UTC date across midnight', async () => {
+    const client = fakeClient();
+    const clock = new VirtualClock('2026-10-24T23:59:59Z');
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const service = createFwiForecastService({
+      client: {
+        async fetchPoint(request) {
+          if (request.query['TIME'] === '2026-10-24') await wait;
+          return client.fetchPoint(request);
+        },
+      },
+      clock,
+      upstreamBudget: 2,
+    });
+    const old = service.lookup(SOFIA);
+    clock.advanceMs(1000);
+    const current = service.lookup(SOFIA);
+    const shared = service.lookup(SOFIA);
+    expect(current).not.toBe(old);
+    const after = await current;
+    release();
+    const before = await old;
+    expect(before.ok && before.body.base_date).toBe('2026-10-24');
+    expect(after.ok && after.body.base_date).toBe('2026-10-25');
+    expect(await shared).toBe(after);
+    expect(await service.lookup(SOFIA)).toBe(after);
+    expect(client.calls).toHaveLength(20);
+  });
+
   it('never carries an answer past its UTC day', async () => {
     const client = fakeClient();
     const clock = new VirtualClock('2026-10-24T23:50:00Z');

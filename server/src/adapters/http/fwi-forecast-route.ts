@@ -12,13 +12,13 @@
  *   * **Bounded upstream cost.** The service caches a point for an hour, shares one
  *     in-flight lookup, and spends a global hourly budget; past it the answer is a 503.
  *   * **Its own per-IP limit**, keyed on the edge-owned header.
- *   * **Edge-cacheable** for ten minutes, with an `ETag` from the served bytes.
+ *   * **Edge-cacheable** for up to ten minutes or until UTC midnight, with an `ETag` from the served bytes.
  */
 
 import { createHash } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 
-import { creditSource, CREDITS, renderCredit } from '@fire-watch/contracts';
+import { creditSource, CREDITS, renderCredit, utcDayStartMs } from '@fire-watch/contracts';
 
 import { POLLING_BBOX, type BoundingBox } from '../../core/config/polling-bbox.js';
 import {
@@ -37,7 +37,14 @@ import { matchesIfNoneMatch } from './snapshot-route.js';
 /** Named because two places must agree on it: the route and the probe hook's exemption. */
 export const FWI_FORECAST_PATH = '/api/v1/fwi-forecast/:lat/:lon';
 
-export const FWI_FORECAST_CACHE_CONTROL = 'public, max-age=600';
+const MAX_AGE_SECONDS = 600;
+const DAY_MS = 86_400_000;
+
+function cacheControl(seconds: number): string {
+  return `public, max-age=${String(seconds)}, must-revalidate`;
+}
+
+export const FWI_FORECAST_CACHE_CONTROL = cacheControl(MAX_AGE_SECONDS);
 
 /** A reader taps a handful of points; thirty a minute is a script. */
 export const DEFAULT_FWI_FORECAST_RATE_LIMIT = 30;
@@ -131,7 +138,13 @@ export function registerFwiForecastRoute(app: FastifyInstance, deps: FwiForecast
           .digest('hex')
           .slice(0, 32)}"`;
         reply.header('etag', etag);
-        reply.header('cache-control', FWI_FORECAST_CACHE_CONTROL);
+        const start = utcDayStartMs(response.base_date);
+        const seconds =
+          start === null ? 0 : Math.max(0, Math.floor((start + DAY_MS - deps.clock.now()) / 1000));
+        reply.header(
+          'cache-control',
+          seconds >= MAX_AGE_SECONDS ? FWI_FORECAST_CACHE_CONTROL : cacheControl(seconds),
+        );
         reply.header('access-control-expose-headers', 'etag');
         reply.header('x-content-type-options', 'nosniff');
         if (matchesIfNoneMatch(request.headers['if-none-match'], etag)) {
