@@ -522,8 +522,15 @@ export function parseWindDocument(text: string): WindDocument | null {
   for (const step of steps as unknown[]) {
     if (!isRecord(step)) return null;
     if (!matchesWindStep(runMs, step['step_hours'], step['valid_at'])) return null;
-    if (!isNumberArray(step['speed_ms'], cells)) return null;
-    if (!isNumberArray(step['direction_from_deg'], cells)) return null;
+    if (!isWindArray(step['speed_ms'], cells, (speed) => speed >= 0)) return null;
+    if (
+      !isWindArray(
+        step['direction_from_deg'],
+        cells,
+        (degrees) => Number.isInteger(degrees) && degrees >= 0 && degrees < 360,
+      )
+    )
+      return null;
   }
   return value as unknown as WindDocument;
 }
@@ -532,11 +539,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isNumberArray(value: unknown, length: number): boolean {
+function isWindArray(value: unknown, length: number, valid: (item: number) => boolean): boolean {
   return (
     Array.isArray(value) &&
     value.length === length &&
-    value.every((item) => typeof item === 'number' && Number.isFinite(item))
+    value.every((item) => typeof item === 'number' && Number.isFinite(item) && valid(item))
   );
 }
 

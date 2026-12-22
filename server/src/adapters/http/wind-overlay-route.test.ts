@@ -66,6 +66,18 @@ async function recordAndDerive(): Promise<void> {
   expect(result.outcome).toBe('written');
 }
 
+/** Exercise document validation independently of the sidecar check. */
+function rewriteForecast(change: (doc: WindDocument) => unknown): void {
+  const path = join(stateDir, WIND_CURRENT_PATH);
+  const doc = JSON.parse(readFileSync(path, 'utf8')) as WindDocument;
+  const body = JSON.stringify(change(doc));
+  writeFileSync(path, body);
+  writeFileSync(
+    join(stateDir, WIND_CURRENT_META_PATH),
+    JSON.stringify({ sha256: createHash('sha256').update(body).digest('hex') }),
+  );
+}
+
 function windApp(
   now: string,
   rateLimit?: { limit: number; windowMs: number },
@@ -168,15 +180,10 @@ describe('GET /overlays/wind/latest.json', () => {
 
   it('expires at the next midpoint even if the stored steps are out of order', async () => {
     await recordAndDerive();
-    const path = join(stateDir, WIND_CURRENT_PATH);
-    const doc = JSON.parse(readFileSync(path, 'utf8')) as WindDocument;
-    const later = { ...doc.steps[0], step_hours: 6, valid_at: '2026-09-30T06:00:00Z' };
-    const body = JSON.stringify({ ...doc, steps: [later, ...doc.steps] });
-    writeFileSync(path, body);
-    writeFileSync(
-      join(stateDir, WIND_CURRENT_META_PATH),
-      JSON.stringify({ sha256: createHash('sha256').update(body).digest('hex') }),
-    );
+    rewriteForecast((doc) => {
+      const later = { ...doc.steps[0], step_hours: 6, valid_at: '2026-09-30T06:00:00Z' };
+      return { ...doc, steps: [later, ...doc.steps] };
+    });
     const { app, clock } = windApp('2026-09-30T02:59:45Z');
     const first = await app.inject({ method: 'HEAD', url: WIND_OVERLAY_PATH });
     expect(first.headers['cache-control']).toBe('public, max-age=15, must-revalidate');
@@ -193,6 +200,24 @@ describe('GET /overlays/wind/latest.json', () => {
     expect(next.statusCode).toBe(200);
     expect(next.json<WindOverlayResponse>().step_hours).toBe(6);
     expect(next.headers['cache-control']).toBe(WIND_OVERLAY_CACHE_CONTROL);
+    await app.close();
+  });
+
+  it.each([
+    ['speed_ms', -0.1],
+    ['direction_from_deg', -1],
+    ['direction_from_deg', 360],
+    ['direction_from_deg', 1.5],
+  ] as const)('refuses %s = %s even with a matching sidecar', async (key, value) => {
+    await recordAndDerive();
+    rewriteForecast((doc) => ({
+      ...doc,
+      steps: doc.steps.map((step) => ({ ...step, [key]: [...step[key].slice(0, -1), value] })),
+    }));
+    const { app } = windApp('2026-09-30T02:00:00Z');
+    const response = await app.inject({ method: 'GET', url: WIND_OVERLAY_PATH });
+    expect(response.statusCode).toBe(503);
+    expect(response.headers['etag']).toBeUndefined();
     await app.close();
   });
 
