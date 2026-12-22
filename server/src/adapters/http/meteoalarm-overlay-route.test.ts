@@ -25,6 +25,8 @@ import {
 import {
   METEOALARM_CURRENT_META_PATH,
   METEOALARM_CURRENT_PATH,
+  METEOALARM_MAX_STALENESS_MS,
+  type MeteoalarmDocument,
 } from '../../core/meteoalarm/meteoalarm-document.js';
 import { createMeteoalarmRefresh } from '../../core/meteoalarm/meteoalarm-refresh.js';
 import { MemoryFeedStatus } from '../../core/passes/__fixtures__/memory-feed-status.js';
@@ -79,16 +81,17 @@ async function poll(): Promise<void> {
 function meteoalarmApp(
   nowMs: number,
   rateLimit?: { limit: number; windowMs: number },
-): { app: FastifyInstance; problems: ProblemLogEntry[] } {
+): { app: FastifyInstance; problems: ProblemLogEntry[]; clock: VirtualClock } {
   const problems: ProblemLogEntry[] = [];
   const app = Fastify();
+  const clock = new VirtualClock(nowMs);
   registerMeteoalarmOverlayRoute(app, {
     stateDir,
-    clock: new VirtualClock(nowMs),
+    clock,
     onProblem: (entry) => problems.push(entry),
     rateLimit,
   });
-  return { app, problems };
+  return { app, problems, clock };
 }
 
 const MINUTE = 60_000;
@@ -125,6 +128,52 @@ describe('GET /overlays/meteoalarm/warnings.json', () => {
     expect(body.attribution[0]?.text).toContain(
       assertedText(credit, { year: 2026, productName: PRODUCT_NAME }),
     );
+    await app.close();
+  });
+
+  it('expires the cache at the first warning expiry and revalidates the remaining list', async () => {
+    await poll();
+    const store = createFsPayloadStore(stateDir);
+    const doc = JSON.parse(
+      readFileSync(join(stateDir, METEOALARM_CURRENT_PATH), 'utf8'),
+    ) as MeteoalarmDocument;
+    const expires = new Date(SYNTHETIC_NOW_MS + 12500).toISOString();
+    const warnings = doc.warnings.map((w) => (w.kind === 'forest-fire' ? { ...w, expires } : w));
+    const written = await store.writeText(
+      METEOALARM_CURRENT_PATH,
+      JSON.stringify({ ...doc, warnings }),
+    );
+    await store.writeText(METEOALARM_CURRENT_META_PATH, JSON.stringify({ sha256: written.sha256 }));
+    const { app, clock } = meteoalarmApp(SYNTHETIC_NOW_MS);
+    const url = METEOALARM_OVERLAY_PATH;
+    const first = await app.inject({ url });
+    expect(first.headers['cache-control']).toBe('public, max-age=12, must-revalidate');
+    clock.advanceMs(12000);
+    const headers = { 'if-none-match': String(first.headers['etag']) };
+    const same = await app.inject({ url, headers });
+    expect(same.statusCode).toBe(304);
+    expect(same.headers['cache-control']).toBe('public, max-age=0, must-revalidate');
+    clock.advanceMs(500);
+    const next = await app.inject({ url, headers });
+    expect(next.statusCode).toBe(200);
+    expect(next.json<MeteoalarmOverlayResponse>().warnings.map((w) => w.kind)).toEqual([
+      'high-temperature',
+    ]);
+    expect(next.headers['cache-control']).toBe(METEOALARM_OVERLAY_CACHE_CONTROL);
+    await app.close();
+  });
+
+  it('never caches the list past the staleness deadline', async () => {
+    await poll();
+    const { app, clock } = meteoalarmApp(SYNTHETIC_NOW_MS + METEOALARM_MAX_STALENESS_MS - 3250);
+    const url = METEOALARM_OVERLAY_PATH;
+    const head = await app.inject({ method: 'HEAD', url });
+    expect(head.headers['cache-control']).toBe('public, max-age=3, must-revalidate');
+    clock.advanceMs(3251);
+    expect(
+      (await app.inject({ url, headers: { 'if-none-match': String(head.headers['etag']) } }))
+        .statusCode,
+    ).toBe(503);
     await app.close();
   });
 

@@ -14,8 +14,8 @@
  *     time — so a 304 cannot re-anchor what the reader is told.
  *   * **Bounded staleness.** A document older than `METEOALARM_MAX_STALENESS_MS` is a 503,
  *     never an empty list: "no warnings" must only ever mean "none in force".
- *   * **`ETag` from the served bytes**, and `Cache-Control: public, max-age=300`: the job
- *     polls every 15 minutes, so a five-minute edge TTL costs little and absorbs the reads.
+ *   * **`ETag` from the served bytes**, with up to five minutes of public caching.
+ *     Cached warnings expire at the first warning expiry or the poll staleness deadline.
  *   * **The MeteoAlarm credit** in `attribution`, rendered with the generation year.
  *   * **Integrity.** The document is hashed against its sidecar; a mismatch is retried once
  *     (the job renames document, then sidecar) and then refused with a 503.
@@ -40,6 +40,7 @@ import {
 } from '../../core/meteoalarm/meteoalarm-document.js';
 import { epochMsFromIso, type Clock } from '../../core/ports/clock.js';
 import { PRODUCT_NAME, type SnapshotAttribution } from '../../core/snapshot/snapshot-builder.js';
+import { freshnessCacheControl } from './freshness-cache.js';
 import { clientKey } from './client-key.js';
 import { createProblemHandler, ProblemError, type ProblemObserver } from './problem.js';
 import { matchesIfNoneMatch } from './snapshot-route.js';
@@ -47,7 +48,8 @@ import { matchesIfNoneMatch } from './snapshot-route.js';
 /** Named because two places must agree on it: the route and the probe hook's exemption. */
 export const METEOALARM_OVERLAY_PATH = '/overlays/meteoalarm/warnings.json';
 
-export const METEOALARM_OVERLAY_CACHE_CONTROL = 'public, max-age=300';
+const MAX_AGE_SECONDS = 300;
+export const METEOALARM_OVERLAY_CACHE_CONTROL = freshnessCacheControl(MAX_AGE_SECONDS);
 
 /** The panel fetches once per open and per refresh; sixty a minute is a loop. */
 export const DEFAULT_METEOALARM_RATE_LIMIT = 60;
@@ -111,7 +113,7 @@ export function registerMeteoalarmOverlayRoute(
         refuseQuery(request.query);
 
         const document = await readVerifiedDocument(root);
-        const selection = selectActiveWarnings(document, now);
+        const selection = selectActiveWarnings(document, deps.clock.now());
         if (!selection.ok) {
           throw new ProblemError({
             status: 503,
@@ -131,7 +133,8 @@ export function registerMeteoalarmOverlayRoute(
           .slice(0, 32)}"`;
 
         reply.header('etag', etag);
-        reply.header('cache-control', METEOALARM_OVERLAY_CACHE_CONTROL);
+        const remainingMs = selection.expiresAt - deps.clock.now();
+        reply.header('cache-control', freshnessCacheControl(MAX_AGE_SECONDS, remainingMs));
         reply.header(
           'last-modified',
           new Date(epochMsFromIso(response.generated_at)).toUTCString(),

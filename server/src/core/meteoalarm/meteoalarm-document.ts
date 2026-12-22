@@ -63,22 +63,28 @@ export interface MeteoalarmDocument {
 export type MeteoalarmOverlayBody = MeteoalarmDocument;
 
 export type MeteoalarmSelection =
-  | { readonly ok: true; readonly body: MeteoalarmOverlayBody }
+  | { readonly ok: true; readonly body: MeteoalarmOverlayBody; readonly expiresAt: EpochMs }
   | { readonly ok: false; readonly reason: 'stale' };
 
 export function selectActiveWarnings(
   document: MeteoalarmDocument,
   now: EpochMs,
 ): MeteoalarmSelection {
-  if (now - epochMsFromIso(document.generated_at) > METEOALARM_MAX_STALENESS_MS) {
+  let expiresAt = epochMsFromIso(document.generated_at) + METEOALARM_MAX_STALENESS_MS;
+  if (now > expiresAt) {
     return { ok: false, reason: 'stale' };
   }
-  const warnings = document.warnings
-    .filter((warning) => epochMsFromIso(warning.expires) > now)
-    .slice()
-    .sort(compareWarnings);
+  const warnings: MeteoalarmWarning[] = [];
+  for (const warning of document.warnings) {
+    const expiry = epochMsFromIso(warning.expires);
+    if (expiry <= now) continue;
+    warnings.push(warning);
+    expiresAt = Math.min(expiresAt, expiry);
+  }
+  warnings.sort(compareWarnings);
   return {
     ok: true,
+    expiresAt,
     body: {
       schema_version: document.schema_version,
       generated_at: document.generated_at,
