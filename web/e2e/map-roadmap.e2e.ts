@@ -285,12 +285,16 @@ describe('CI-7 map roadmap (F10–F13)', () => {
     await untilMapLayer(tab, 15_000, outlines, 'the live outline layer');
     const measure = 'button[aria-controls="fw-measure-panel"]';
     const nearest = '#fw-measure-panel input[value="nearest"]';
-    await tab.click(measure);
+    await tab.focus(measure);
+    await tab.keyboard.press('Enter');
     await tab.waitForSelector(nearest, { visible: true });
     await tab.click(nearest);
     await tab.click('#fw-measure-panel .measure-actions button');
     const liveResult = await text(tab, '#fw-measure-panel .measure-result');
     expect(await tab.$(nearest + ':checked:enabled')).not.toBeNull();
+    await tab.focus(nearest);
+    await tab.keyboard.press('Escape');
+    expect(await tab.$(measure + ':focus[aria-expanded="false"]')).not.toBeNull();
     await tab.click(toggle);
     const range = '#fw-playback-panel input[type="radio"]';
     await tab.waitForSelector(range, { visible: true });
@@ -312,8 +316,11 @@ describe('CI-7 map roadmap (F10–F13)', () => {
     await tab.waitForSelector(slider, { visible: true });
     expect(await tab.$(measure + '[aria-expanded="false"]')).not.toBeNull();
     expect(await tab.$eval(slider, (el) => el.getAttribute('aria-valuetext'))).toBe(time);
-    await tab.click(toggle);
-    expect(await tab.$(toggle + '[aria-expanded="false"][aria-pressed="true"]')).not.toBeNull();
+    await tab.focus(slider);
+    await tab.keyboard.press('Escape');
+    expect(
+      await tab.$(toggle + ':focus[aria-expanded="false"][aria-pressed="true"]'),
+    ).not.toBeNull();
     expect(time).toBeTruthy();
     expect(await text(tab, '.playback-strip')).toContain(time);
     expect(await tab.$('.playback-strip time[datetime]')).not.toBeNull();
@@ -327,6 +334,11 @@ describe('CI-7 map roadmap (F10–F13)', () => {
       },
       { timeoutMs: 10_000, what: 'replay without live outlines' },
     );
+    await tab.focus('#fw-layers-panel input:enabled');
+    await tab.keyboard.press('Escape');
+    expect(
+      await tab.$('button[aria-controls="fw-layers-panel"]:focus[aria-expanded="false"]'),
+    ).not.toBeNull();
     await tab.click('.playback-strip button');
     await until(
       async () => {

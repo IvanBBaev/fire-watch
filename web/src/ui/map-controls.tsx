@@ -57,7 +57,29 @@ export function MapControls({ onMove }: { readonly onMove: (camera: MapCamera) =
   }, [geolocator, messages]);
 
   return (
-    <div class="map-controls">
+    <div
+      class="map-controls"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+        // A native picker owns Escape while the reader is choosing a day.
+        if (event.target instanceof HTMLSelectElement) return;
+        const toggle = event.currentTarget.querySelector<HTMLButtonElement>(
+          '.map-controls-buttons button[aria-expanded="true"][aria-controls]',
+        );
+        if (!toggle) return;
+        const panel = document.getElementById(toggle.getAttribute('aria-controls') ?? '');
+        if (
+          event.target !== toggle &&
+          !(event.target instanceof Node && panel?.contains(event.target))
+        ) {
+          return;
+        }
+        event.preventDefault();
+        // Reuse the disclosure action so dismissing the scrubber keeps replay active.
+        toggle.click();
+        toggle.focus();
+      }}
+    >
       <div class="map-controls-buttons">
         <button
           type="button"
