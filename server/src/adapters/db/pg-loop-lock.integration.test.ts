@@ -68,6 +68,18 @@ describe.skipIf(!hasDocker)('worker loop locks', () => {
   let second: LoopLocks;
   let admin: Pool;
 
+  async function terminateHolder(key: number): Promise<void> {
+    // Without a timeout Postgres only confirms that the signal was sent.
+    // Wait for the session to exit before testing the standby's first attempt.
+    const { rows } = await admin.query<{ terminated: boolean }>(
+      `SELECT pg_terminate_backend(pid, 10000) AS terminated FROM pg_locks
+       WHERE locktype = 'advisory' AND classid = $1 AND objid = $2 AND objsubid = 2 AND granted
+         AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
+      [WORKER_LOOP_LOCK_CLASS, key],
+    );
+    expect(rows).toEqual([{ terminated: true }]);
+  }
+
   const workerLocks = (name: string): LoopLocks =>
     createPgLoopLocks(
       createPgPool({ databaseUrl, role: 'fire_watch_app', applicationName: name, max: 3 }),
@@ -157,12 +169,7 @@ describe.skipIf(!hasDocker)('worker loop locks', () => {
     const release = await acquireWorkerLock(pool, lost.open);
     try {
       expect(release).not.toBeNull();
-      const { rowCount } = await admin.query(
-        `SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory'
-         AND classid = $1 AND objid = $2 AND granted`,
-        [WORKER_LOOP_LOCK_CLASS, WORKER_START_KEY],
-      );
-      expect(rowCount).toBe(1);
+      await terminateHolder(WORKER_START_KEY);
       await lost.promise;
       const next = await acquireWorkerLock(pool, lost.open);
       expect(next).not.toBeNull();
@@ -236,29 +243,23 @@ describe.skipIf(!hasDocker)('worker loop locks', () => {
 
   it('gives the lock up with the session that held it, so a dead holder blocks nobody', async () => {
     const holding = gate();
-    let inside = false;
+    const inside = gate();
     const doomed = first.forLoop('alert_evaluation').runExclusive(async () => {
-      inside = true;
+      inside.open();
       await holding.promise;
     });
-    while (!inside) await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(
-      (await second.forLoop('alert_evaluation').runExclusive(() => Promise.resolve(1))).acquired,
-    ).toBe(false);
+    try {
+      // Fail immediately if the first worker exits without entering its cycle.
+      expect(await Promise.race([inside.promise, doomed])).toBeUndefined();
+      const standby = second.forLoop('alert_evaluation');
+      expect((await standby.runExclusive(() => Promise.resolve(1))).acquired).toBe(false);
 
-    // The holder's connection drops (an OOM kill, a network partition).
-    const { rowCount } = await admin.query(
-      `SELECT pg_terminate_backend(pid) FROM pg_locks
-       WHERE locktype = 'advisory' AND classid = $1 AND objid = $2 AND granted`,
-      [WORKER_LOOP_LOCK_CLASS, LOOP_LOCK_KEYS.alert_evaluation],
-    );
-    expect(rowCount).toBe(1);
-
-    expect(
-      (await second.forLoop('alert_evaluation').runExclusive(() => Promise.resolve(1))).acquired,
-    ).toBe(true);
-    holding.open();
-    // The dead holder's own cycle finishes; its unlock fails and the client is destroyed.
-    await doomed;
+      await terminateHolder(LOOP_LOCK_KEYS.alert_evaluation);
+      expect((await standby.runExclusive(() => Promise.resolve(1))).acquired).toBe(true);
+    } finally {
+      // Even a failed assertion must let the checked-out client return before pool.end().
+      holding.open();
+      await doomed;
+    }
   });
 });
