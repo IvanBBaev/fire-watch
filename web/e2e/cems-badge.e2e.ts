@@ -22,8 +22,8 @@ import { ONBOARDING_DONE_VALUE, ONBOARDING_STORAGE_KEY } from '../src/ui/logic/o
 import { launchBrowser } from './harness/browser.js';
 import { loadFixtureSnapshot } from './harness/fixture.js';
 import type { WireSnapshot } from './harness/fixture.js';
-import { startOrigin } from './harness/origin.js';
-import { openInstrumentedPage, until } from './harness/page.js';
+import { startOrigin, type HarnessOrigin } from './harness/origin.js';
+import { openInstrumentedPage } from './harness/page.js';
 import type { InstrumentedPage } from './harness/page.js';
 
 const DIST_DIR = fileURLToPath(new URL('../dist/', import.meta.url));
@@ -66,7 +66,7 @@ afterEach(async () => {
 
 async function openEventPage(
   eventId: string,
-): Promise<{ page: InstrumentedPage; listed: Promise<HTTPResponse> }> {
+): Promise<{ page: InstrumentedPage; origin: HarnessOrigin; listed: Promise<HTTPResponse> }> {
   const offsetMs = Date.parse(fixture.generated_at) - Date.now();
   const origin = await startOrigin({
     distDir: DIST_DIR,
@@ -88,7 +88,7 @@ async function openEventPage(
     { timeout: 15_000 },
   );
   await page.page.goto(`${origin.baseUrl}/event/${eventId}`, { waitUntil: 'load' });
-  return { page, listed };
+  return { page, origin, listed };
 }
 
 function expectQuietPage(page: InstrumentedPage): void {
@@ -120,16 +120,42 @@ describe('CI-7 Copernicus EMS badge (V2-E3)', () => {
     expectQuietPage(page);
   });
 
+  it('withdraws the old badge while the same event at new coordinates is checked', async () => {
+    const { page, origin, listed } = await openEventPage(MATCHED_EVENT_ID);
+    await listed;
+    await page.page.waitForSelector('.cems-badge a', { timeout: 15_000 });
+    const matched = fixture.features.find((f) => f.id === MATCHED_EVENT_ID);
+    const other = fixture.features.find((f) => f.id === OTHER_EVENT_ID);
+    if (!matched || !other) throw new Error('e2e: missing fixture events');
+
+    // Hold the next activation list until we have observed the loading state.
+    await page.page.evaluate(() => {
+      const original = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        if (input === '/fixtures/cems/activations.json') {
+          document.documentElement.dataset['pendingCems'] = 'true';
+          await new Promise<void>((resolve) => {
+            window.addEventListener('release-cems', () => resolve(), { once: true });
+          });
+        }
+        return original(input, init);
+      };
+    });
+    origin.snapshot.remove(MATCHED_EVENT_ID);
+    origin.snapshot.add({ ...matched, geometry: other.geometry });
+    await page.page.waitForSelector('[data-pending-cems]', { timeout: 15_000 });
+    expect(await page.page.$('.cems-badge')).toBeNull();
+    await page.page.evaluate(() => window.dispatchEvent(new Event('release-cems')));
+    await page.page.waitForSelector('[data-cems-state="unmatched"]', { timeout: 10_000 });
+    expect(await page.page.$('.cems-badge')).toBeNull();
+    expectQuietPage(page);
+  });
+
   it('shows no badge on an event no activation is about', async () => {
     const { page, listed } = await openEventPage(OTHER_EVENT_ID);
     const response = await listed;
     expect(response.ok()).toBe(true);
-    await page.page.waitForSelector('#event-timeline-title', { timeout: 15_000 });
-    // The answer is in; one more task turn lets a (wrong) badge render if it were going to.
-    await until(async () => (await page.page.$$('.lightning-context-note')).length > 0, {
-      timeoutMs: 10_000,
-      what: 'the event page settled',
-    });
+    await page.page.waitForSelector('[data-cems-state="unmatched"]', { timeout: 10_000 });
     expect(await page.page.$$('.cems-badge')).toHaveLength(0);
     expectQuietPage(page);
   });

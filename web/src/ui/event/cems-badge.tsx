@@ -46,31 +46,39 @@ export function CemsBadge({ url, event }: CemsBadgeProps) {
     key: string | null;
     activations: readonly CemsActivation[] | null;
   }>({ key: null, activations: null });
-  // A refetch per event, not per render: the list is small and cached for five minutes.
-  const key = `${url}#${event.id}`;
+  // Coordinates and observation times can change without a new event ID.
   const { lon, lat, firstObservedAt, lastObservedAt } = event;
+  const key = JSON.stringify([url, event.id, lon, lat, firstObservedAt, lastObservedAt]);
 
   useEffect(() => {
-    let cancelled = false;
-    fetch(url)
+    setState({ key, activations: null });
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timer = setTimeout(() => controller.abort(), 15_000);
+    fetch(url, { signal })
       .then(async (response) => (response.ok ? ((await response.json()) as unknown) : null))
       .then((body) => {
-        if (cancelled) return;
+        if (signal.aborted) return;
         setState({
           key,
           activations: cemsBadgeActivations(body, { lon, lat, firstObservedAt, lastObservedAt }),
         });
       })
       .catch(() => {
-        if (!cancelled) setState({ key, activations: null });
-      });
+        if (!signal.aborted) setState({ key, activations: null });
+      })
+      .finally(() => clearTimeout(timer));
     return () => {
-      cancelled = true;
+      clearTimeout(timer);
+      controller.abort();
     };
   }, [url, key, lon, lat, firstObservedAt, lastObservedAt]);
 
-  // Another event's answer must never show for a frame after a navigation.
+  // A new match must not inherit the previous badge, even for one frame.
   if (state.key !== key || state.activations === null) return null;
+  // Distinguish a completed check with no match from a pending or failed read
+  // without showing the reader a claim about whether Copernicus was activated.
+  if (state.activations.length === 0) return <span hidden data-cems-state="unmatched" />;
   return <CemsBadgeLinks activations={state.activations} t={messages.eventDetail} />;
 }
 
