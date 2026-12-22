@@ -45,40 +45,78 @@ export function loadReplayModule(): Promise<ReplayModule | null> {
 
 /** The browser seams the loader uses; swapped in tests. */
 export interface PlaybackLoaderDeps {
-  readonly fetch: (url: string) => Promise<Response>;
+  readonly fetch: (url: string, signal: AbortSignal) => Promise<Response>;
   /** `{range}` is replaced with the window (`config.historyUrlTemplate`). */
   readonly urlTemplate: string;
 }
 
 export const browserPlaybackLoader = (urlTemplate: string): PlaybackLoaderDeps => ({
-  fetch: (url) => fetch(url, { credentials: 'omit' }),
+  fetch: (url, signal) => fetch(url, { credentials: 'omit', signal }),
   urlTemplate,
 });
 
-/** Bumped by every load, so only the newest answer lands. */
-let loadGeneration = 0;
+let activeRead: AbortController | null = null;
+
+function cancelPlaybackRead(): void {
+  activeRead?.abort();
+  activeRead = null;
+}
 
 /** Fetch one window and land it; a later load, or a window no longer chosen, wins. */
 export async function loadPlayback(range: HistoryRange, deps: PlaybackLoaderDeps): Promise<void> {
-  loadGeneration += 1;
-  const generation = loadGeneration;
+  cancelPlaybackRead();
+  const controller = new AbortController();
+  activeRead = controller;
+  const { signal } = controller;
   playbackStatus.value = { kind: 'loading', range };
   const replay = await loadReplayModule();
+  if (activeRead !== controller) return;
+  if (playbackRange.peek() !== range) {
+    cancelPlaybackRead();
+    return;
+  }
+
+  // A stalled body must not keep the live map waiting for replay forever.
+  const timer = setTimeout(() => controller.abort(), 15_000);
+  const cancelled = new Promise<null>((resolve) => {
+    signal.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer);
+        resolve(null);
+      },
+      { once: true },
+    );
+  });
   const loaded =
-    replay === null ? null : await replay.fetchReplay(range, deps.fetch, deps.urlTemplate);
-  // A later load wins; an answer for a window no longer chosen is dropped.
-  if (generation !== loadGeneration) return;
+    replay === null
+      ? null
+      : await Promise.race([
+          replay.fetchReplay(range, (url) => deps.fetch(url, signal), deps.urlTemplate),
+          cancelled,
+        ]);
+  clearTimeout(timer);
+  if (activeRead !== controller) return;
+  activeRead = null;
   if (replay !== null && loaded !== null) replay.landReplay(range, loaded);
   else if (playbackRange.peek() === range) playbackStatus.value = { kind: 'unavailable', range };
 }
 
 /** Keep the chosen window loaded. Returns the disposer; the map pane runs it. */
 export function startPlaybackSync(deps: PlaybackLoaderDeps): () => void {
-  return effect(() => {
+  const stop = effect(() => {
     const range = playbackRange.value;
-    if (range === null || playbackStatus.value.kind !== 'idle') return;
-    void loadPlayback(range, deps);
+    if (range === null) {
+      cancelPlaybackRead();
+      return;
+    }
+    if (playbackStatus.value.kind === 'idle') void loadPlayback(range, deps);
   });
+  return () => {
+    stop();
+    cancelPlaybackRead();
+    if (playbackStatus.peek().kind === 'loading') playbackStatus.value = { kind: 'idle' };
+  };
 }
 
 /**

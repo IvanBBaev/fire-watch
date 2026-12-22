@@ -299,6 +299,13 @@ export function PlaybackReplayPanel() {
   const range = playbackRange.value;
   const body = playbackBody.value;
   const line = statusLine(playbackStatus.value, messages);
+  // A checked radio emits no change event on a second activation, and
+  // Space need not dispatch a click for a radio that is already checked.
+  const retry = (option: HistoryRange): boolean => {
+    if (range !== option || playbackStatus.peek().kind !== 'unavailable') return false;
+    startPlayback(option, pendingAtMs.peek());
+    return true;
+  };
 
   return (
     <>
@@ -311,6 +318,12 @@ export function PlaybackReplayPanel() {
               name="fw-playback-range"
               value={option}
               checked={range === option}
+              onKeyDown={(event) => {
+                if (event.key === ' ' && retry(option)) event.preventDefault();
+              }}
+              onClick={() => {
+                retry(option);
+              }}
               onChange={() => {
                 startPlayback(option);
               }}
