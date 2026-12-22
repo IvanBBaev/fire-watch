@@ -41,20 +41,25 @@ const EVENT: FireEvent = {
   nextPassWindow: null,
 };
 
-const READY = detailStateOf({
-  features: [
-    {
-      type: 'Feature',
-      geometry: { type: 'Point', coordinates: [23.32, 42.7] },
-      properties: {
-        uid: 'a',
-        observed_at: '2026-08-09T11:45:00Z',
-        source_id: 'firms:viirs:snpp',
-        frp_mw: 6.5,
+const READY = detailStateOf(
+  {
+    type: 'FeatureCollection',
+    event_id: EVENT.id,
+    features: [
+      {
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [23.32, 42.7] },
+        properties: {
+          uid: 'a',
+          observed_at: '2026-08-09T11:45:00Z',
+          source_id: 'firms:viirs:snpp',
+          frp_mw: 6.5,
+        },
       },
-    },
-  ],
-});
+    ],
+  },
+  EVENT.id,
+);
 
 const SERVICES: AppServices = {
   store: {} as FireEventStore,

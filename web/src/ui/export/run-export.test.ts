@@ -46,6 +46,7 @@ describe('buildExportDocument', () => {
         urls.push(url);
         return Promise.resolve({
           type: 'FeatureCollection',
+          event_id: EVENT.id,
           features: [
             {
               type: 'Feature',
@@ -63,6 +64,28 @@ describe('buildExportDocument', () => {
     expect(urls).toEqual(['/detections/fw-2026-q7f3d.json']);
     expect(built.stem).toBe('fw-2026-q7f3d-detections');
     expect(built.document.records.map((record) => record.id)).toEqual(['d1']);
+  });
+
+  it('never labels a different event’s detections with the requested id', async () => {
+    await expect(
+      buildExportDocument({ kind: 'detections', event: EVENT, url: '/x' }, CONTEXT, () =>
+        Promise.resolve({
+          type: 'FeatureCollection',
+          event_id: 'fw-2026-x4k6m',
+          features: [
+            {
+              type: 'Feature',
+              geometry: { type: 'Point', coordinates: [25.9, 41.9] },
+              properties: {
+                uid: 'd1',
+                observed_at: '2026-08-09T11:14:00Z',
+                source_id: 'firms:viirs:noaa20',
+              },
+            },
+          ],
+        }),
+      ),
+    ).rejects.toThrow();
   });
 
   it('fails rather than export an empty file when the detections cannot be read', async () => {

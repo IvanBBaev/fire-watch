@@ -7,6 +7,7 @@
 
 import { useEffect, useState } from 'preact/hooks';
 
+import { isEventDetections } from '../../core/event-detections.js';
 import { parseDetectionDetail, summariseDetections } from './detection-detail.js';
 import type { DetectionSummary } from './detection-detail.js';
 
@@ -24,7 +25,8 @@ export function detectionsUrl(template: string | null, eventId: string): string 
 }
 
 /** A fetched body (or `null` for a non-OK answer) → the state the panel renders. */
-export function detailStateOf(body: unknown): DetailState {
+export function detailStateOf(body: unknown, eventId: string): DetailState {
+  if (!isEventDetections(body, eventId)) return UNAVAILABLE;
   const summary = summariseDetections(parseDetectionDetail(body));
   return summary === null ? UNAVAILABLE : { kind: 'ready', summary };
 }
@@ -46,7 +48,7 @@ export function useDetectionSummary(template: string | null, eventId: string): D
     fetch(url)
       .then(async (response) => (response.ok ? ((await response.json()) as unknown) : null))
       .then((body) => {
-        if (!cancelled) setState({ url, detail: detailStateOf(body) });
+        if (!cancelled) setState({ url, detail: detailStateOf(body, eventId) });
       })
       .catch(() => {
         if (!cancelled) setState({ url, detail: UNAVAILABLE });
@@ -54,7 +56,7 @@ export function useDetectionSummary(template: string | null, eventId: string): D
     return () => {
       cancelled = true;
     };
-  }, [url]);
+  }, [url, eventId]);
 
   // A navigation to another event must never show the previous event's detail for a frame.
   return state.url === url ? state.detail : url === null ? UNAVAILABLE : LOADING;

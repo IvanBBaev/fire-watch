@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { parseDetectionsGeoJson } from '../map/geojson.js';
 import { parseDetectionDetail } from '../ui/event/detection-detail.js';
+import { isEventDetections } from './event-detections.js';
 import { activeBasemap } from './basemap.js';
 import {
   DEFAULT_CONFIG,
@@ -155,6 +156,21 @@ describe('local tiles (TASKS G3)', () => {
 });
 
 describe('the live detections route body', () => {
+  it('accepts a matching collection and rejects unrelated or merged copies', () => {
+    const id = ROUTE_BODY.event_id;
+    expect(isEventDetections(ROUTE_BODY, id)).toBe(true);
+    for (const override of [
+      { event_id: undefined },
+      { event_id: 'fw-2026-q7f3d' },
+      { merged_into: 'fw-2026-q7f3d' },
+      { type: 'Feature' },
+      { schema_version: 2 },
+      { features: null },
+    ]) {
+      expect(isEventDetections({ ...ROUTE_BODY, ...override }, id)).toBe(false);
+    }
+  });
+
   it('parses into map detections, every member kept', () => {
     const detections = parseDetectionsGeoJson(ROUTE_BODY);
     expect(detections).toHaveLength(2);

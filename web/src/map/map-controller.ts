@@ -22,6 +22,7 @@ import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 
 import type { StaticSourceMask } from '@fire-watch/contracts';
 
+import { isEventDetections } from '../core/event-detections.js';
 import { boundsContain } from '../core/geo/viewport.js';
 import type { MapCamera, MapViewport } from '../core/geo/viewport.js';
 import type { FireOutlineDraw } from '../core/fire-outlines.js';
@@ -409,9 +410,10 @@ export function createMapController(deps: MapControllerDeps): MapController {
     try {
       const response = await fetch(template.replace('{id}', encodeURIComponent(publicId)));
       // A missing file is an answer, not a failure: most events have no detection detail.
+      const body: unknown = response.ok ? await response.json() : null;
       rememberDetections(
         publicId,
-        response.ok ? parseDetectionsGeoJson(await (response.json() as Promise<unknown>)) : [],
+        isEventDetections(body, publicId) ? parseDetectionsGeoJson(body) : [],
       );
     } catch {
       // A transport failure is not an answer — leave the id uncached so the next settled

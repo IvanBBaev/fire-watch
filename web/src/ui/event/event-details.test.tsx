@@ -50,19 +50,29 @@ const feature = (uid: string, observedAt: string, sourceId: string, frp?: number
   },
 });
 
-const READY = detailStateOf({
-  type: 'FeatureCollection',
-  features: [
-    feature('a', '2026-08-09T09:30:00Z', 'firms:viirs:snpp', 6.5),
-    feature('b', '2026-08-09T09:30:00Z', 'firms:viirs:snpp', 3.5),
-    feature('c', '2026-08-09T10:15:00Z', 'lsasaf:seviri:frp-pixel', 60),
-    feature('d', '2026-08-09T11:45:00Z', 'eumetsat:slstr:frp', 22.4),
-  ],
-});
+const READY = detailStateOf(
+  {
+    type: 'FeatureCollection',
+    event_id: EVENT.id,
 
-const NO_FRP = detailStateOf({
-  features: [feature('a', '2026-08-09T11:45:00Z', 'firms:modis')],
-});
+    features: [
+      feature('a', '2026-08-09T09:30:00Z', 'firms:viirs:snpp', 6.5),
+      feature('b', '2026-08-09T09:30:00Z', 'firms:viirs:snpp', 3.5),
+      feature('c', '2026-08-09T10:15:00Z', 'lsasaf:seviri:frp-pixel', 60),
+      feature('d', '2026-08-09T11:45:00Z', 'eumetsat:slstr:frp', 22.4),
+    ],
+  },
+  EVENT.id,
+);
+
+const NO_FRP = detailStateOf(
+  {
+    type: 'FeatureCollection',
+    event_id: EVENT.id,
+    features: [feature('a', '2026-08-09T11:45:00Z', 'firms:modis')],
+  },
+  EVENT.id,
+);
 
 function services(messages: Messages, locale: Locale): AppServices {
   return {
@@ -146,9 +156,14 @@ describe('EventDetails', () => {
   });
 
   it('names no last sensor from a file that stops before the last observation', async () => {
-    const older = detailStateOf({
-      features: [feature('a', '2026-08-09T10:15:00Z', 'firms:modis', 5)],
-    });
+    const older = detailStateOf(
+      {
+        type: 'FeatureCollection',
+        event_id: EVENT.id,
+        features: [feature('a', '2026-08-09T10:15:00Z', 'firms:modis', 5)],
+      },
+      EVENT.id,
+    );
     expect(await render(older)).not.toContain('Last seen by');
   });
 

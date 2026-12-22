@@ -9,6 +9,7 @@
  * file says no more than the screen did.
  */
 
+import { isEventDetections } from '../../core/event-detections.js';
 import {
   detectionsDocument,
   eventsDocument,
@@ -54,7 +55,10 @@ export async function buildExportDocument(
     return { document: eventsDocument(request.events, context), stem: 'events' };
   }
   if (request.url === null) throw new Error('no detections URL is configured');
-  const detections = parseExportDetections(await load(request.url));
+  const body = await load(request.url);
+  if (!isEventDetections(body, request.event.id))
+    throw new Error('invalid detections document for this event');
+  const detections = parseExportDetections(body);
   return {
     document: detectionsDocument(request.event, detections, context),
     stem: `${request.event.id}-detections`,

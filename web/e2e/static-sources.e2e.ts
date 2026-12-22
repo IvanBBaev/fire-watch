@@ -255,6 +255,38 @@ describe('CI-7 static hot-source mask (F16)', () => {
     await expectQuietPage(page);
   });
 
+  it('does not show sensors or a detection caveat from another event', async () => {
+    const page = await openPage('/');
+    await page.page.evaluateOnNewDocument(
+      (id, other) => {
+        const original = window.fetch.bind(window);
+        window.fetch = (input, init) =>
+          original(
+            input === `/fixtures/detections/${id}.json`
+              ? `/fixtures/detections/${other}.json`
+              : input,
+            init,
+          );
+      },
+      EVENT_ID,
+      SERVER_ONLY_EVENT_ID,
+    );
+    await page.page.goto(new URL('/event/' + EVENT_ID, page.page.url()).href, {
+      waitUntil: 'load',
+    });
+    await page.page.waitForFunction(
+      (message) =>
+        Array.from(document.querySelectorAll('.event-note')).some(
+          (node) => node.textContent === message,
+        ),
+      { timeout: 15000 },
+      EN.eventDetail.detailUnavailable,
+    );
+    expect(await page.page.$('.sensor-list')).toBeNull();
+    expect(await page.page.$('.static-source-note')).toBeNull();
+    await expectQuietPage(page);
+  });
+
   it('caveats the event per detection, where its centre alone would not be', async () => {
     const page = await openPage(`/event/${EVENT_ID}`);
     const expected = EN.eventDetail.staticSourceDetectionsSolar(1, 6);
