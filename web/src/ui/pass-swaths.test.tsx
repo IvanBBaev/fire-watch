@@ -125,20 +125,28 @@ describe('loading the swath layer', () => {
     expect(requested).toEqual(['/fixtures/passes/swaths.json']);
     expect(DEFAULT_CONFIG.passSwathsUrl).toBe('/fixtures/passes/swaths.json');
     expect(withDataSource(DEFAULT_CONFIG, 'live').passSwathsUrl).toBeUndefined();
+    setOverlays(['swaths']);
+    expect(passSwathsPayload.value).toEqual(FIXTURE);
     const browser = browserOverlayLoader({ monotonicNow: () => 0 }, {});
     await loadOverlay('swaths', { ...browser, fetch: deps(fixtureAnswer, requested).fetch });
     expect(requested).toEqual(['/fixtures/passes/swaths.json']);
     expect(overlayStatus.value.swaths.kind).toBe('unavailable');
+    expect(passSwathsPayload.value).toBeNull();
   });
 
-  it('is unavailable, and draws nothing, for an error or a body it cannot draw', async () => {
+  it('clears the previous copy after a failed or invalid refresh', async () => {
     for (const answer of [
+      () => {
+        throw new Error('offline');
+      },
       () => new Response('{}', { status: 503 }),
       () => new Response('{"type":"FeatureCollection","schema_version":2}', { status: 200 }),
       () => new Response('not json', { status: 200 }),
     ]) {
       resetOverlaysForTest();
       setOverlays(['swaths']);
+      await loadOverlay('swaths', deps(fixtureAnswer));
+      expect(passSwathsPayload.value).toEqual(FIXTURE);
       await loadOverlay('swaths', deps(answer));
       expect(overlayStatus.value.swaths).toEqual({ kind: 'unavailable' });
       expect(passSwathsPayload.value).toBeNull();

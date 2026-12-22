@@ -16,7 +16,7 @@
  * typed seam for putting the choice in the URL fragment; this module does not touch it.
  */
 
-import { computed, effect, signal } from '@preact/signals';
+import { batch, computed, effect, signal } from '@preact/signals';
 import { CREDITS, ecmwfComponents, renderCredit } from '@fire-watch/contracts';
 
 import type { Messages } from '../core/i18n/messages.js';
@@ -405,14 +405,13 @@ function isFeatureCollection(value: unknown): value is { type: 'FeatureCollectio
 
 /** Fetch one overlay's proxy copy; every failure ends as `unavailable`, never a throw. */
 export async function loadOverlay(id: OverlayId, deps: OverlayLoaderDeps): Promise<void> {
-  setStatus(id, { kind: 'loading' });
   if (id === 'wind') {
     await loadWind(deps);
     return;
   }
   if (id === 'swaths') {
     if (deps.allowSwaths === false) {
-      setStatus(id, { kind: 'unavailable' });
+      dropOverlay(id);
       return;
     }
     await loadSwaths(deps);
@@ -426,6 +425,7 @@ export async function loadOverlay(id: OverlayId, deps: OverlayLoaderDeps): Promi
     await loadOutlines(deps);
     return;
   }
+  setStatus(id, { kind: 'loading' });
   const day = fwiDay.peek();
   if (id === 'fwi') fwiGeneration += 1;
   const generation = fwiGeneration;
@@ -471,61 +471,18 @@ export async function loadOverlay(id: OverlayId, deps: OverlayLoaderDeps): Promi
   }
 }
 
-/**
- * The wind body carries its own times (`run_at`, `valid_at`, `available_at`), so they are
- * read from the body, never from headers or the fetch: a revalidated or fixture copy then
- * cannot relabel itself. Every failure ends as `unavailable`, never a throw.
- */
-async function loadWind(deps: OverlayLoaderDeps): Promise<void> {
-  try {
-    const response = await deps.fetch(deps.urls?.wind ?? OVERLAY_URLS.wind);
-    const body = response.ok ? parseWindOverlay(await response.json()) : null;
-    if (body === null) {
-      setStatus('wind', { kind: 'unavailable' });
-      return;
-    }
-    payloads.value = { ...payloads.peek(), wind: body };
-    setStatus('wind', {
-      kind: 'ready',
-      state: 'current',
-      availableAt: body.available_at,
-      validFor: null,
-      // The step the proxy chose as nearest now; `overlay-refresh.ts` asks again once it passes.
-      validAt: body.valid_at,
-      fetchedAtMs: deps.now(),
-    });
-  } catch {
-    setStatus('wind', { kind: 'unavailable' });
-  }
+function loadWind(deps: OverlayLoaderDeps): Promise<void> {
+  return loadDropping('wind', deps, parseWindOverlay, (body) => ({
+    availableAt: body.available_at,
+    validAt: body.valid_at,
+  }));
 }
 
-/**
- * The swath document dates itself (`computed_for`), like the wind body: a fixture or a
- * revalidated copy cannot relabel itself. `validAt` is the instant it was computed for, so
- * `overlay-refresh.ts` asks for a newer copy every half hour after it — the server
- * recomputes every 10 minutes, and recent/next is re-decided on the reader's clock in
- * between (`core/pass-swaths.ts`). Every failure ends as `unavailable`, never a throw.
- */
-async function loadSwaths(deps: OverlayLoaderDeps): Promise<void> {
-  try {
-    const response = await deps.fetch(deps.urls?.swaths ?? OVERLAY_URLS.swaths);
-    const body = response.ok ? parsePassSwaths(await response.json()) : null;
-    if (body === null) {
-      setStatus('swaths', { kind: 'unavailable' });
-      return;
-    }
-    payloads.value = { ...payloads.peek(), swaths: body };
-    setStatus('swaths', {
-      kind: 'ready',
-      state: 'current',
-      availableAt: body.computed_for,
-      validFor: null,
-      validAt: body.computed_for,
-      fetchedAtMs: deps.now(),
-    });
-  } catch {
-    setStatus('swaths', { kind: 'unavailable' });
-  }
+function loadSwaths(deps: OverlayLoaderDeps): Promise<void> {
+  return loadDropping('swaths', deps, parsePassSwaths, (body) => ({
+    availableAt: body.computed_for,
+    validAt: body.computed_for,
+  }));
 }
 
 /**
@@ -535,43 +492,46 @@ async function loadSwaths(deps: OverlayLoaderDeps): Promise<void> {
  */
 export const LIGHTNING_RETRY_MS = 5 * 60 * 1000;
 
+type DatedOverlay = 'wind' | 'swaths' | 'lightning' | 'outlines';
+
+function dropOverlay(id: DatedOverlay): void {
+  batch(() => {
+    payloads.value = { ...payloads.peek(), [id]: null };
+    setStatus(id, { kind: 'unavailable' });
+  });
+}
+
 /**
- * The lightning body dates itself (`covered_through`, the end of the newest product merged),
- * like the wind body: a fixture or a revalidated copy cannot relabel itself. `validAt` is
- * that instant, already past, so `overlay-refresh.ts` asks again {@link LIGHTNING_RETRY_MS}
- * after each copy arrives. Every failure — including the proxy's 503 for a stopped
- * pipeline — ends as `unavailable`, never a throw.
+ * A dated copy must not remain on the map beside an unavailable panel. Only the
+ * request that still owns the loading status may replace or drop the copy.
  */
-/**
- * A self-dating body that is dropped on any failure (lightning, outlines): its `validAt` is
- * already past, so `overlay-refresh.ts` asks again `retryAfterMs` after each copy arrives.
- * Every failure — including a route's 503 for a stopped or stale pipeline — drops the held
- * copy and ends as `unavailable`, never a throw: what the pipeline no longer confirms must
- * not stay on the map beside an "unavailable" panel.
- */
-async function loadDropping<K extends 'lightning' | 'outlines'>(
+async function loadDropping<K extends DatedOverlay>(
   id: K,
   deps: OverlayLoaderDeps,
   parse: (value: unknown) => OverlayPayloads[K] | null,
   dates: (body: NonNullable<OverlayPayloads[K]>) => { availableAt: string; validAt: string },
-  retryAfterMs: number,
+  retryAfterMs?: number,
 ): Promise<void> {
+  const pending = { kind: 'loading' } as const;
+  setStatus(id, pending);
   try {
     const response = await deps.fetch(deps.urls?.[id] ?? OVERLAY_URLS[id]);
     const body = response.ok ? parse(await response.json()) : null;
     if (body === null) throw new Error('unavailable');
-    payloads.value = { ...payloads.peek(), [id]: body };
-    setStatus(id, {
-      kind: 'ready',
-      state: 'current',
-      ...dates(body),
-      validFor: null,
-      retryAfterMs,
-      fetchedAtMs: deps.now(),
+    if (overlayStatus.peek()[id] !== pending) return;
+    batch(() => {
+      payloads.value = { ...payloads.peek(), [id]: body };
+      setStatus(id, {
+        kind: 'ready',
+        state: 'current',
+        ...dates(body),
+        validFor: null,
+        ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
+        fetchedAtMs: deps.now(),
+      });
     });
   } catch {
-    payloads.value = { ...payloads.peek(), [id]: null };
-    setStatus(id, { kind: 'unavailable' });
+    if (overlayStatus.peek()[id] === pending) dropOverlay(id);
   }
 }
 
@@ -602,7 +562,6 @@ export const OUTLINES_RETRY_MS = 5 * 60 * 1000;
  * longer confirms must not stay on the map.
  */
 export function loadOutlines(deps: OverlayLoaderDeps): Promise<void> {
-  setStatus('outlines', { kind: 'loading' });
   return loadDropping(
     'outlines',
     deps,

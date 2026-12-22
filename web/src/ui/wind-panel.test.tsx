@@ -120,15 +120,36 @@ describe('loading the wind layer', () => {
     expect(withDataSource(DEFAULT_CONFIG, 'live').windOverlayUrl).toBe(OVERLAY_URLS.wind);
   });
 
-  it('is unavailable, and draws nothing, for an error or a body it cannot draw', async () => {
+  it('ignores a late failure after a newer request succeeded', async () => {
     setOverlays(['wind']);
+    let finish!: (response: Response) => void;
+    const first = loadOverlay('wind', {
+      ...deps(fixtureAnswer),
+      fetch: () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve;
+        }),
+    });
+    await loadOverlay('wind', deps(fixtureAnswer));
+    finish(new Response(null, { status: 503 }));
+    await first;
+    expect(overlayStatus.value.wind.kind).toBe('ready');
+    expect(windOverlayPayload.value).toEqual(FIXTURE);
+  });
+
+  it('clears the previous copy after a failed or invalid refresh', async () => {
     for (const answer of [
+      () => {
+        throw new Error('offline');
+      },
       () => new Response('{}', { status: 503 }),
       () => new Response('{"schema_version":2}', { status: 200 }),
       () => new Response('not json', { status: 200 }),
     ]) {
       resetOverlaysForTest();
       setOverlays(['wind']);
+      await loadOverlay('wind', deps(fixtureAnswer));
+      expect(windOverlayPayload.value).toEqual(FIXTURE);
       await loadOverlay('wind', deps(answer));
       expect(overlayStatus.value.wind).toEqual({ kind: 'unavailable' });
       expect(windOverlayPayload.value).toBeNull();

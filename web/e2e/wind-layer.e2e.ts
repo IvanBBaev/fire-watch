@@ -42,6 +42,7 @@ import {
 } from './harness/map-inspect.js';
 import { openInstrumentedPage, until } from './harness/page.js';
 import type { InstrumentedPage } from './harness/page.js';
+import { createWorldClock } from './harness/world-clock.js';
 
 const DIST_DIR = fileURLToPath(new URL('../dist/', import.meta.url));
 
@@ -157,8 +158,10 @@ describe('CI-7 wind context layer (F14)', () => {
 
     await expectQuietPage(page);
   });
-  it('draws on the real map below the fire layers, and leaves the corner to the panel', async () => {
+  it('draws on the real map below the fire layers, and drops stale arrows on failure', async () => {
+    const world = createWorldClock();
     const origin = await startOrigin({
+      clock: world.now,
       distDir: DIST_DIR,
       fixture,
       advertiseStaticCopy: false,
@@ -168,7 +171,10 @@ describe('CI-7 wind context layer (F14)', () => {
     origin.setScenario('fresh');
     const loadable = await startLoadableBasemap();
     cleanups.push(() => loadable.basemap.close());
-    const page = await openInstrumentedPage(browser, origin.baseUrl, STORAGE, loadable.pageOptions);
+    const page = await openInstrumentedPage(browser, origin.baseUrl, STORAGE, {
+      ...loadable.pageOptions,
+      warpClock: true,
+    });
     cleanups.push(() => page.close());
     await enableMapInspection(page.page);
     await page.page.goto(`${origin.baseUrl}/`, { waitUntil: 'load' });
@@ -202,6 +208,36 @@ describe('CI-7 wind context layer (F14)', () => {
         return read !== null && read.styleLoaded && noneOf(read, [WIND_LAYER_ID]);
       },
       { timeoutMs: 10_000, what: 'the wind layer gone from the style' },
+    );
+
+    // Re-select an expired copy while the local fixture is unavailable.
+    world.advance(16 * 60_000);
+    await page.setClockOffset(world.offsetMs());
+    await page.page.evaluate((path) => {
+      const original = window.fetch.bind(window);
+      window.fetch = (input, init) =>
+        input === path
+          ? Promise.resolve(new Response(null, { status: 503 }))
+          : original(input, init);
+    }, DEFAULT_CONFIG.windOverlayUrl);
+    await clickWind(page.page);
+    await page.page.waitForFunction(
+      (panel, message) => document.querySelector(panel)?.textContent?.includes(message),
+      { timeout: 10_000 },
+      PANEL,
+      EN.layers.unavailable,
+    );
+    await until(
+      async () => {
+        const read = await readMap(page.page);
+        return (
+          read !== null &&
+          read.styleLoaded &&
+          noneOf(read, [WIND_LAYER_ID]) &&
+          !read.sources.includes(WIND_SOURCE_ID)
+        );
+      },
+      { timeoutMs: 10_000, what: 'the unavailable wind copy removed from the map' },
     );
 
     // The stand-in basemap means nothing third-party was asked for: an empty allowlist.
