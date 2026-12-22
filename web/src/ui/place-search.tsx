@@ -8,7 +8,7 @@
  * gazetteer is a same-origin asset, and the query is matched locally.
  */
 
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 import type { LatLon } from '../core/search/coordinates.js';
 import { parseCoordinates } from '../core/search/coordinates.js';
@@ -48,6 +48,15 @@ export function PlaceSearch() {
   const asked = trimmed.length >= MIN_QUERY_LENGTH;
   const expanded = open && options.length > 0;
 
+  const list = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    // aria-activedescendant keeps focus on the input. The browser does not
+    // scroll that virtual focus into the list's visible area on its own.
+    if (!expanded || list.current === null) return;
+    if (active < 0) list.current.scrollTop = 0;
+    else list.current.children[active]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [active, expanded, trimmed]);
+
   const status = !asked
     ? ''
     : options.length > 0
@@ -71,6 +80,7 @@ export function PlaceSearch() {
   };
 
   const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.isComposing) return;
     if (event.key === 'ArrowDown' && options.length > 0) {
       event.preventDefault();
       setOpen(true);
@@ -79,7 +89,7 @@ export function PlaceSearch() {
       event.preventDefault();
       setOpen(true);
       setActive((i) => (i <= 0 ? options.length - 1 : i - 1));
-    } else if (event.key === 'Enter') {
+    } else if (event.key === 'Enter' && expanded) {
       const option = options[active] ?? options[0];
       if (option !== undefined) {
         event.preventDefault();
@@ -127,9 +137,10 @@ export function PlaceSearch() {
         onKeyDown={onKeyDown}
         onBlur={() => {
           setOpen(false);
+          setActive(-1);
         }}
       />
-      <ul id={LISTBOX_ID} class="place-search-results" role="listbox" hidden={!expanded}>
+      <ul ref={list} id={LISTBOX_ID} class="place-search-results" role="listbox" hidden={!expanded}>
         {expanded &&
           options.map((option, i) => (
             <li
@@ -138,11 +149,9 @@ export function PlaceSearch() {
               role="option"
               aria-selected={i === active}
               class={`place-search-option${i === active ? ' active' : ''}`}
-              // mousedown, not click: the input's blur would close the list first.
-              onMouseDown={(event) => {
-                event.preventDefault();
-                choose(option);
-              }}
+              // Keep input focus through the press, then accept pointer or assistive clicks.
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => choose(option)}
             >
               {option.kind === 'coordinates' ? (
                 <span class="place-search-name">

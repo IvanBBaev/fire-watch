@@ -684,6 +684,64 @@ describe('CI-7 map roadmap (F10–F13)', () => {
     expect(page.pageErrors).toEqual([]);
   });
 
+  it('keeps the active settlement visible and ignores dismissed suggestions', async () => {
+    const { page } = await boot({
+      page: () => ({ denyWebGl: true }),
+      beforeGoto: (tab) => tab.setViewport({ width: 360, height: 640, deviceScaleFactor: 1 }),
+    });
+    const tab = page.page;
+    const input = '#place-search-input';
+    const list = '#place-search-results';
+    await tab.focus(input);
+    await tab.type(input, 'ka');
+    await tab.waitForSelector(list + '-7', { timeout: 5000 });
+    expect(await tab.$eval(list, (node) => node.scrollHeight > node.clientHeight)).toBe(true);
+    const checkActive = async (index: number) => {
+      const id = list.slice(1) + '-' + String(index);
+      await tab.waitForFunction(
+        (target) => {
+          const box = document.getElementById('place-search-results');
+          const option = document.getElementById(target);
+          if (!box || !option) return false;
+          const rect = option.getBoundingClientRect();
+          const bounds = box.getBoundingClientRect();
+          return (
+            document.activeElement?.getAttribute('aria-activedescendant') === target &&
+            option.getAttribute('aria-selected') === 'true' &&
+            rect.top >= Math.max(0, bounds.top) - 1 &&
+            rect.bottom <= Math.min(innerHeight, bounds.bottom) + 1
+          );
+        },
+        { timeout: 5000 },
+        id,
+      );
+    };
+    await tab.keyboard.press('ArrowUp');
+    await checkActive(7);
+    await tab.keyboard.press('ArrowDown');
+    await checkActive(0);
+    await tab.keyboard.press('ArrowDown');
+    await checkActive(1);
+    await tab.keyboard.press('Tab');
+    await tab.focus(input);
+    await tab.keyboard.press('Enter');
+    expect(await tab.$eval('input#place-search-input', (node) => node.value)).toBe('ka');
+    await tab.keyboard.press('ArrowDown');
+    await checkActive(0);
+    await tab.keyboard.press('Escape');
+    await tab.keyboard.press('Enter');
+    expect(await tab.$eval('input#place-search-input', (node) => node.value)).toBe('ka');
+    await tab.keyboard.press('ArrowDown');
+    await checkActive(0);
+    const name = await tab.$eval(list + '-0 .place-search-name', (node) => node.textContent);
+    // Assistive technology may dispatch a click without any mouse events.
+    await tab.$eval('li#place-search-results-0', (node) => node.click());
+    expect(await tab.$eval('input#place-search-input', (node) => node.value)).toBe(name);
+    expect(await tab.$eval(input, (node) => node.getAttribute('aria-expanded'))).toBe('false');
+    expect(page.pageErrors).toEqual([]);
+    expect(await page.eventSourceCount()).toBe(0);
+  });
+
   it('keeps coordinates working after a malformed place download and retries on focus', async () => {
     const { page } = await boot();
     await page.page.evaluate(() => {
