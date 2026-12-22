@@ -9,6 +9,8 @@
  * (`map/playback-layer.ts`), so none of it is charged to the entry or the map (CI-12).
  */
 
+import { utcDayStartMs } from '@fire-watch/contracts';
+
 import {
   HISTORY_RANGES,
   HISTORY_RANGE_MINUTES,
@@ -23,6 +25,8 @@ import {
 } from './playback.js';
 
 const MINUTE_MS = 60_000;
+// Mirror the server's aligned history frames (core/history/history-frame.ts).
+const HISTORY_BUCKET_MS = 10 * MINUTE_MS;
 
 /** Whether a wire value is one of the ranges this build can replay. */
 export function isHistoryRange(value: unknown): value is HistoryRange {
@@ -106,10 +110,13 @@ export const PLAYBACK_FRP_RADIUS = [
 /* The wire document                                                                    */
 /* ----------------------------------------------------------------------------------- */
 
-const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?Z$/u;
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):\d{2}(?::\d{2}(?:\.\d{1,3})?)?Z$/u;
 
-function isInstant(value: unknown): value is string {
-  return typeof value === 'string' && ISO_INSTANT.test(value) && Number.isFinite(Date.parse(value));
+function historyInstantMs(value: unknown): number | null {
+  if (typeof value !== 'string' || !ISO_INSTANT.test(value)) return null;
+  if (utcDayStartMs(value.slice(0, 10)) === null) return null;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : null;
 }
 
 function isFiniteNumber(value: unknown): value is number {
@@ -179,11 +186,13 @@ export function parseHistoryBody(value: unknown): HistoryBody | null {
   if (body['schema_version'] !== 1) return null;
   const range = body['range'];
   if (!isHistoryRange(range)) return null;
-  const from = body['window_from'];
-  const to = body['window_to'];
-  if (!isInstant(from) || !isInstant(to) || !isInstant(body['generated_at'])) return null;
+  const from = historyInstantMs(body['window_from']);
+  const to = historyInstantMs(body['window_to']);
+  if (from === null || to === null || to % HISTORY_BUCKET_MS !== 0) return null;
+  // The generation stamp is the fixed window end, independent of request time.
+  if (historyInstantMs(body['generated_at']) !== to) return null;
   const rangeMinutes = HISTORY_RANGE_MINUTES[range];
-  if (Date.parse(to) - Date.parse(from) !== rangeMinutes * MINUTE_MS) return null;
+  if (to - from !== rangeMinutes * MINUTE_MS) return null;
   if (typeof body['truncated'] !== 'boolean') return null;
   const sources = body['sources'];
   const events = body['events'];

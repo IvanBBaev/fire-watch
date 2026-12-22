@@ -54,6 +54,18 @@ describe('parseHistoryBody', () => {
     expect(parsed?.range).toBe('24h');
   });
 
+  it('accepts a leap day and equivalent spellings of the window end', () => {
+    expect(
+      parseHistoryBody(
+        body({
+          window_from: '2028-02-29T10:10Z',
+          window_to: '2028-03-01T10:10:00Z',
+          generated_at: '2028-03-01T10:10:00.000Z',
+        }),
+      ),
+    ).not.toBeNull();
+  });
+
   it('accepts an empty window', () => {
     const parsed = parseHistoryBody(
       body({
@@ -71,6 +83,55 @@ describe('parseHistoryBody', () => {
     ['an unknown range', { range: '30d' }],
     ['a window that is not the range', { window_to: '2026-08-09T11:10:00Z' }],
     ['an unreadable instant', { generated_at: 'yesterday' }],
+    [
+      'a rolled start date',
+      {
+        window_from: '2026-02-29T10:10:00Z',
+        window_to: '2026-03-02T10:10:00Z',
+        generated_at: '2026-03-02T10:10:00Z',
+      },
+    ],
+    [
+      'a rolled end date',
+      {
+        window_from: '2026-02-28T10:10:00Z',
+        window_to: '2026-02-29T10:10:00Z',
+        generated_at: '2026-03-01T10:10:00Z',
+      },
+    ],
+    [
+      'a rolled generation date',
+      {
+        window_from: '2026-02-28T10:10:00Z',
+        window_to: '2026-03-01T10:10:00Z',
+        generated_at: '2026-02-29T10:10:00Z',
+      },
+    ],
+    [
+      'an hour rolled into the next day',
+      {
+        window_from: '2026-08-08T24:00:00Z',
+        window_to: '2026-08-10T00:00:00Z',
+        generated_at: '2026-08-10T00:00:00Z',
+      },
+    ],
+    [
+      'a window outside the server time grid',
+      {
+        window_from: '2026-08-08T10:11:00Z',
+        window_to: '2026-08-09T10:11:00Z',
+        generated_at: '2026-08-09T10:11:00Z',
+      },
+    ],
+    [
+      'a sub-minute window',
+      {
+        window_from: '2026-08-08T10:10:00.001Z',
+        window_to: '2026-08-09T10:10:00.001Z',
+        generated_at: '2026-08-09T10:10:00.001Z',
+      },
+    ],
+    ['a generation stamp inconsistent with the window', { generated_at: '2026-08-09T10:20:00Z' }],
     ['a count that disagrees', { count: 2 }],
     ['a missing truncation flag', { truncated: 'no' }],
     ['malformed attribution', { attribution: [{ id: 1 }] }],

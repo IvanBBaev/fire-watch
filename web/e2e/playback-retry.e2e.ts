@@ -64,17 +64,21 @@ it('keeps the exit to live mode available when the replay module fails', async (
 for (const activation of ['Space', 'click']) {
   it(`retries a failed pinned replay with ${activation} on its selected window`, async () => {
     const { page, tab, baseUrl } = await boot();
-    await tab.evaluateOnNewDocument(() => {
+    await tab.evaluateOnNewDocument((invalidFrame: boolean) => {
       const original = window.fetch.bind(window);
       let fail = true;
       window.fetch = (input, init) => {
         if (fail && input === '/fixtures/history/3d.json') {
           fail = false;
-          return Promise.resolve(new Response(null, { status: 503 }));
+          if (!invalidFrame) return Promise.resolve(new Response(null, { status: 503 }));
+          return original(input, init).then(async (response) => {
+            const frame = (await response.json()) as Record<string, unknown>;
+            return Response.json({ ...frame, generated_at: '2026-02-29T09:50:00Z' });
+          });
         }
         return original(input, init);
       };
-    });
+    }, activation === 'click');
     const pin = '3d@202608080000';
     await tab.goto(baseUrl + '/#pb=' + pin, { waitUntil: 'load' });
     const toggle = 'button[aria-controls="fw-playback-panel"]';
