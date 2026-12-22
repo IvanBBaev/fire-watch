@@ -82,8 +82,8 @@ function fakeStore() {
   return { store, apply };
 }
 
-function fakeVisibility() {
-  let hidden = false;
+function fakeVisibility(initiallyHidden: boolean) {
+  let hidden = initiallyHidden;
   let title = 'Fire Watch';
   let callback: ((hidden: boolean) => void) | null = null;
   const visibility: PageVisibility = {
@@ -131,9 +131,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function start() {
+function start(initiallyHidden = false) {
   const feed = fakeStore();
-  const page = fakeVisibility();
+  const page = fakeVisibility(initiallyHidden);
   const audio = { unlock: vi.fn(), play: vi.fn() };
   stop = startNewSignals({
     store: feed.store,
@@ -201,6 +201,37 @@ describe('startNewSignals', () => {
     setHidden(false);
     expect(title()).toBe('Fire Watch');
     expect(ids()).toEqual(['fw-2026-fresh', 'fw-2026-late']);
+  });
+
+  it('keeps background arrivals unseen when pagehide follows visibilitychange', () => {
+    const first = start();
+    first.apply(makeEvent('a', T0 - MIN));
+    now = T0 + MIN;
+    first.setHidden(true);
+    const persisted = storage.get(SEEN_STORAGE_KEY);
+    first.apply(makeEvent('b', T0 + 2 * MIN));
+    now = T0 + 3 * MIN;
+    first.setHidden(true);
+    expect(storage.get(SEEN_STORAGE_KEY)).toBe(persisted);
+    expect(first.title()).toBe('(1) Fire Watch');
+    stop?.();
+
+    const next = start();
+    next.apply(makeEvent('a', T0 - MIN), makeEvent('b', T0 + 2 * MIN));
+    expect(ids()).toEqual(['fw-2026-b']);
+  });
+
+  it('does not acknowledge a tab opened in the background until a visible visit ends', () => {
+    const page = start(true);
+    page.apply(makeEvent('a', T0 - MIN));
+    page.apply(makeEvent('b', T0 + MIN));
+    page.setHidden(true);
+    expect(ids()).toEqual(['fw-2026-b']);
+    page.setHidden(false);
+    expect(ids()).toEqual(['fw-2026-b']);
+    now = T0 + 2 * MIN;
+    page.setHidden(true);
+    expect(ids()).toEqual([]);
   });
 
   it('counts what arrived since the last visit on the next load, silently', () => {

@@ -145,7 +145,12 @@ export function startNewSignals({
   };
 
   const stopStore = store.subscribe(evaluate);
+  let wasHidden = visibility.isHidden();
   const stopVisibility = visibility.onChange((hidden) => {
+    // A background tab may later emit pagehide for the same absence. Only a
+    // visible-to-hidden transition ends a visit and acknowledges its signals.
+    if (hidden === wasHidden) return;
+    wasHidden = hidden;
     if (seen === null) return;
     if (hidden) {
       // What was on screen while visible counts as seen; the visit ends now.

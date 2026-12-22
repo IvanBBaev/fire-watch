@@ -377,6 +377,12 @@ describe('CI-7 map roadmap (F10–F13)', () => {
       what: 'the title badge for one new signal',
     });
 
+    // A later pagehide for the same absence must not acknowledge background arrivals.
+    await page.page.evaluate(() =>
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })),
+    );
+    expect(await page.page.title()).toBe(`(1) ${baseTitle}`);
+
     // Back on the tab: the plain title, and the counter in the side panel.
     await setHidden(page.page, false);
     await until(async () => (await page.page.title()) === baseTitle, {
