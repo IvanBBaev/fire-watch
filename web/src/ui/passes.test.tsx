@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import prerender from 'preact-iso/prerender';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_CONFIG } from '../core/config.js';
 import bg from '../core/i18n/bg.js';
@@ -64,11 +64,54 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   resetPassesForTest();
   setLayersPanelOpen(false);
 });
 
 describe('loadPasses', () => {
+  it.each(['headers', 'body'])(
+    'bounds stalled %s and permits another attempt after expiry',
+    async (stage) => {
+      vi.useFakeTimers();
+      let release!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const slow = vi.fn<PassesLoaderDeps['fetch']>(async () => {
+        if (stage === 'headers') await pending;
+        const response = ok();
+        if (stage === 'body') {
+          vi.spyOn(response, 'json').mockImplementation(async () => {
+            await pending;
+            return JSON.parse(FIXTURE_TEXT) as unknown;
+          });
+        }
+        return response;
+      });
+      const deps = fakeDeps(ok);
+      const stalled = { ...deps, fetch: slow };
+      const first = loadPasses(CELL, stalled);
+      await vi.advanceTimersByTimeAsync(14_999);
+      expect(passesStatus.peek().kind).toBe('loading');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(passesStatus.peek().kind).toBe('unavailable');
+      expect(slow.mock.calls[0]?.[1].aborted).toBe(true);
+      await first;
+      ensurePasses(CELL, deps);
+      expect(deps.requested).toHaveLength(0);
+      deps.clockMs += PASSES_REFETCH_AFTER_MS;
+      ensurePasses(CELL, deps);
+      await vi.advanceTimersByTimeAsync(1);
+      const recovered = passesStatus.peek();
+      expect(recovered.kind).toBe('ready');
+      release();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(passesStatus.peek()).toBe(recovered);
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+
   it('asks for the cell and holds the parsed document', async () => {
     const deps = fakeDeps(ok);
     await loadPasses(CELL, deps);
@@ -150,8 +193,10 @@ describe('loadPasses', () => {
   it('drops a slow answer for a cell the reader has since left', async () => {
     let release: (response: Response) => void = () => {};
     const slow = fakeDeps(() => new Promise<Response>((resolve) => (release = resolve)));
-    const first = loadPasses('41.75_23.25', slow);
+    const fetch = vi.fn(slow.fetch);
+    const first = loadPasses('41.75_23.25', { ...slow, fetch });
     await loadPasses(CELL, fakeDeps(ok));
+    expect(fetch.mock.calls[0]?.[1].aborted).toBe(true);
     release(ok());
     await first;
     const status = passesStatus.value;

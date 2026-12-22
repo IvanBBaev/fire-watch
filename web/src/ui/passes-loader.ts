@@ -26,7 +26,7 @@ export const DEFAULT_PASSES_URL_TEMPLATE = '/api/v1/passes/{cell}';
 
 /** The browser seams the loader uses; swapped in tests. */
 export interface PassesLoaderDeps {
-  readonly fetch: (url: string) => Promise<Response>;
+  readonly fetch: (url: string, signal: AbortSignal) => Promise<Response>;
   /** Monotonic — it only ever measures a copy's age. */
   readonly now: () => number;
   readonly urlTemplate: string;
@@ -36,19 +36,41 @@ export const browserPassesLoader = (
   clock: Pick<Clock, 'monotonicNow'>,
   urlTemplate: string | undefined,
 ): PassesLoaderDeps => ({
-  fetch: (url) => fetch(url, { credentials: 'omit' }),
+  fetch: (url, signal) => fetch(url, { credentials: 'omit', signal }),
   now: () => clock.monotonicNow(),
   urlTemplate: urlTemplate ?? DEFAULT_PASSES_URL_TEMPLATE,
 });
 
+// Only the cell currently in view can supply a forecast.
+let activeRead: AbortController | undefined;
+
+async function readPasses(
+  cell: string,
+  deps: PassesLoaderDeps,
+  signal: AbortSignal,
+): Promise<PassesDoc | null> {
+  const response = await deps.fetch(passesUrl(deps.urlTemplate, cell), signal);
+  if (!response.ok || signal.aborted) return null;
+  const body: unknown = await response.json();
+  return signal.aborted ? null : parsePassesDocument(body);
+}
+
 /** Fetch one cell's prediction; every failure ends as `unavailable`, never a throw. */
 export async function loadPasses(cell: string, deps: PassesLoaderDeps): Promise<void> {
   const pending = { kind: 'loading', cell } as const;
+  activeRead?.abort();
+  const controller = new AbortController();
+  activeRead = controller;
+  const { signal } = controller;
+  // A body reader can ignore abort, so settle independently of the transport.
+  const cancelled = new Promise<null>((resolve) => {
+    signal.addEventListener('abort', () => resolve(null), { once: true });
+  });
+  const timer = setTimeout(() => controller.abort(), 15_000);
   passesStatus.value = pending;
   let doc: PassesDoc | null;
   try {
-    const response = await deps.fetch(passesUrl(deps.urlTemplate, cell));
-    doc = response.ok ? parsePassesDocument(await response.json()) : null;
+    doc = await Promise.race([readPasses(cell, deps, signal), cancelled]);
     // The demo serves one fixed document. Per-cell routes must return the requested
     // half-degree cell and its centre (both axes end in .25 or .75).
     if (
@@ -59,6 +81,9 @@ export async function loadPasses(cell: string, deps: PassesLoaderDeps): Promise<
       doc = null;
   } catch {
     doc = null;
+  } finally {
+    clearTimeout(timer);
+    if (activeRead === controller) activeRead = undefined;
   }
   // A pan can return to the original cell while its first request is still in flight.
   if (passesStatus.peek() !== pending) return;
