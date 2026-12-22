@@ -255,11 +255,67 @@ describe('loadOverlay', () => {
       },
     ],
   ])('ends as unavailable on %s', async (_name, answer) => {
+    setOverlays(['ba']);
+    await loadOverlay('ba', fakeDeps(answerBoth));
+    expect(effisOverlayPayload.value.burntAreas).toEqual(FEATURES);
     const deps = fakeDeps(answer);
     await loadOverlay('ba', deps);
     expect(overlayStatus.value.ba).toEqual({ kind: 'unavailable' });
     expect(effisOverlayPayload.value.burntAreas).toBeNull();
   });
+
+  it('revokes an unavailable raster once without dropping burnt areas, then recovers', async () => {
+    setOverlays(['fwi', 'ba']);
+    let offline = false;
+    const deps = fakeDeps((url) =>
+      offline ? proxyResponse(null, { status: 503 }) : answerBoth(url),
+    );
+    await loadOverlay('ba', deps);
+    await loadOverlay('fwi', deps);
+    offline = true;
+    await loadOverlay('fwi', deps);
+    await loadOverlay('fwi', deps);
+    expect(overlayStatus.value.fwi.kind).toBe('unavailable');
+    expect(effisOverlayPayload.value).toEqual({ fwiImageUrl: null, burntAreas: FEATURES });
+    expect(deps.revoked).toEqual(['blob:fwi-1']);
+    offline = false;
+    await loadOverlay('fwi', deps);
+    expect(effisOverlayPayload.value.fwiImageUrl).toBe('blob:fwi-2');
+    expect(deps.revoked).toEqual(['blob:fwi-1']);
+  });
+
+  it.each(['response', 'body', 'failure'] as const)(
+    'ignores a superseded burnt-area %s',
+    async (phase) => {
+      setOverlays(['ba']);
+      let release!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const oldBody = { ...FEATURES, name: 'old' };
+      const slow = proxyResponse(JSON.stringify(oldBody));
+      const reading = vi.fn(async () => {
+        await pending;
+        return oldBody;
+      });
+      if (phase === 'body') slow.json = reading;
+      const old = loadOverlay(
+        'ba',
+        fakeDeps(async () => {
+          if (phase !== 'body') await pending;
+          if (phase === 'failure') throw new Error('offline');
+          return slow;
+        }),
+      );
+      if (phase === 'body')
+        await vi.waitFor(() => expect(reading).toHaveBeenCalled(), { interval: 5 });
+      await loadOverlay('ba', fakeDeps(answerBoth));
+      release();
+      await old;
+      expect(overlayStatus.value.ba.kind).toBe('ready');
+      expect(effisOverlayPayload.value.burntAreas).toEqual(FEATURES);
+    },
+  );
 
   it('drops a valid-for header that is not a date', async () => {
     const deps = fakeDeps(() =>

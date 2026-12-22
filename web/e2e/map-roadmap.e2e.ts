@@ -62,6 +62,7 @@ import {
   untilStyleLoaded,
 } from './harness/map-inspect.js';
 import { openInstrumentedPage, until } from './harness/page.js';
+import { createWorldClock } from './harness/world-clock.js';
 import type { InstrumentedPage, InstrumentedPageOptions } from './harness/page.js';
 
 import { MAP_READY_BUDGETS, REFERENCE_VIEWPORT } from './timing/map-ready-budget.js';
@@ -102,6 +103,7 @@ interface Booted {
 }
 
 interface BootOptions {
+  readonly clock?: () => number;
   readonly stallClientConfig?: boolean;
   readonly path?: string;
   readonly page?: (origin: HarnessOrigin) => InstrumentedPageOptions;
@@ -116,6 +118,7 @@ async function boot(options: BootOptions = {}): Promise<Booted> {
     distDir: DIST_DIR,
     fixture,
     advertiseStaticCopy: false,
+    clock: options.clock ?? Date.now,
     stallClientConfig: options.stallClientConfig ?? false,
     staleByMs: 0,
   });
@@ -532,8 +535,11 @@ describe('CI-7 map roadmap (F10–F13)', () => {
     cleanups.push(() => stub.close());
     const loadable = await startLoadableBasemap();
     cleanups.push(() => loadable.basemap.close());
+    const world = createWorldClock();
     const { page } = await boot({
+      clock: world.now,
       page: (harness) => ({
+        warpClock: true,
         extraOrigins: [stub.baseUrl, ...loadable.pageOptions.extraOrigins],
         rewrite: { ...stub.rewriteFor(harness.baseUrl), ...loadable.pageOptions.rewrite },
       }),
@@ -603,6 +609,41 @@ describe('CI-7 map roadmap (F10–F13)', () => {
       timeoutMs: 10_000,
       what: 'the EFFIS credit gone from the map corner',
     });
+
+    // Expire both copies off-screen and fail their next requests locally.
+    world.advance(16 * 60_000);
+    await page.setClockOffset(world.offsetMs());
+    await page.page.evaluate(({ fwi, ba }) => {
+      const original = window.fetch.bind(window);
+      window.fetch = (input, init) =>
+        input === fwi || input === ba
+          ? Promise.resolve(new Response(null, { status: 503 }))
+          : original(input, init);
+    }, OVERLAY_URLS);
+    await clickFwi(page.page);
+    await clickLayerOption(page.page, EN.layers.ba);
+    await page.page.waitForFunction(
+      (message) =>
+        Array.from(document.querySelectorAll('#fw-layers-panel .layers-status')).filter((node) =>
+          node.textContent?.includes(message),
+        ).length === 2,
+      { timeout: 10_000 },
+      EN.layers.unavailable,
+    );
+    await until(
+      async () => {
+        const read = await readMap(page.page);
+        return (
+          read !== null &&
+          read.styleLoaded &&
+          noneOf(read, [EFFIS_FWI_LAYER_ID, ...baLayers]) &&
+          !read.sources.includes(EFFIS_FWI_SOURCE_ID) &&
+          !read.sources.includes(EFFIS_BA_SOURCE_ID) &&
+          !(await cornerText(page.page)).includes(effisMark)
+        );
+      },
+      { timeoutMs: 10_000, what: 'the unavailable EFFIS copies and source credit removed' },
+    );
 
     // Both stand-ins answer in the harness: nothing blocked, an empty allowlist.
     expect(page.blocked).toEqual([]);

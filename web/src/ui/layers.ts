@@ -211,13 +211,10 @@ export const gwisChosen = computed(() => chosenOverlays.value.includes('fwi') &&
  * revoked the next time the loader runs (the loader owns the revoke seam).
  */
 let orphanedFwiUrl: string | null = null;
-// A day can be selected again before its first request or Blob read finishes.
-let fwiGeneration = 0;
 
 /** Pick a forecast day. The previous day's raster leaves the map; the sync loads the new one. */
 export function setFwiDay(day: FwiForecastDay): void {
   if (day === fwiDay.peek()) return;
-  fwiGeneration += 1;
   const held = payloads.peek().fwi;
   if (held !== null) orphanedFwiUrl = held;
   payloads.value = { ...payloads.peek(), fwi: null };
@@ -425,49 +422,49 @@ export async function loadOverlay(id: OverlayId, deps: OverlayLoaderDeps): Promi
     await loadOutlines(deps);
     return;
   }
-  setStatus(id, { kind: 'loading' });
+  const pending = beginLoad(id);
   const day = fwiDay.peek();
-  if (id === 'fwi') fwiGeneration += 1;
-  const generation = fwiGeneration;
   if (id === 'fwi' && orphanedFwiUrl !== null) {
     deps.revokeObjectURL(orphanedFwiUrl);
     orphanedFwiUrl = null;
   }
   try {
     const response = await deps.fetch(id === 'fwi' ? fwiOverlayUrl(day) : OVERLAY_URLS[id]);
-    // The reader picked another day while this one was in flight: its load owns the status.
-    if (id === 'fwi' && generation !== fwiGeneration) return;
+    if (overlayStatus.peek()[id] !== pending) return;
     const availableAt = headerDate(response, 'x-fire-watch-overlay-available-at');
     const state = response.headers.get('x-fire-watch-overlay-state');
     if (!response.ok || availableAt === null || (state !== 'current' && state !== 'suspect')) {
-      setStatus(id, { kind: 'unavailable' });
-      return;
+      throw new Error('unavailable');
     }
     const validFor = response.headers.get('x-fire-watch-overlay-valid-for');
+    let copy: Pick<OverlayPayloads, 'fwi'> | Pick<OverlayPayloads, 'ba'>;
     if (id === 'fwi') {
       const blob = await response.blob();
-      if (generation !== fwiGeneration) return;
-      const url = deps.createObjectURL(blob);
-      const previous = payloads.peek().fwi;
-      payloads.value = { ...payloads.peek(), fwi: url };
-      if (previous !== null) deps.revokeObjectURL(previous);
+      if (overlayStatus.peek()[id] !== pending) return;
+      copy = { fwi: deps.createObjectURL(blob) };
     } else {
       const body: unknown = await response.json();
-      if (!isFeatureCollection(body)) {
-        setStatus(id, { kind: 'unavailable' });
-        return;
-      }
-      payloads.value = { ...payloads.peek(), ba: body };
+      if (overlayStatus.peek()[id] !== pending) return;
+      if (!isFeatureCollection(body)) throw new Error('invalid burnt areas');
+      copy = { ba: body };
     }
-    setStatus(id, {
-      kind: 'ready',
-      state,
-      availableAt,
-      validFor: validFor !== null && /^\d{4}-\d{2}-\d{2}$/u.test(validFor) ? validFor : null,
-      fetchedAtMs: deps.now(),
+    const previous = id === 'fwi' ? payloads.peek().fwi : null;
+    batch(() => {
+      payloads.value = { ...payloads.peek(), ...copy };
+      setStatus(id, {
+        kind: 'ready',
+        state,
+        availableAt,
+        validFor: validFor !== null && /^\d{4}-\d{2}-\d{2}$/u.test(validFor) ? validFor : null,
+        fetchedAtMs: deps.now(),
+      });
     });
+    if (previous !== null) deps.revokeObjectURL(previous);
   } catch {
-    if (id !== 'fwi' || generation === fwiGeneration) setStatus(id, { kind: 'unavailable' });
+    if (overlayStatus.peek()[id] !== pending) return;
+    const previous = id === 'fwi' ? payloads.peek().fwi : null;
+    dropOverlay(id);
+    if (previous !== null) deps.revokeObjectURL(previous);
   }
 }
 
@@ -494,7 +491,15 @@ export const LIGHTNING_RETRY_MS = 5 * 60 * 1000;
 
 type DatedOverlay = 'wind' | 'swaths' | 'lightning' | 'outlines';
 
-function dropOverlay(id: DatedOverlay): void {
+// The reader may return to the same day while a response or its body is in flight.
+// Each load owns a distinct status even when the URL is unchanged.
+function beginLoad(id: OverlayId) {
+  const pending = { kind: 'loading' } as const;
+  setStatus(id, pending);
+  return pending;
+}
+
+function dropOverlay(id: OverlayId): void {
   batch(() => {
     payloads.value = { ...payloads.peek(), [id]: null };
     setStatus(id, { kind: 'unavailable' });
@@ -512,8 +517,7 @@ async function loadDropping<K extends DatedOverlay>(
   dates: (body: NonNullable<OverlayPayloads[K]>) => { availableAt: string; validAt: string },
   retryAfterMs?: number,
 ): Promise<void> {
-  const pending = { kind: 'loading' } as const;
-  setStatus(id, pending);
+  const pending = beginLoad(id);
   try {
     const response = await deps.fetch(deps.urls?.[id] ?? OVERLAY_URLS[id]);
     const body = response.ok ? parse(await response.json()) : null;
@@ -592,7 +596,6 @@ export function startOverlaySync(deps: OverlayLoaderDeps): () => void {
 
 /** Test seam: forget every copy and status. */
 export function resetOverlaysForTest(): void {
-  fwiGeneration += 1;
   chosenOverlays.value = [];
   overlayStatus.value = {
     fwi: IDLE,
