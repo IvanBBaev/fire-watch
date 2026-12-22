@@ -175,6 +175,8 @@ describe('createAuthClient', () => {
     ]);
     for (const call of calls) {
       expect(call.init?.credentials).toBe('same-origin');
+      expect(call.init?.mode).toBe('same-origin');
+      expect(call.init?.redirect).toBe('error');
       // Not `no-referrer`: that serialises Origin as `null`, which the server refuses.
       expect(call.init?.referrerPolicy).toBe('strict-origin');
     }
@@ -217,6 +219,28 @@ describe('createAuthClient', () => {
     expect(fetchFn).toHaveBeenCalledTimes(4);
   });
 
+  it('does not report logout when a static host returns a fallback page', async () => {
+    const client = createAuthClient({
+      fetchFn: () =>
+        Promise.resolve(new Response('<html>', { headers: { 'content-type': 'text/html' } })),
+    });
+    expect(await client.signOut()).toEqual({ kind: 'failed' });
+  });
+
+  it('retries an inconclusive JSON session check instead of assuming sign-in or permanent absence', async () => {
+    const answers = ['{"signed_in":false}', '{"signed_in":true}'];
+    const client = createAuthClient({
+      fetchFn: () =>
+        Promise.resolve(
+          new Response(answers.shift(), {
+            headers: { 'content-type': 'application/json; charset=utf-8' },
+          }),
+        ),
+    });
+    expect(await client.session()).toBe('unknown');
+    expect(await client.session()).toBe('signed-in');
+  });
+
   it('turns a thrown fetch into failed, never a throw', async () => {
     const fetchFn = vi.fn(() =>
       Promise.reject(new TypeError('offline')),
@@ -231,10 +255,25 @@ describe('createAuthClient', () => {
 describe('requestLinkOutcomeOf', () => {
   it('answers sent for 202 whether or not the account exists', async () => {
     expect(
-      await requestLinkOutcomeOf(new Response(JSON.stringify({ status: 'sent' }), { status: 202 })),
+      await requestLinkOutcomeOf(
+        new Response(JSON.stringify({ status: 'sent' }), {
+          status: 202,
+          headers: { 'content-type': 'application/json' },
+        }),
+      ),
     ).toEqual({
       kind: 'sent',
     });
+  });
+
+  it('requires the accepted link response rather than an arbitrary success status', async () => {
+    expect(await requestLinkOutcomeOf(new Response('<html>'))).toEqual({ kind: 'failed' });
+    expect(await requestLinkOutcomeOf(Response.json({ status: 'sent' }))).toEqual({
+      kind: 'failed',
+    });
+    expect(
+      await requestLinkOutcomeOf(Response.json({ status: 'unavailable' }, { status: 202 })),
+    ).toEqual({ kind: 'failed' });
   });
 
   it('reads 429 with Retry-After', async () => {
@@ -276,22 +315,38 @@ describe('sessionStateOf and availabilityOf', () => {
     [405, 'unavailable', 'unavailable'],
     [500, 'unknown', 'unavailable'],
     [403, 'unknown', 'unavailable'],
-  ] as const)('reads %i as %s, so controls are %s', (status, state, shown) => {
+  ] as const)('reads %i as %s, so controls are %s', async (status, state, shown) => {
     const headers = { 'content-type': 'application/json' };
-    expect(sessionStateOf(new Response(null, { status, headers }))).toBe(state);
+    expect(
+      await sessionStateOf(
+        new Response(status === 200 ? ' { "signed_in":true }' : null, { status, headers }),
+      ),
+    ).toBe(state);
     expect(availabilityOf(state)).toBe(shown);
   });
 
-  it('reads a static host answering index.html with a 200 as no sign-in here', () => {
+  it('reads a static host answering index.html with a 200 as no sign-in here', async () => {
     const html = new Response('<!doctype html>', {
       status: 200,
       headers: { 'content-type': 'text/html; charset=utf-8' },
     });
-    expect(sessionStateOf(html)).toBe('unavailable');
+    expect(await sessionStateOf(html)).toBe('unavailable');
   });
 });
 
 describe('continueOutcomeOf', () => {
+  it('refuses fallback pages, incomplete JSON, unrelated responses and unexpected status codes', async () => {
+    for (const response of [
+      new Response('<html>', { headers: { 'content-type': 'text/html' } }),
+      new Response('{', { headers: { 'content-type': 'application/json' } }),
+      Response.json({ account_created: 'true' }),
+      Response.json({ signed_in: true }),
+      Response.json({ account_created: true }, { status: 202 }),
+      new Response(null, { status: 204 }),
+    ])
+      expect(await continueOutcomeOf(response)).toEqual({ kind: 'failed' });
+  });
+
   it.each([
     ['link_expired', 'expired'],
     ['link_used', 'used'],

@@ -188,6 +188,8 @@ function post(body: unknown): RequestInit {
   return {
     method: 'POST',
     credentials: 'same-origin',
+    mode: 'same-origin',
+    redirect: 'error',
     cache: 'no-store',
     referrerPolicy: 'strict-origin',
     headers: {
@@ -203,6 +205,8 @@ function get(): RequestInit {
   return {
     method: 'GET',
     credentials: 'same-origin',
+    mode: 'same-origin',
+    redirect: 'error',
     cache: 'no-store',
     referrerPolicy: 'strict-origin',
     headers: { accept: 'application/json, application/problem+json' },
@@ -231,6 +235,24 @@ async function readingOf(response: Response): Promise<SignInReading> {
   }
 }
 
+function mediaType(response: Response): string {
+  return response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? '';
+}
+
+/** The static host and an intermediary can both return a successful HTTP status
+ * for a page unrelated to the requested operation. Validate the server's acknowledgement. */
+async function jsonMember(response: Response, name: string): Promise<unknown> {
+  if (mediaType(response) !== 'application/json') return undefined;
+  try {
+    const body: unknown = await response.json();
+    return typeof body === 'object' && body !== null
+      ? (body as Record<string, unknown>)[name]
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function retryAfter(response: Response): number | null {
   const raw = response.headers.get('retry-after');
   if (raw === null || !/^\d+$/.test(raw.trim())) return null;
@@ -242,18 +264,11 @@ function retryAfter(response: Response): number | null {
  * part that can drift from the server's `AUTH_REFUSALS` table.
  */
 export async function continueOutcomeOf(response: Response): Promise<ContinueOutcome> {
-  if (response.ok) {
-    try {
-      const body: unknown = await response.json();
-      const created =
-        typeof body === 'object' && body !== null
-          ? (body as Record<string, unknown>)['account_created']
-          : undefined;
-      return { kind: 'signed-in', accountCreated: created === true };
-    } catch {
-      // The cookie is set by the status, not the body; a body we cannot read is still in.
-      return { kind: 'signed-in', accountCreated: false };
-    }
+  if (response.status === 200) {
+    const created = await jsonMember(response, 'account_created');
+    return typeof created === 'boolean'
+      ? { kind: 'signed-in', accountCreated: created }
+      : { kind: 'failed' };
   }
   if (isAbsent(response.status)) return { kind: 'unavailable' };
   if (response.status === 400) {
@@ -264,7 +279,8 @@ export async function continueOutcomeOf(response: Response): Promise<ContinueOut
 }
 
 export async function requestLinkOutcomeOf(response: Response): Promise<RequestLinkOutcome> {
-  if (response.status === 202 || response.ok) return { kind: 'sent' };
+  if (response.status === 202 && (await jsonMember(response, 'status')) === 'sent')
+    return { kind: 'sent' };
   if (isAbsent(response.status)) return { kind: 'unavailable' };
   if (response.status === 429)
     return { kind: 'rate-limited', retryAfterSeconds: retryAfter(response) };
@@ -275,13 +291,12 @@ export async function requestLinkOutcomeOf(response: Response): Promise<RequestL
 }
 
 /** Map a `GET /api/v1/account` answer. Exported for tests, like the two mappers above. */
-export function sessionStateOf(response: Response): SessionState {
+export async function sessionStateOf(response: Response): Promise<SessionState> {
   if (response.status === 200) {
     // A static host's SPA fallback answers any GET with `index.html` and a 200: that is a
     // site without sign-in, not a signed-in reader.
-    return (response.headers.get('content-type') ?? '').includes('json')
-      ? 'signed-in'
-      : 'unavailable';
+    if (mediaType(response) === 'text/html') return 'unavailable';
+    return (await jsonMember(response, 'signed_in')) === true ? 'signed-in' : 'unknown';
   }
   if (response.status === 401) return 'signed-out';
   if (isAbsent(response.status)) return 'unavailable';
@@ -298,7 +313,7 @@ export function createAuthClient({ fetchFn }: AuthClientDeps): AuthClient {
     async session() {
       if (absent) return 'unavailable';
       try {
-        const state = sessionStateOf(await fetchFn(AUTH_ACCOUNT_URL, get()));
+        const state = await sessionStateOf(await fetchFn(AUTH_ACCOUNT_URL, get()));
         if (state === 'unavailable') absent = true;
         return state;
       } catch {
@@ -325,7 +340,7 @@ export function createAuthClient({ fetchFn }: AuthClientDeps): AuthClient {
     async signOut() {
       try {
         const response = await fetchFn(AUTH_LOGOUT_URL, post({}));
-        if (response.ok) return { kind: 'signed-out' };
+        if (response.status === 204) return { kind: 'signed-out' };
         return isAbsent(response.status) ? { kind: 'unavailable' } : { kind: 'failed' };
       } catch {
         return { kind: 'failed' };

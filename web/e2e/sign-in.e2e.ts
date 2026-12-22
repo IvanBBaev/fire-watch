@@ -30,19 +30,24 @@
  * assertion is on what the page showed and sent, which load does not change.
  */
 
-import { once } from 'node:events';
-import { createServer, request as httpRequest } from 'node:http';
-import type { IncomingMessage, Server, ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 
-import type { ProblemCode } from '@fire-watch/contracts';
 import type { Browser } from 'puppeteer-core';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { LOCALE_STORAGE_KEY } from '../src/core/i18n/locale.js';
 import en from '../src/core/i18n/en.js';
 import { ONBOARDING_DONE_VALUE, ONBOARDING_STORAGE_KEY } from '../src/ui/logic/onboarding.js';
+import {
+  AUTH_PREFIX,
+  ACCOUNT_PATH,
+  REQUEST_EMAIL_PATH,
+  CONFIRM_EMAIL_PATH,
+  EXPORT_PATH,
+  TEST_ZONE,
+  startAuthProxy,
+} from './harness/auth-proxy.js';
+import type { AuthMode, ProxiedRequest, AuthProxy } from './harness/auth-proxy.js';
 import { launchBrowser } from './harness/browser.js';
 import { loadFixtureSnapshot } from './harness/fixture.js';
 import type { WireSnapshot } from './harness/fixture.js';
@@ -73,243 +78,6 @@ const SCENARIO_BOUND_MS = 60_000;
 /** Every scenario's deadline, scaled like its steps. */
 const SCENARIO = { timeout: within(SCENARIO_BOUND_MS) } as const;
 const BANNER_SELECTOR = '.fw-banner[role="status"]';
-const AUTH_PREFIX = '/api/v1/auth/';
-const ACCOUNT_PATH = '/api/v1/account';
-const REQUEST_EMAIL_PATH = '/api/v1/channels/email';
-const CONFIRM_EMAIL_PATH = '/api/v1/channels/email/confirm';
-const EXPORT_PATH = ACCOUNT_PATH + '/export';
-const TEST_ZONE = '12345678-0000-4000-8000-000000000001';
-
-/** How the fake auth routes answer. */
-type AuthMode =
-  | { readonly kind: 'disabled' }
-  | {
-      readonly kind: 'enabled';
-      readonly zoneFailure?: 401 | 503;
-      readonly link?: 'sent' | 'rate-limited';
-      /** Refuse `continue` with this problem, as the server's `AUTH_REFUSALS` would. */
-      readonly continueRefusal?: { readonly title: string; readonly code: ProblemCode };
-    };
-
-interface ProxiedRequest {
-  readonly method: string;
-  readonly url: string;
-  readonly headers: Readonly<Record<string, string | string[] | undefined>>;
-  readonly body: string;
-}
-
-interface AuthProxy {
-  readonly baseUrl: string;
-  readonly requests: readonly ProxiedRequest[];
-  setMode(mode: AuthMode): void;
-  close(): Promise<void>;
-}
-
-/** A problem document; `code` is absent only where the server's is (Fastify's own 404). */
-function problem(
-  response: ServerResponse,
-  status: number,
-  title: string,
-  code: ProblemCode | undefined,
-  extra: Record<string, string> = {},
-): void {
-  response.writeHead(status, { 'content-type': 'application/problem+json', ...extra });
-  response.end(
-    JSON.stringify({ type: 'about:blank', title, status, ...(code === undefined ? {} : { code }) }),
-  );
-}
-
-/** The proxy's one piece of server state: whether "the cookie" is set. */
-interface FakeSession {
-  signedIn: boolean;
-}
-
-/**
- * Mirrors `server/src/adapters/http/auth-route.ts` and the `GET` of `account-route.ts`
- * closely enough to drive the pages. The session is a flag here, not a cookie: what is
- * under test is what the page sends and shows, not the server's cookie handling.
- */
-function answerAuth(
-  mode: AuthMode,
-  session: FakeSession,
-  path: string,
-  body: string,
-  response: ServerResponse,
-): void {
-  if (mode.kind === 'disabled') {
-    problem(response, 404, 'Not Found', undefined);
-    return;
-  }
-  if (path === ACCOUNT_PATH || path === EXPORT_PATH) {
-    if (!session.signedIn) {
-      problem(response, 401, 'Not signed in', 'not_signed_in');
-      return;
-    }
-    if (path === EXPORT_PATH) {
-      response.writeHead(200, {
-        'content-type': 'application/json',
-        'cache-control': 'no-store',
-        'content-disposition': 'attachment; filename="fire-watch-account-export-2026-12-21.json"',
-      });
-      response.end(JSON.stringify({ format: 'account_export_v1' }));
-      return;
-    }
-    response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-    response.end(JSON.stringify({ signed_in: true, session_expires_at: '2099-01-01T00:00:00Z' }));
-    return;
-  }
-  let parsed: Record<string, unknown> = {};
-  try {
-    parsed = JSON.parse(body) as Record<string, unknown>;
-  } catch {
-    // Treated as an empty body below.
-  }
-  if (path === `${AUTH_PREFIX}link`) {
-    if (typeof parsed['email'] !== 'string') {
-      problem(response, 400, 'Invalid request body', 'invalid_body');
-      return;
-    }
-    if (mode.link === 'rate-limited') {
-      problem(response, 429, 'Too many sign-in links', 'rate_limited', { 'retry-after': '600' });
-      return;
-    }
-    response.writeHead(202, { 'content-type': 'application/json' });
-    response.end(JSON.stringify({ status: 'sent' }));
-    return;
-  }
-  if (path === `${AUTH_PREFIX}continue`) {
-    if (typeof parsed['token'] !== 'string') {
-      problem(response, 400, 'Invalid request body', 'invalid_body');
-      return;
-    }
-    if (mode.continueRefusal !== undefined) {
-      problem(response, 400, mode.continueRefusal.title, mode.continueRefusal.code);
-      return;
-    }
-    session.signedIn = true;
-    response.writeHead(200, { 'content-type': 'application/json' });
-    response.end(JSON.stringify({ account_created: true }));
-    return;
-  }
-  if (path === `${AUTH_PREFIX}logout`) {
-    session.signedIn = false;
-    response.writeHead(204);
-    response.end();
-    return;
-  }
-  problem(response, 404, 'Not Found', undefined);
-}
-
-async function startAuthProxy(upstream: string): Promise<AuthProxy> {
-  const requests: ProxiedRequest[] = [];
-  let mode: AuthMode = { kind: 'disabled' };
-  const session: FakeSession = { signedIn: false };
-  const upstreamUrl = new URL(upstream);
-
-  const server: Server = createServer((incoming: IncomingMessage, response: ServerResponse) => {
-    const chunks: Buffer[] = [];
-    incoming.on('data', (chunk: Buffer) => chunks.push(chunk));
-    incoming.on('end', () => {
-      const body = Buffer.concat(chunks).toString('utf8');
-      const url = incoming.url ?? '/';
-      requests.push({
-        method: incoming.method ?? 'GET',
-        url,
-        headers: { ...incoming.headers },
-        body,
-      });
-      const path = url.split('?')[0] ?? url;
-      if (mode.kind === 'enabled' && path === CONFIRM_EMAIL_PATH && incoming.method === 'POST') {
-        response.writeHead(200, { 'content-type': 'application/json' });
-        response.end(JSON.stringify({ status: 'confirmed', channel_id: TEST_ZONE }));
-        return;
-      }
-      if (session.signedIn && path === REQUEST_EMAIL_PATH && incoming.method === 'POST') {
-        response.writeHead(202, { 'content-type': 'application/json' });
-        response.end(JSON.stringify({ status: 'pending', channel_id: TEST_ZONE }));
-        return;
-      }
-      if (session.signedIn && path === '/api/zones/choices') {
-        if (mode.kind === 'enabled' && mode.zoneFailure) {
-          problem(response, mode.zoneFailure, 'Zone lookup failed', undefined);
-          return;
-        }
-        response.writeHead(200, { 'content-type': 'application/json' });
-        response.end(JSON.stringify({ zones: [] }));
-        return;
-      }
-      if (session.signedIn && path === '/api/v1/zones' && incoming.method === 'POST') {
-        const data = JSON.parse(body) as { name: string; radius_m: number; coarsen: boolean };
-        response.writeHead(201, { 'content-type': 'application/json' });
-        response.end(
-          JSON.stringify({
-            zone: {
-              id: TEST_ZONE,
-              name: data.name,
-              radius_m: data.radius_m,
-              coarsened: data.coarsen,
-            },
-            onboarding: [{ event_id: 'fw-2026-q7f3d', distance_km: 2.6 }],
-          }),
-        );
-        return;
-      }
-      if (
-        session.signedIn &&
-        path === '/api/v1/zones/' + TEST_ZONE &&
-        incoming.method === 'DELETE'
-      ) {
-        response.writeHead(204);
-        response.end();
-        return;
-      }
-      if (path.startsWith(AUTH_PREFIX) || path === ACCOUNT_PATH || path === EXPORT_PATH) {
-        answerAuth(mode, session, path, body, response);
-        return;
-      }
-      const forwarded = httpRequest(
-        {
-          hostname: upstreamUrl.hostname,
-          port: upstreamUrl.port,
-          method: incoming.method,
-          path: url,
-          headers: { ...incoming.headers, host: upstreamUrl.host },
-        },
-        (answer) => {
-          response.writeHead(answer.statusCode ?? 502, answer.headers);
-          answer.pipe(response);
-        },
-      );
-      forwarded.on('error', () => {
-        if (!response.headersSent) response.writeHead(502);
-        response.end();
-      });
-      // The reader went away (a navigation, a closed stream): stop the upstream request too.
-      // Not `incoming`'s 'close' — that fires as soon as the request body has been read.
-      response.on('close', () => forwarded.destroy());
-      forwarded.end(body.length > 0 ? body : undefined);
-    });
-  });
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const { port } = server.address() as AddressInfo;
-
-  return {
-    baseUrl: `http://127.0.0.1:${port}`,
-    requests,
-    setMode(next) {
-      mode = next;
-    },
-    close: () =>
-      new Promise<void>((resolve) => {
-        server.closeAllConnections();
-        server.close(() => {
-          resolve();
-        });
-      }),
-  };
-}
-
 /** What the init script records, in call order. */
 interface PageEvent {
   readonly kind: 'replaceState' | 'fetch';
@@ -727,6 +495,38 @@ describe('I1 sign-in — the signed-in indicator', SCENARIO, () => {
       en.signIn.signedIn,
     );
   }
+
+  it('does not activate account controls when a fallback answers the token exchange', async () => {
+    const { proxy, page } = await open({ kind: 'enabled', fallback: 'continue' });
+    const wait = { timeout: within(PAGE_BOUND_MS) };
+    await page.page.goto(proxy.baseUrl + '/#token=' + TOKEN, { ...wait, waitUntil: 'load' });
+    await page.page.waitForSelector(READY + ' .button-primary', wait);
+    await clickButton(page, en.signIn.continue);
+    await page.page.waitForFunction(
+      (text: string) => document.querySelector('.auth-page')?.textContent?.includes(text),
+      wait,
+      en.signIn.failed,
+    );
+    expect(await textOf(page, '.auth-page')).not.toContain(en.signIn.signOut);
+    expect(authRequests(proxy, 'continue')).toHaveLength(1);
+  });
+
+  it('allows another logout after a fallback page instead of indicating success', async () => {
+    const { proxy, page } = await open({ kind: 'enabled', fallback: 'logout' });
+    const wait = { timeout: within(PAGE_BOUND_MS) };
+    await enterSettings(proxy, page);
+    await clickButton(page, en.signIn.signOut);
+    await page.page.waitForFunction(
+      (text: string) => document.querySelector('.settings-account')?.textContent?.includes(text),
+      wait,
+      en.signIn.failed,
+    );
+    expect(await page.page.$('.settings-account a[href="/sign-in"]')).toBeNull();
+    proxy.setMode({ kind: 'enabled' });
+    await clickButton(page, en.signIn.signOut);
+    await page.page.waitForSelector('.settings-account a[href="/sign-in"]', wait);
+    expect(authRequests(proxy, 'logout')).toHaveLength(2);
+  });
 
   it('shows the account state in Settings, and signs out from there', async () => {
     const { proxy, page } = await open({ kind: 'enabled' });
