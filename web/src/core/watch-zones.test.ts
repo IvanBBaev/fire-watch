@@ -10,7 +10,14 @@ const draft: ZoneDraft = {
   sensitivity: 'confirmed',
 };
 const signal = new AbortController().signal;
-const zone = { id, name: 'Home', coarsened: true, radius_m: 10000 };
+const zone = {
+  id,
+  name: 'Home',
+  coarsened: true,
+  radius_m: 10000,
+  centre: { lat: 42.585, lon: 23.285 },
+  min_score: 0.75,
+};
 describe('local watch-zone preview', () => {
   it('requires both explicit opt-in and a loopback origin', () => {
     expect(zonePreviewEnabled(true, 'http://127.0.0.1:8080')).toBe(true);
@@ -50,6 +57,32 @@ describe('local watch-zone preview', () => {
         }),
       }),
     );
+  });
+  it('accepts a matching lower threshold without retaining the returned centre', async () => {
+    const request = () =>
+      Promise.resolve(
+        Response.json({ zone: { ...zone, min_score: 0.45 }, onboarding: [] }, { status: 201 }),
+      );
+    expect(await saveZone({ ...draft, sensitivity: 'likely' }, signal, request)).toEqual({
+      zone: { id, name: 'Home' },
+      events: [],
+    });
+  });
+  it.each([
+    { centre: null },
+    { centre: draft.place },
+    { centre: { ...zone.centre, lat: 42.595 } },
+    { centre: { ...zone.centre, lon: 23.295 } },
+    { min_score: 0.45 },
+    { min_score: undefined },
+  ])('does not confirm or retry a mismatched write (%j)', async (mismatch) => {
+    const request = vi.fn(() =>
+      Promise.resolve(
+        Response.json({ zone: { ...zone, ...mismatch }, onboarding: [] }, { status: 201 }),
+      ),
+    );
+    await expect(saveZone(draft, signal, request)).rejects.toThrow('Unexpected zone');
+    expect(request).toHaveBeenCalledTimes(1);
   });
   it('rejects invalid input without a request', async () => {
     const request = vi.fn<typeof fetch>();

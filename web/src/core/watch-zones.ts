@@ -62,16 +62,18 @@ export async function saveZone(
     (sensitivity !== 'confirmed' && sensitivity !== 'likely')
   )
     throw new Error('Invalid zone draft');
+  const centre = zoneCentre(place);
+  const minScore = sensitivity === 'confirmed' ? 0.75 : 0.45;
   const response = await request(path, {
     ...options(signal),
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       name,
-      ...zoneCentre(place),
+      ...centre,
       radius_m: radiusKm * 1000,
       coarsen: true,
-      min_score: sensitivity === 'confirmed' ? 0.75 : 0.45,
+      min_score: minScore,
     }),
   });
   if (response.status === 401) throw new ZoneSessionExpired();
@@ -81,11 +83,18 @@ export async function saveZone(
     throw new Error('Invalid zone response');
   const zone = data['zone'];
   const id = zone['id'];
+  // zone_grid_v1 is idempotent on a snapped cell. Check the returned cell, then
+  // discard the coordinates even when the write succeeded.
+  const stored = zone['centre'];
   if (
     typeof id !== 'string' ||
     !validId.test(id) ||
     zone['name'] !== name ||
     zone['coarsened'] !== true ||
+    !record(stored) ||
+    stored['lat'] !== centre.lat ||
+    stored['lon'] !== centre.lon ||
+    zone['min_score'] !== minScore ||
     zone['radius_m'] !== radiusKm * 1000
   )
     throw new Error('Unexpected zone');

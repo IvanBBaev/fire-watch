@@ -19,6 +19,7 @@ export type AuthMode =
       readonly kind: 'enabled';
       readonly fallback?: 'continue' | 'logout';
       readonly incompleteConfirmation?: boolean;
+      readonly shiftedZone?: boolean;
       readonly zoneFailure?: 401 | 503;
       readonly link?: 'sent' | 'rate-limited';
       /** Refuse `continue` with this problem, as the server's `AUTH_REFUSALS` would. */
@@ -190,7 +191,14 @@ export async function startAuthProxy(upstream: string): Promise<AuthProxy> {
         return;
       }
       if (session.signedIn && path === '/api/v1/zones' && incoming.method === 'POST') {
-        const data = JSON.parse(body) as { name: string; radius_m: number; coarsen: boolean };
+        const data = JSON.parse(body) as {
+          name: string;
+          radius_m: number;
+          coarsen: boolean;
+          lat: number;
+          lon: number;
+          min_score: number;
+        };
         response.writeHead(201, { 'content-type': 'application/json' });
         response.end(
           JSON.stringify({
@@ -199,6 +207,11 @@ export async function startAuthProxy(upstream: string): Promise<AuthProxy> {
               name: data.name,
               radius_m: data.radius_m,
               coarsened: data.coarsen,
+              min_score: data.min_score,
+              centre: {
+                lat: data.lat,
+                lon: mode.kind === 'enabled' && mode.shiftedZone ? data.lon + 0.01 : data.lon,
+              },
             },
             onboarding: [{ event_id: 'fw-2026-q7f3d', distance_km: 2.6 }],
           }),

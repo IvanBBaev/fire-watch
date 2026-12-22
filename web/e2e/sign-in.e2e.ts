@@ -492,6 +492,33 @@ describe('I1 sign-in — the signed-in indicator', SCENARIO, () => {
       expect(authRequests(proxy, 'logout')).toHaveLength(0);
     });
 
+    it('asks for a fresh zone list without another write when the saved cell differs', async () => {
+      const { proxy, page } = await open({ kind: 'enabled', shiftedZone: true });
+      const wait = { timeout: within(PAGE_BOUND_MS) };
+      await enterSettings(proxy, page);
+      const tab = page.page;
+      const preview = '.settings-account details';
+      await tab.waitForSelector(preview + ' summary', wait);
+      await tab.click(preview + ' summary');
+      const search = preview + ' input[type=search]';
+      await tab.waitForSelector(search, wait);
+      await tab.type(search, 'Sofia');
+      const match = preview + ' fieldset > div button';
+      await tab.waitForSelector(match, wait);
+      await tab.click(match);
+      const save = preview + ' .button-primary';
+      await tab.waitForSelector(preview + ' .zone-map svg', wait);
+      await tab.click(save);
+      const reload = preview + ' [role=status] button';
+      await tab.waitForSelector(reload, wait);
+      expect(await textOf(page, preview)).not.toContain('Zone saved.');
+      expect(await tab.$(preview + ' a[href^="/event/"]')).toBeNull();
+      await tab.click(reload);
+      await tab.waitForSelector(search, wait);
+      expect(proxy.requests.filter((r) => r.url === '/api/v1/zones')).toHaveLength(1);
+      expect(proxy.requests.filter((r) => r.url === '/api/zones/choices')).toHaveLength(2);
+    });
+
     it('keeps settings after a temporary zone error and clears them after a 401', async () => {
       const { proxy, page } = await open({ kind: 'enabled', zoneFailure: 503 });
       const wait = { timeout: within(PAGE_BOUND_MS) };
