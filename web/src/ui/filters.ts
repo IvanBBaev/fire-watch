@@ -31,6 +31,7 @@ import { DEFAULT_SENSITIVITY } from '../core/filter/sensitivity.js';
 import type { SourceFamily } from '../core/filter/source-families.js';
 import oblastsUrl from '../assets/geodata/oblasts.json?url';
 import { ageWindow } from './age-window.js';
+import { readGeodata } from './geodata.js';
 
 export const sourceFamily = signal<SourceFamily | null>(null);
 export const regionFilter = signal<number | null>(null);
@@ -81,10 +82,8 @@ let regionLoad: Promise<void> | null = null;
 export function loadRegionIndex(fetchImpl: typeof fetch = fetch): Promise<void> {
   if (regionLoad !== null) return regionLoad;
   regionIndexState.value = 'loading';
-  regionLoad = fetchImpl(oblastsUrl)
-    .then(async (response) => {
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const asset: unknown = await response.json();
+  regionLoad = readGeodata(oblastsUrl, fetchImpl)
+    .then((asset) => {
       if (!isRegionsAsset(asset)) throw new Error('malformed oblasts asset');
       regionIndex.value = createOblastIndex(asset);
       regionIndexState.value = 'ready';

@@ -11,6 +11,7 @@ import { signal } from '@preact/signals';
 import type { Gazetteer } from '../core/search/gazetteer.js';
 import { createGazetteer, isGazetteerAsset } from '../core/search/gazetteer.js';
 import settlementsUrl from '../assets/geodata/settlements.json?url';
+import { readGeodata } from './geodata.js';
 
 export type GazetteerState = 'idle' | 'loading' | 'ready' | 'failed';
 export const gazetteerState = signal<GazetteerState>('idle');
@@ -22,10 +23,8 @@ let load: Promise<void> | null = null;
 export function loadGazetteer(fetchImpl: typeof fetch = fetch): Promise<void> {
   if (load !== null) return load;
   gazetteerState.value = 'loading';
-  load = fetchImpl(settlementsUrl)
-    .then(async (response) => {
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const asset: unknown = await response.json();
+  load = readGeodata(settlementsUrl, fetchImpl)
+    .then((asset) => {
       if (!isGazetteerAsset(asset)) throw new Error('malformed gazetteer asset');
       gazetteer.value = createGazetteer(asset);
       gazetteerState.value = 'ready';
