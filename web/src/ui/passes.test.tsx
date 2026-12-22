@@ -20,12 +20,10 @@ import { setLayersPanelOpen } from './layers.js';
 import {
   PASSES_REFETCH_AFTER_MS,
   type PassesLoaderDeps,
-  celestrakCredit,
   ensurePasses,
   loadPasses,
-  passesStatus,
-  resetPassesForTest,
-} from './passes.js';
+} from './passes-loader.js';
+import { celestrakCredit, passesStatus, resetPassesForTest } from './passes.js';
 import { SatellitePasses } from './satellite-passes.js';
 
 const FIXTURE_TEXT = readFileSync(

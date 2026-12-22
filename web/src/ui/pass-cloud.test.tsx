@@ -19,8 +19,7 @@ import type { FireEventStore } from '../core/types.js';
 import { AppContext, type AppServices } from './context.js';
 import { chosenOverlays, ecmwfCreditTexts, setLayersPanelOpen } from './layers.js';
 import { activeCreditConditions } from './logic/credits.js';
-import { passesCloudOn } from './pass-cloud.js';
-import { passesStatus, resetPassesForTest } from './passes.js';
+import { passesCloudOn, passesStatus, resetPassesForTest } from './passes.js';
 import { SatellitePasses } from './satellite-passes.js';
 
 const DOC = parsePassesDocument(

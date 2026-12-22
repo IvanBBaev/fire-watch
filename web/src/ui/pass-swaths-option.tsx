@@ -18,7 +18,7 @@ import {
   type SwathKind,
   type SwathPassSummary,
 } from '../core/pass-swaths.js';
-import { PASS_PLATFORM_LABELS } from '../core/passes.js';
+import { PASS_PLATFORM_LABELS } from '../core/pass-metadata.js';
 import { useApp } from './context.js';
 import { passSwathsPayload } from './layers.js';
 import { useSwathDisplay } from './pass-swaths.js';

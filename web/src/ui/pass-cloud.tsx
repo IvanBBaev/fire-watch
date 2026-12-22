@@ -11,23 +11,12 @@
  * colour ramp on the map.
  */
 
-import { computed } from '@preact/signals';
-
-import { passCloudLevel, passesCloudShown, type PassCloudLevel } from '../core/pass-cloud.js';
+import { passCloudLevel, type PassCloudLevel } from '../core/pass-cloud.js';
 import type { Messages } from '../core/i18n/messages.js';
 import type { PassesDoc } from '../core/passes.js';
 import { useApp } from './context.js';
-import { ecmwfCreditTexts, layersPanelOpen, windChosen } from './layers.js';
-import { passesStatus } from './passes.js';
-
-/**
- * Whether forecast cloud is on screen now: the pass section is open and holds a document
- * with cloud values. The credits page reads it to owe the ECMWF credit (`cloudOn`).
- */
-export const passesCloudOn = computed(() => {
-  const status = passesStatus.value;
-  return layersPanelOpen.value && status.kind === 'ready' && passesCloudShown(status.doc.cloud);
-});
+import { ecmwfCreditTexts, windChosen } from './layers.js';
+import { passesCloudShown } from '../core/pass-metadata.js';
 
 function levelWord(level: PassCloudLevel, t: Messages['passes']): string {
   if (level === 'clear') return t.cloudClear;

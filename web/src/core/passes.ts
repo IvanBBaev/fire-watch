@@ -13,13 +13,15 @@
  */
 
 import { POLLING_AREA } from './geo/coverage.js';
-import { isInvalid, parsePassCloudPct, parsePassesCloud, type PassesCloud } from './pass-cloud.js';
-
-export type PassPlatformId = 'snpp' | 'noaa20' | 'noaa21' | 's3a' | 's3b';
+import { isInvalid, parsePassCloudPct, parsePassesCloud } from './pass-cloud.js';
+import {
+  PASS_PLATFORM_LABELS,
+  type ElementsState,
+  type PassesCloud,
+  type PassPlatformId,
+} from './pass-metadata.js';
 
 export type PassDaylight = 'day' | 'night';
-
-export type ElementsState = 'current' | 'stale' | 'missing';
 
 export interface PassEntry {
   readonly aos: string;
@@ -60,18 +62,6 @@ export interface PassesDoc {
 
 /** The server's grid step (`server/src/core/passes/pass-grid.ts`). */
 export const PASS_CELL_DEG = 0.5;
-
-/**
- * Platform and instrument names are proper nouns, not catalog copy: they read the same in
- * every language, like "VIIRS" in the source badges.
- */
-export const PASS_PLATFORM_LABELS: Readonly<Record<PassPlatformId, string>> = {
-  noaa20: 'NOAA-20 · VIIRS',
-  snpp: 'Suomi NPP · VIIRS',
-  noaa21: 'NOAA-21 · VIIRS',
-  s3a: 'Sentinel-3A · SLSTR',
-  s3b: 'Sentinel-3B · SLSTR',
-};
 
 const PLATFORM_IDS = new Set<string>(Object.keys(PASS_PLATFORM_LABELS));
 

@@ -13,20 +13,9 @@
  * the whole document is rejected — a half-understood forecast would be shown as a fact.
  */
 
-export type PassCloudLevel = 'clear' | 'partly' | 'cloudy';
+import type { PassesCloud } from './pass-metadata.js';
 
-/** The document-level description of what `cloud_forecast_pct` is. */
-export interface PassesCloud {
-  readonly kind: 'forecast';
-  readonly provider: 'ecmwf-open-data';
-  readonly model: 'ifs';
-  readonly param: 'tcc';
-  readonly at: 'culmination';
-  readonly method: 'linear_in_time';
-  readonly runs: readonly string[];
-  readonly available_at: string;
-  readonly cloud_cover_version: string;
-}
+export type PassCloudLevel = 'clear' | 'partly' | 'cloudy';
 
 /**
  * The level boundaries, in percent of sky covered. They follow the okta convention
@@ -99,13 +88,4 @@ export function parsePassesCloud(value: unknown): PassesCloud | null | Invalid {
     available_at,
     cloud_cover_version,
   };
-}
-
-/**
- * Whether the document shows any forecast cloud: a block that names at least one run. A
- * block with no runs answered no pass, so nothing ECMWF-derived is on screen — no caveat
- * and no credit are owed.
- */
-export function passesCloudShown(cloud: PassesCloud | null): boolean {
-  return cloud !== null && cloud.runs.length > 0;
 }

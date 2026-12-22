@@ -18,7 +18,7 @@
  * document whose window is over draws nothing rather than yesterday's sky.
  */
 
-import { PASS_PLATFORM_LABELS, type ElementsState, type PassPlatformId } from './passes.js';
+import { PASS_PLATFORM_LABELS, type ElementsState, type PassPlatformId } from './pass-metadata.js';
 
 /**
  * "Where they will look": a blue outline, no fill — nothing has been seen there yet. Here,

@@ -53,7 +53,7 @@ describe('CI-12 bundle budgets (ADR-005 D3)', () => {
     expect(report.errors).toStrictEqual([]);
   });
 
-  it('keeps staff validation and private problem codes off the critical path', () => {
+  it('keeps account, staff and satellite panel code off the critical path', () => {
     const critical = report.measurements.find((m) => m.budget === 'criticalPath');
     expect(critical).toBeDefined();
     // Read Vite's source maps so the check follows modules across chunk renames.
@@ -63,9 +63,16 @@ describe('CI-12 bundle budgets (ADR-005 D3)', () => {
         file: path.slice(0, -4),
         modules: (JSON.parse(build.text(path)) as { sources: string[] }).sources,
       }));
-    for (const module of ['curated-statement.js', 'problem-codes.js']) {
+    for (const module of [
+      '/contracts/dist/curated-statement.js',
+      '/contracts/dist/problem-codes.js',
+      '/src/core/passes.ts',
+      '/src/core/pass-cloud.ts',
+      '/src/ui/pass-cloud.tsx',
+      '/src/ui/passes-loader.ts',
+    ]) {
       const owners = sources.filter(({ modules }) =>
-        modules.some((source) => source.endsWith('/contracts/dist/' + module)),
+        modules.some((source) => source.endsWith(module)),
       );
       expect(owners.length, module).toBeGreaterThan(0);
       for (const { file } of owners) expect(critical?.files, module).not.toContain(file);

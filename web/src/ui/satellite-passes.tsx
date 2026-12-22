@@ -19,8 +19,8 @@ import { useLocation } from 'preact-iso';
 
 import { DEFAULT_VIEW } from '../core/config.js';
 import { formatObservedStampSofia, relativeAgeFrom } from '../core/i18n/format.js';
+import { PASS_PLATFORM_LABELS } from '../core/pass-metadata.js';
 import {
-  PASS_PLATFORM_LABELS,
   lastAndNext,
   passCellFor,
   passesWindowEnded,
@@ -32,7 +32,8 @@ import { PassCloudCaveat, PassCloudChip, PassCloudCredits } from './pass-cloud.j
 import { layersPanelOpen } from './layers.js';
 import { selectedEventIdFrom } from './logic/layout.js';
 import { mapViewport } from './map-camera.js';
-import { browserPassesLoader, celestrakCredit, ensurePasses, passesStatus } from './passes.js';
+import { celestrakCredit, passesStatus } from './passes.js';
+import { browserPassesLoader, ensurePasses } from './passes-loader.js';
 import { useNow } from './use-now.js';
 import { useStoreState } from './use-store.js';
 

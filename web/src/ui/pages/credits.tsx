@@ -8,7 +8,7 @@ import { creditsFor, renderCredit } from '@fire-watch/contracts';
 import { activeCreditConditions, creditRenderContext } from '../logic/credits.js';
 import { useApp } from '../context.js';
 import { effisChosen, gwisChosen, windChosen } from '../layers.js';
-import { passesCloudOn } from '../pass-cloud.js';
+import { passesCloudOn } from '../passes.js';
 
 export function CreditsPage() {
   const { messages, clock, config } = useApp();
