@@ -36,6 +36,29 @@ describe('parseWindOverlay', () => {
     expect(body?.run_at).toBe('2026-09-30T00:00:00Z');
   });
 
+  it.each([
+    { east: 30.5 },
+    { south: 38.5 },
+    { west: 175, east: 186 },
+    { north: 91, south: 84 },
+    { resolution_deg: 1 },
+  ])('rejects inconsistent wind grid geometry %j even when both arrays fit', (patch) => {
+    const grid = { ...(FIXTURE as { grid: object }).grid, ...patch };
+    expect(parseWindOverlay(withChange({ grid }))).toBeNull();
+  });
+
+  it('allows decimal roundoff in the grid endpoints', () => {
+    const grid = {
+      ...(FIXTURE as { grid: object }).grid,
+      west: 0.1,
+      east: 2.3,
+      north: 1.5,
+      south: 0.1,
+      resolution_deg: 0.1,
+    };
+    expect(parseWindOverlay(withChange({ grid }))).not.toBeNull();
+  });
+
   it('refuses what it cannot draw honestly', () => {
     const body = FIXTURE as { speed_ms: number[]; direction_from_deg: number[] };
     for (const bad of [

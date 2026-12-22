@@ -136,6 +136,11 @@ function storedDocument(store: MemoryStore): WindDocument {
 }
 
 describe('windGrid', () => {
+  it('reports the actual last row and column when the spacing does not divide the bounds', () => {
+    const grid = windGrid({ ...WIND_OVERLAY.values, resolutionDeg: 0.75 });
+    expect(grid).toMatchObject({ rows: 10, cols: 16, south: 39.25, east: 31.25 });
+  });
+
   it('lays 0.5° points over the polling bbox, corners included', () => {
     expect(windGrid(WIND_OVERLAY.values)).toEqual({
       west: 20,
@@ -413,6 +418,9 @@ describe('parseWindDocument', () => {
       { ...good, wind_overlay_digest: 7 },
       { ...good, grid: { ...(good['grid'] as object), order: 'south_to_north' } },
       { ...good, grid: { ...(good['grid'] as object), cols: 0 } },
+      { ...good, grid: { ...(good['grid'] as object), rows: 7.5, cols: 46 } },
+      { ...good, grid: { ...(good['grid'] as object), east: 30 } },
+      { ...good, grid: { ...(good['grid'] as object), south: 38 } },
       { ...good, steps: 'none' },
       { ...good, steps: [{ ...step0, speed_ms: [1, 2, 3] }] },
       {

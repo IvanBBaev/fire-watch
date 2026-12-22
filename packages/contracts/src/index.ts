@@ -282,3 +282,5 @@ export {
   ZONE_CHOICES_PATH,
   EXPLANATION_PATH,
 } from './alert-explanation.js';
+
+export { isWindGrid, type WindGrid } from './wind-grid.js';

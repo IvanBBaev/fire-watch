@@ -31,6 +31,8 @@
  * one the legend states. The arrow the web draws points downwind (`from + 180°`).
  */
 
+import { isWindGrid, type WindGrid } from '@fire-watch/contracts';
+
 import { canonicalJson } from '../determinism/canonical-json.js';
 import { WIND_OVERLAY, type WindOverlayValues } from '../config/wind-overlay.js';
 import {
@@ -59,17 +61,7 @@ export const WIND_CURRENT_META_PATH = 'weather/wind/current.meta.json';
 
 const HOUR_MS = 3_600_000;
 
-export interface WindGrid {
-  readonly west: number;
-  readonly south: number;
-  readonly east: number;
-  readonly north: number;
-  readonly resolution_deg: number;
-  readonly cols: number;
-  readonly rows: number;
-  /** Row-major, starting at the north-west corner. */
-  readonly order: 'north_to_south_west_to_east';
-}
+export type { WindGrid };
 
 export interface WindStep {
   readonly step_hours: number;
@@ -187,7 +179,7 @@ export function windGrid(values: WindOverlayValues): WindGrid {
   const rows = Math.round((bbox.north - bbox.south) / res) + 1;
   return {
     west: bbox.west,
-    south: bbox.south,
+    south: bbox.north - (rows - 1) * res,
     east: bbox.west + (cols - 1) * res,
     north: bbox.north,
     resolution_deg: res,
@@ -509,12 +501,8 @@ export function parseWindDocument(text: string): WindDocument | null {
   if (typeof value['weather_context_version'] !== 'string') return null;
   if (!isIso(value['run_at']) || !isIso(value['available_at'])) return null;
   const grid = value['grid'];
-  if (!isRecord(grid) || grid['order'] !== 'north_to_south_west_to_east') return null;
-  for (const key of ['west', 'south', 'east', 'north', 'resolution_deg', 'cols', 'rows']) {
-    if (typeof grid[key] !== 'number' || !Number.isFinite(grid[key])) return null;
-  }
-  const cells = (grid['cols'] as number) * (grid['rows'] as number);
-  if (!Number.isInteger(cells) || cells <= 0) return null;
+  if (!isWindGrid(grid)) return null;
+  const cells = grid.cols * grid.rows;
   const steps = value['steps'];
   if (!Array.isArray(steps)) return null;
   for (const step of steps as unknown[]) {

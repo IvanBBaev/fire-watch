@@ -15,6 +15,8 @@
  * indigo → violet ramp, light to dark, so the strongest wind is the darkest arrow.
  */
 
+import { isWindGrid, type WindGrid } from '@fire-watch/contracts';
+
 /** The wire shape, as the route and the fixture spell it. */
 export interface WindOverlayBody {
   readonly schema_version: 1;
@@ -24,16 +26,7 @@ export interface WindOverlayBody {
   readonly step_hours: number;
   readonly valid_at: string;
   readonly available_at: string;
-  readonly grid: {
-    readonly west: number;
-    readonly south: number;
-    readonly east: number;
-    readonly north: number;
-    readonly resolution_deg: number;
-    readonly cols: number;
-    readonly rows: number;
-    readonly order: 'north_to_south_west_to_east';
-  };
+  readonly grid: WindGrid;
   readonly speed_ms: readonly number[];
   readonly direction_from_deg: readonly number[];
   readonly wind_overlay_version: string;
@@ -93,16 +86,8 @@ export function parseWindOverlay(value: unknown): WindOverlayBody | null {
     return null;
   }
   const grid = body['grid'];
-  if (typeof grid !== 'object' || grid === null) return null;
-  const g = grid as Record<string, unknown>;
-  const numeric = ['west', 'south', 'east', 'north', 'resolution_deg', 'cols', 'rows'] as const;
-  if (!numeric.every((key) => isFiniteNumber(g[key]))) return null;
-  const cols = g['cols'] as number;
-  const rows = g['rows'] as number;
-  if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 1 || rows < 1) return null;
-  if ((g['resolution_deg'] as number) <= 0 || g['order'] !== 'north_to_south_west_to_east') {
-    return null;
-  }
+  if (!isWindGrid(grid)) return null;
+  const { cols, rows } = grid;
   const speed = body['speed_ms'];
   const direction = body['direction_from_deg'];
   if (!Array.isArray(speed) || !Array.isArray(direction)) return null;
