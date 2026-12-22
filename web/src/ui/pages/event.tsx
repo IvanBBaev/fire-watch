@@ -66,6 +66,7 @@ export function EventPage() {
   const detail = useDetectionSummary(
     event == null ? null : config.detectionsUrlTemplate,
     event?.id ?? requestedId,
+    event?.seq,
   );
 
   if (event == null) {

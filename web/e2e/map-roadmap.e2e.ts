@@ -427,6 +427,33 @@ describe('CI-7 map roadmap (F10–F13)', () => {
     await expectQuietPage(page);
   });
 
+  it('refreshes the open event’s sensor details when its sequence changes', async () => {
+    const id = 'fw-2026-q7f3d';
+    const { origin, page } = await boot();
+    await page.page.click(`${ROW_SELECTOR}[href="${eventPath(id)}"]`);
+    await page.page.waitForSelector('.sensor-list', { timeout: 10000 });
+    // A changed snapshot invalidates even a successful detail response. Simulate
+    // a local outage to make retaining the previous sensors observable.
+    await page.page.evaluate((eventId) => {
+      const original = window.fetch.bind(window);
+      window.fetch = (input, init) =>
+        input === `/fixtures/detections/${eventId}.json`
+          ? Promise.resolve(new Response(null, { status: 503 }))
+          : original(input, init);
+    }, id);
+    origin.snapshot.bump(id, { status: 'signal_weakening' });
+    await page.page.waitForFunction(
+      (message) =>
+        Array.from(document.querySelectorAll('.event-note')).some(
+          (node) => node.textContent === message,
+        ),
+      { timeout: NEXT_POLL_MS },
+      EN.eventDetail.detailUnavailable,
+    );
+    expect(await page.page.$('.sensor-list')).toBeNull();
+    await expectQuietPage(page);
+  });
+
   it('narrows the list by period and oblast, through a reload and an event page', async () => {
     const { origin, page } = await boot();
     const sixHours = ageWindowHours('6h');

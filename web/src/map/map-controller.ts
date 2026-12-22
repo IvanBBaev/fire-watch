@@ -33,7 +33,6 @@ import type { PassSwathsDraw } from '../core/pass-swaths.js';
 import type { WindOverlayBody } from '../core/wind.js';
 import { isWithinCutoff } from '../core/time/age-filter.js';
 import type {
-  Detection,
   EffisOverlayDraw,
   FireEvent,
   MapController,
@@ -53,6 +52,7 @@ import {
   buildFireEventsCollection,
   parseDetectionsGeoJson,
 } from './geojson.js';
+import { createDetectionCache } from './detection-cache.js';
 import { parseMapHash, withMapHash } from './hash.js';
 import { NO_EFFIS_OVERLAYS, applyEffisOverlays } from './effis-overlays.js';
 import { applyImageryLayer } from './imagery-layer.js';
@@ -173,13 +173,13 @@ export function createMapController(deps: MapControllerDeps): MapController {
   let fireDataOnMap = false;
   /** The fire-events collection last handed to the source; read only by the map-ready probe. */
   let lastFireEvents: FireEventsCollection | null = null;
-  /**
-   * Detections by public event id. An entry means "we asked": an empty array is a cached
-   * *answer* — the event has no detections file — not a hole to retry. Without that the
-   * demo's fixture-less events would be refetched on every settled frame forever.
-   */
-  const detectionsByEvent = new Map<string, readonly Detection[]>();
-  const detectionsInFlight = new Set<string>();
+  const detectionsByEvent = createDetectionCache(DETECTION_CACHE_LIMIT, async (publicId) => {
+    const template = deps.detectionsUrlTemplate;
+    if (template === null) return [];
+    const response = await fetch(template.replace('{id}', encodeURIComponent(publicId)));
+    const body: unknown = response.ok ? await response.json() : null;
+    return isEventDetections(body, publicId) ? parseDetectionsGeoJson(body) : [];
+  });
   // The event the user last tapped *on the map*. Flying to a fire the user just pointed at
   // yanks the frame out from under them; flying to one picked from the list or a permalink
   // is the whole point. Same call, different intent — only the click knows which.
@@ -380,7 +380,7 @@ export function createMapController(deps: MapControllerDeps): MapController {
     if (viewport === null) return;
     const groups: DetectionGroup[] = [];
     for (const event of eventsInFrame(viewport)) {
-      const detections = detectionsByEvent.get(event.id);
+      const detections = detectionsByEvent.get(event);
       if (detections === undefined || detections.length === 0) continue;
       groups.push({
         eventId: event.id,
@@ -393,41 +393,7 @@ export function createMapController(deps: MapControllerDeps): MapController {
     setSourceData(FIRE_DETECTION_CELLS_SOURCE_ID, buildDetectionCellsCollection(groups));
   };
 
-  const rememberDetections = (publicId: string, detections: readonly Detection[]): void => {
-    detectionsByEvent.set(publicId, detections);
-    // Map iterates in insertion order, so the first key is the least recently fetched.
-    while (detectionsByEvent.size > DETECTION_CACHE_LIMIT) {
-      const oldest = detectionsByEvent.keys().next();
-      if (oldest.done === true) break;
-      detectionsByEvent.delete(oldest.value);
-    }
-  };
-
-  const fetchDetections = async (publicId: string): Promise<void> => {
-    const template = deps.detectionsUrlTemplate;
-    if (template === null) return;
-    detectionsInFlight.add(publicId);
-    try {
-      const response = await fetch(template.replace('{id}', encodeURIComponent(publicId)));
-      // A missing file is an answer, not a failure: most events have no detection detail.
-      const body: unknown = response.ok ? await response.json() : null;
-      rememberDetections(
-        publicId,
-        isEventDetections(body, publicId) ? parseDetectionsGeoJson(body) : [],
-      );
-    } catch {
-      // A transport failure is not an answer — leave the id uncached so the next settled
-      // frame retries it. Detection detail is an inspection aid, never on the critical path.
-    } finally {
-      detectionsInFlight.delete(publicId);
-    }
-    pushDetections();
-  };
-
-  /**
-   * Fetch what the frame needs and nothing else. Cheap enough to run on every push: it is a
-   * bounded scan plus two set lookups, and every id it resolves is fetched at most once.
-   */
+  /** Fetch each event version at most once while cached or in flight. */
   const syncDetections = (): void => {
     if (deps.detectionsUrlTemplate === null) return;
     // The zoom comes off the same read as the frame, so a map that cannot be measured is
@@ -438,8 +404,7 @@ export function createMapController(deps: MapControllerDeps): MapController {
     // the reader's bandwidth on pixels they cannot see.
     if (viewport.zoom < FOOTPRINT_MIN_ZOOM) return;
     for (const event of eventsInFrame(viewport)) {
-      if (detectionsByEvent.has(event.id) || detectionsInFlight.has(event.id)) continue;
-      void fetchDetections(event.id);
+      void detectionsByEvent.load(event)?.then(pushDetections);
     }
   };
 
