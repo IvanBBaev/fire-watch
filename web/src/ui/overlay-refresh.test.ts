@@ -260,7 +260,12 @@ describe('startOverlayRevalidation (wind)', () => {
       loader: {
         fetch: (url) => {
           requested.push(url);
-          const body = { ...WIND_FIXTURE, valid_at: answers.shift() ?? later };
+          const validAt = answers.shift() ?? later;
+          const body = {
+            ...WIND_FIXTURE,
+            valid_at: validAt,
+            step_hours: WIND_FIXTURE.step_hours + (validAt === later ? 6 : 0),
+          };
           return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
         },
         createObjectURL: () => 'blob:x',

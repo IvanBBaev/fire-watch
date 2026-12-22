@@ -59,6 +59,25 @@ describe('parseWindOverlay', () => {
     expect(parseWindOverlay(withChange({ grid }))).not.toBeNull();
   });
 
+  it.each([
+    { valid_at: '2026-09-30T06:00:00Z' },
+    { run_at: '2026-09-29T18:00:00Z' },
+    { available_at: '2026-09-29T23:59:59Z' },
+    { available_at: '2026-09-31T12:00:00Z' },
+    { available_at: '2026-09-30T24:00:00Z' },
+    { step_hours: -1, valid_at: '2026-09-29T23:00:00Z' },
+    { step_hours: 0.5, valid_at: '2026-09-30T00:30:00Z' },
+    { step_hours: 24, valid_at: '2026-09-31T00:00:00Z' },
+  ])('refuses impossible or inconsistent forecast times %j', (patch) => {
+    expect(parseWindOverlay(withChange(patch))).toBeNull();
+  });
+
+  it('accepts a forecast that crosses midnight into the next month', () => {
+    expect(
+      parseWindOverlay(withChange({ step_hours: 24, valid_at: '2026-10-01T00:00:00.000Z' })),
+    ).not.toBeNull();
+  });
+
   it('refuses what it cannot draw honestly', () => {
     const body = FIXTURE as { speed_ms: number[]; direction_from_deg: number[] };
     for (const bad of [

@@ -31,7 +31,7 @@
  * one the legend states. The arrow the web draws points downwind (`from + 180°`).
  */
 
-import { isWindGrid, type WindGrid } from '@fire-watch/contracts';
+import { isWindGrid, matchesWindStep, windRunMs, type WindGrid } from '@fire-watch/contracts';
 
 import { canonicalJson } from '../determinism/canonical-json.js';
 import { WIND_OVERLAY, type WindOverlayValues } from '../config/wind-overlay.js';
@@ -495,11 +495,12 @@ export function parseWindDocument(text: string): WindDocument | null {
   if (!isRecord(value)) return null;
   if (value['schema_version'] !== WIND_DOCUMENT_SCHEMA_VERSION) return null;
   if (value['provider'] !== 'ecmwf-open-data' || value['model'] !== 'ifs') return null;
-  for (const key of ['run_at', 'available_at', 'wind_overlay_version', 'wind_overlay_digest']) {
+  for (const key of ['wind_overlay_version', 'wind_overlay_digest']) {
     if (typeof value[key] !== 'string') return null;
   }
   if (typeof value['weather_context_version'] !== 'string') return null;
-  if (!isIso(value['run_at']) || !isIso(value['available_at'])) return null;
+  const runMs = windRunMs(value['run_at'], value['available_at']);
+  if (runMs === null) return null;
   const grid = value['grid'];
   if (!isWindGrid(grid)) return null;
   const cells = grid.cols * grid.rows;
@@ -507,7 +508,7 @@ export function parseWindDocument(text: string): WindDocument | null {
   if (!Array.isArray(steps)) return null;
   for (const step of steps as unknown[]) {
     if (!isRecord(step)) return null;
-    if (typeof step['step_hours'] !== 'number' || !isIso(step['valid_at'])) return null;
+    if (!matchesWindStep(runMs, step['step_hours'], step['valid_at'])) return null;
     if (!isNumberArray(step['speed_ms'], cells)) return null;
     if (!isNumberArray(step['direction_from_deg'], cells)) return null;
   }
@@ -516,16 +517,6 @@ export function parseWindDocument(text: string): WindDocument | null {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isIso(value: unknown): boolean {
-  if (typeof value !== 'string') return false;
-  try {
-    epochMsFromIso(value);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function isNumberArray(value: unknown, length: number): boolean {

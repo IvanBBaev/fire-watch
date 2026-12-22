@@ -284,3 +284,4 @@ export {
 } from './alert-explanation.js';
 
 export { isWindGrid, type WindGrid } from './wind-grid.js';
+export { windRunMs, matchesWindStep } from './wind-time.js';

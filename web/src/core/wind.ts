@@ -15,7 +15,7 @@
  * indigo → violet ramp, light to dark, so the strongest wind is the darkest arrow.
  */
 
-import { isWindGrid, type WindGrid } from '@fire-watch/contracts';
+import { isWindGrid, matchesWindStep, windRunMs, type WindGrid } from '@fire-watch/contracts';
 
 /** The wire shape, as the route and the fixture spell it. */
 export interface WindOverlayBody {
@@ -61,12 +61,6 @@ export function arrowBearingDeg(directionFromDeg: number): number {
   return (((directionFromDeg + 180) % 360) + 360) % 360;
 }
 
-const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?Z$/u;
-
-function isInstant(value: unknown): value is string {
-  return typeof value === 'string' && ISO_INSTANT.test(value) && Number.isFinite(Date.parse(value));
-}
-
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
@@ -80,11 +74,9 @@ export function parseWindOverlay(value: unknown): WindOverlayBody | null {
   const body = value as Record<string, unknown>;
   if (body['schema_version'] !== 1) return null;
   if (body['provider'] !== 'ecmwf-open-data' || body['model'] !== 'ifs') return null;
-  if (!isInstant(body['run_at']) || !isInstant(body['valid_at'])) return null;
-  if (!isInstant(body['available_at'])) return null;
-  if (!isFiniteNumber(body['step_hours']) || typeof body['wind_overlay_version'] !== 'string') {
-    return null;
-  }
+  const runMs = windRunMs(body['run_at'], body['available_at']);
+  if (runMs === null || !matchesWindStep(runMs, body['step_hours'], body['valid_at'])) return null;
+  if (typeof body['wind_overlay_version'] !== 'string') return null;
   const grid = body['grid'];
   if (!isWindGrid(grid)) return null;
   const { cols, rows } = grid;

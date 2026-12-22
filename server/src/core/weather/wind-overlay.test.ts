@@ -430,6 +430,8 @@ describe('parseWindDocument', () => {
         ],
       },
       { ...good, steps: [{ ...step0, valid_at: 12 }] },
+      { ...good, steps: [{ ...step0, step_hours: 6, valid_at: '2026-10-01T06:00:00Z' }] },
+      { ...good, available_at: '2026-09-31T12:00:00Z' },
     ];
     expect(parseWindDocument('{')).toBeNull();
     for (const variant of variants) expect(parseWindDocument(JSON.stringify(variant))).toBeNull();
