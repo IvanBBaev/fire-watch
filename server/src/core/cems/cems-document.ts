@@ -34,6 +34,13 @@ export const CEMS_OUTSIDE_PATH = `${CEMS_DIR}/outside.json`;
 export const CEMS_MAX_STALENESS_MS = 6 * 3_600_000;
 
 export function parseCemsDocument(text: string): CemsOverlayBody | null {
+  return parseCemsState(text)?.document ?? null;
+}
+
+/** Retry markers travel atomically with the stored activation list and stay off the wire. */
+export function parseCemsState(
+  text: string,
+): { document: CemsOverlayBody; pending: ReadonlySet<string> } | null {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -41,7 +48,17 @@ export function parseCemsDocument(text: string): CemsOverlayBody | null {
     return null;
   }
   const body = parseCemsOverlay(raw);
-  return body === null || body.attribution !== undefined ? null : body;
+  if (body === null || body.attribution !== undefined) return null;
+  const codes: unknown = (raw as Record<string, unknown>)['pending_details'];
+  const pending = new Set<string>();
+  if (codes !== undefined) {
+    if (!Array.isArray(codes)) return null;
+    for (const code of codes) {
+      if (typeof code !== 'string' || !CEMS_CODE_RE.test(code)) return null;
+      pending.add(code);
+    }
+  }
+  return { document: body, pending };
 }
 
 export type CemsSelection =

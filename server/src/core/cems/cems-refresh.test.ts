@@ -218,6 +218,45 @@ describe('runCemsRefresh', () => {
     });
   });
 
+  it('retries changed details after fallback even when the list stays unchanged', async () => {
+    const payloads = new MemoryPayloads();
+    const code = 'EMSR700';
+    const cycle = async (lastUpdate: string, detail: Answer) => {
+      const row = {
+        code,
+        category: 'Wildfire',
+        name: 'Test',
+        closed: false,
+        countries: ['BG'],
+        centroid: 'POINT (24 42)',
+        eventTime: '2026-10-19T10:00:00',
+        activationTime: '2026-10-20T10:00:00',
+        lastUpdate,
+      };
+      const page = JSON.stringify({ results: [row], next: null });
+      const client = new ScriptedClient(new Map([[0, ok(page)]]), new Map([[code, detail]]));
+      const report = await setup(client, payloads).run();
+      return report.candidates[0]?.detail;
+    };
+    const initial = ok(
+      JSON.stringify({
+        results: [
+          { code, sensitive: false, aois: [{ extent: 'POLYGON ((24 42,25 42,25 43,24 42))' }] },
+        ],
+      }),
+    );
+    const updated = '2026-10-22T10:00:00';
+    expect(await cycle('2026-10-21T10:00:00', initial)).toBe('read');
+    expect(await cycle(updated, status(500))).toBe('failed');
+    const fallback = storedDocument(payloads);
+    expect(fallback.activations[0]?.aois).toHaveLength(1);
+    expect(fallback).not.toHaveProperty('pending_details');
+    expect(await cycle(updated, status(503))).toBe('failed');
+    expect(await cycle(updated, status(403))).toBe('restricted');
+    expect(storedDocument(payloads).activations[0]?.aois).toEqual([]);
+    expect(await cycle(updated, status(500))).toBe('reused');
+  });
+
   it('marks an activation unavailable when its first detail fails', async () => {
     const client = new ScriptedClient(
       recordedPages(),

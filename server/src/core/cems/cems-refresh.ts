@@ -57,7 +57,7 @@ import {
   CEMS_CURRENT_PATH,
   CEMS_OUTSIDE_PATH,
   CEMS_PROVIDER,
-  parseCemsDocument,
+  parseCemsState,
   parseCemsOutside,
 } from './cems-document.js';
 import {
@@ -142,7 +142,7 @@ export async function runCemsRefresh(deps: CemsRefreshDeps): Promise<CemsRefresh
   const coverage = deps.coverage ?? POLLING_BBOX.values;
   const horizon = startedAt - CEMS_RETENTION_MS;
 
-  const { previous, previousError } = await readPrevious(deps);
+  const { previous, previousError, pending } = await readPrevious(deps);
   const knownOutside = await readOutside(deps);
 
   const walk = await walkList(deps, horizon);
@@ -182,6 +182,7 @@ export async function runCemsRefresh(deps: CemsRefreshDeps): Promise<CemsRefresh
     let error: string | null = null;
     if (
       prior !== undefined &&
+      !pending.has(entry.code) &&
       prior.last_update === entry.last_update &&
       prior.aois_status !== 'unavailable'
     ) {
@@ -210,7 +211,11 @@ export async function runCemsRefresh(deps: CemsRefreshDeps): Promise<CemsRefresh
     if (kept) activations.push(toActivation(entry, aois, status));
   }
 
-  const document: CemsOverlayBody = {
+  const pendingDetails = candidates
+    .filter((candidate) => candidate.kept && candidate.error !== null)
+    .map((candidate) => candidate.code);
+  const document: CemsOverlayBody & { pending_details?: string[] } = {
+    ...(pendingDetails.length ? { pending_details: pendingDetails } : {}),
     schema_version: CEMS_OVERLAY_SCHEMA_VERSION,
     available_at: isoFromEpochMs(walk.availableAt),
     activations,
@@ -271,21 +276,28 @@ export async function runCemsRefresh(deps: CemsRefreshDeps): Promise<CemsRefresh
   };
 }
 
-async function readPrevious(
-  deps: CemsRefreshDeps,
-): Promise<{ previous: Map<string, CemsActivation>; previousError: string | null }> {
+async function readPrevious(deps: CemsRefreshDeps): Promise<{
+  previous: Map<string, CemsActivation>;
+  previousError: string | null;
+  pending: ReadonlySet<string>;
+}> {
   const previous = new Map<string, CemsActivation>();
+  const pending = new Set<string>();
   try {
     const text = await deps.payloads.readText(CEMS_CURRENT_PATH);
-    if (text === null) return { previous, previousError: null };
-    const document = parseCemsDocument(text);
-    if (document === null) {
-      return { previous, previousError: 'the stored document failed validation' };
+    if (text === null) return { previous, pending, previousError: null };
+    const state = parseCemsState(text);
+    if (state === null) {
+      return { previous, pending, previousError: 'the stored document failed validation' };
     }
-    for (const activation of document.activations) previous.set(activation.code, activation);
-    return { previous, previousError: null };
+    for (const activation of state.document.activations) previous.set(activation.code, activation);
+    return { previous, pending: state.pending, previousError: null };
   } catch (error: unknown) {
-    return { previous, previousError: `stored document unreadable: ${describeError(error)}` };
+    return {
+      previous,
+      pending,
+      previousError: `stored document unreadable: ${describeError(error)}`,
+    };
   }
 }
 
