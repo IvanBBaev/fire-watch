@@ -52,6 +52,11 @@ describe('parseCemsOverlay', () => {
   });
 
   it.each([
+    ['a rolled availability date', { ...body, available_at: '2026-02-29T00:00:00Z' }],
+    [
+      'an impossible activation time',
+      { ...body, activations: [{ ...EMSR822, event_time: '2026-06-31T00:00:00Z' }] },
+    ],
     ['a wrong schema', { ...body, schema_version: 2 }],
     ['a naive instant', { ...body, available_at: '2026-10-24T09:00:00' }],
     ['a foreign code', { ...body, activations: [{ ...EMSR822, code: 'EMSN123' }] }],
@@ -124,6 +129,28 @@ describe('matchCemsActivations', () => {
     const result = matchCemsActivations(event(LESOVO.lon, LESOVO.lat, ...during), [other, EMSR822]);
     expect(result.map((a) => a.code)).toEqual(['EMSR999', 'EMSR822']);
     expect(matchCemsActivations(event(LESOVO.lon, LESOVO.lat, 'x', 'y'), [EMSR822])).toEqual([]);
+  });
+
+  it.each([
+    ['2026-02-29T00:00:00Z', '2026-03-01T01:00:00Z'],
+    ['2026-03-01T00:00:00Z', '2026-03-01T24:00:00Z'],
+    ['2026-03-01T12:00:00Z', '2026-03-01T11:00:00Z'],
+  ])('does not attach a badge to an invalid observation interval %s to %s', (first, last) => {
+    const activation = { ...EMSR822, event_time: '2026-03-01T00:00:00Z' };
+    expect(matchCemsActivations(event(LESOVO.lon, LESOVO.lat, first, last), [activation])).toEqual(
+      [],
+    );
+  });
+
+  it('matches a single observation expressed with equivalent UTC offsets', () => {
+    const activation = { ...EMSR822, event_time: '2026-03-01T00:00:00Z' };
+    const observation = event(
+      LESOVO.lon,
+      LESOVO.lat,
+      '2026-03-01T02:00:00+02:00',
+      '2026-03-01T00:00Z',
+    );
+    expect(matchCemsActivations(observation, [activation])).toEqual([activation]);
   });
 
   it('is versioned', () => {

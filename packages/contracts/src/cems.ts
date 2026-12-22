@@ -29,6 +29,7 @@
  * this rule reaches, that is far inside the precision of a VIIRS pixel.
  */
 
+import { utcDayStartMs } from './utc-day.js';
 import { STATIC_SOURCE_METRIC, type LocalPlaneMetric } from './static-sources.js';
 
 export const CEMS_OVERLAY_SCHEMA_VERSION = 1;
@@ -83,8 +84,20 @@ export interface CemsOverlayBody {
 
 const ISO_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 
+const OBSERVATION_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+function instantMs(value: string, pattern: RegExp): number {
+  if (
+    !pattern.test(value) ||
+    value.slice(11, 13) === '24' ||
+    utcDayStartMs(value.slice(0, 10)) === null
+  )
+    return NaN;
+  return Date.parse(value);
+}
+
 export function isCemsInstant(value: unknown): value is string {
-  return typeof value === 'string' && ISO_UTC_RE.test(value) && !Number.isNaN(Date.parse(value));
+  return typeof value === 'string' && Number.isFinite(instantMs(value, ISO_UTC_RE));
 }
 
 /** Accepts the stored or the served document; `null` for anything else, never a throw. */
@@ -251,15 +264,15 @@ export function matchCemsActivations(
   rules: CemsMatchRules = CEMS_MATCH,
   metric: LocalPlaneMetric = STATIC_SOURCE_METRIC,
 ): CemsActivation[] {
-  const first = Date.parse(event.firstObservedAt);
-  const last = Date.parse(event.lastObservedAt);
-  if (Number.isNaN(first) || Number.isNaN(last)) return [];
+  const first = instantMs(event.firstObservedAt, OBSERVATION_RE);
+  const last = instantMs(event.lastObservedAt, OBSERVATION_RE);
+  if (Number.isNaN(first) || Number.isNaN(last) || first > last) return [];
   const kmPerLat = metric.kmPerDegreeLat;
   const kmPerLon =
     metric.kmPerDegreeLonAtReference +
     metric.kmPerDegreeLonPerDegreeLat * (event.lat - metric.referenceLatDeg);
   return activations.filter((activation) => {
-    const at = Date.parse(activation.event_time);
+    const at = instantMs(activation.event_time, ISO_UTC_RE);
     if (Number.isNaN(at)) return false;
     if (last < at - rules.leadDays * DAY_MS || first > at + rules.trailDays * DAY_MS) return false;
     if (activation.aois.length > 0) {
