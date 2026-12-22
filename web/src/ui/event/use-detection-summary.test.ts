@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { detailStateOf, detectionsUrl } from './use-detection-summary.js';
+import { detailStateOf, detectionsUrl, requestDetectionSummary } from './use-detection-summary.js';
 
 describe('detectionsUrl', () => {
   it('fills the template with the encoded id, or answers null when detail is off', () => {
@@ -34,6 +34,59 @@ describe('detailStateOf', () => {
       },
     ],
   };
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each(['headers', 'body'])(
+    'stops stalled %s and ignores a late successful answer',
+    async (stage) => {
+      vi.useFakeTimers();
+      let release!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const slow = vi.fn<typeof fetch>(async () => {
+        if (stage === 'headers') await pending;
+        const response = Response.json(copy);
+        if (stage === 'body') {
+          vi.spyOn(response, 'json').mockImplementation(async () => {
+            await pending;
+            return copy;
+          });
+        }
+        return response;
+      });
+      const publish = vi.fn();
+      requestDetectionSummary('/detail', id, publish, slow);
+      await vi.advanceTimersByTimeAsync(14_999);
+      expect(publish).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(slow.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+      expect(publish).toHaveBeenCalledWith({ kind: 'unavailable' });
+      release();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(publish).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+
+  it('aborts a superseded request without publishing its result or timeout', async () => {
+    vi.useFakeTimers();
+    const publish = vi.fn();
+    const previous = vi.fn<typeof fetch>(() => Promise.resolve(Response.json(copy)));
+    const stop = requestDetectionSummary('/detail', id, publish, previous);
+    stop();
+    expect(previous.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    requestDetectionSummary('/detail', id, publish, () => Promise.resolve(Response.json(copy)));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(publish).toHaveBeenCalledWith(detailStateOf(copy, id));
+  });
+
   it('rejects a different event even with parseable detections', () => {
     expect(detailStateOf(copy, 'fw-2026-x4k6m')).toEqual({ kind: 'unavailable' });
   });

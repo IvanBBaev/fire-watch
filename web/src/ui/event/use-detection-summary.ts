@@ -31,6 +31,38 @@ export function detailStateOf(body: unknown, eventId: string): DetailState {
   return summary === null ? UNAVAILABLE : { kind: 'ready', summary };
 }
 
+/** Bound the entire read, including the body. Superseded requests stay silent. */
+export function requestDetectionSummary(
+  url: string,
+  eventId: string,
+  publish: (detail: DetailState) => void,
+  fetchImpl: typeof fetch = fetch,
+): () => void {
+  const controller = new AbortController();
+  const { signal } = controller;
+  const timer = setTimeout(() => {
+    controller.abort();
+    publish(UNAVAILABLE);
+  }, 15_000);
+
+  async function read(): Promise<DetailState> {
+    const response = await fetchImpl(url, { signal });
+    if (!response.ok || signal.aborted) return UNAVAILABLE;
+    const body: unknown = await response.json();
+    return signal.aborted ? UNAVAILABLE : detailStateOf(body, eventId);
+  }
+  void read()
+    .catch(() => UNAVAILABLE)
+    .then((detail) => {
+      clearTimeout(timer);
+      if (!signal.aborted) publish(detail);
+    });
+  return () => {
+    clearTimeout(timer);
+    controller.abort();
+  };
+}
+
 export function useDetectionSummary(
   template: string | null,
   eventId: string,
@@ -52,19 +84,10 @@ export function useDetectionSummary(
       setState({ url, seq, detail: UNAVAILABLE });
       return undefined;
     }
-    let cancelled = false;
     setState({ url, seq, detail: LOADING });
-    fetch(url)
-      .then(async (response) => (response.ok ? ((await response.json()) as unknown) : null))
-      .then((body) => {
-        if (!cancelled) setState({ url, seq, detail: detailStateOf(body, eventId) });
-      })
-      .catch(() => {
-        if (!cancelled) setState({ url, seq, detail: UNAVAILABLE });
-      });
-    return () => {
-      cancelled = true;
-    };
+    return requestDetectionSummary(url, eventId, (detail) => {
+      setState({ url, seq, detail });
+    });
   }, [url, eventId, seq]);
 
   // Never show the previous event or version while a new summary loads.
