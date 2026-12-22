@@ -31,6 +31,46 @@ describe('createGwisPointClient', () => {
     expect(await client.fetchPoint({ query: {} })).toEqual({ body: '', error: null });
   });
 
+  it('cancels the stream on the first extra byte without draining the rest', async () => {
+    let pulls = 0;
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          pulls++;
+          if (pulls > 2) controller.close();
+          else controller.enqueue(new Uint8Array(pulls === 1 ? GWIS_POINT_MAX_BODY_BYTES : 1));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const client = createGwisPointClient({ fetch: fetchReturning(new Response(stream)) });
+    expect(await client.fetchPoint({ query: {} })).toEqual({
+      body: null,
+      error: 'GWIS point body exceeded the size cap',
+    });
+    expect(cancelled).toBe(true);
+    expect(pulls).toBe(2);
+    expect(stream.locked).toBe(false);
+  });
+
+  it('decodes a split UTF-8 character exactly at the byte cap', async () => {
+    const text = 'x'.repeat(GWIS_POINT_MAX_BODY_BYTES - 3) + '€';
+    const bytes = new TextEncoder().encode(text);
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes.slice(0, -1));
+        controller.enqueue(bytes.slice(-1));
+        controller.close();
+      },
+    });
+    const client = createGwisPointClient({ fetch: fetchReturning(new Response(stream)) });
+    expect((await client.fetchPoint({ query: {} })).body).toBe(text);
+  });
+
   it('turns a non-200, a network error and an oversized body into values', async () => {
     const non200 = createGwisPointClient({
       fetch: fetchReturning(new Response('nope', { status: 502 })),
