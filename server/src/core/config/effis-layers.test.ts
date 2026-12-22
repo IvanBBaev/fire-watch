@@ -72,6 +72,19 @@ describe('effisLayerQuery', () => {
     );
   });
 
+  it.each(['2026-02-29', '2026-04-31', '2026-13-01', '2026-01-00'])(
+    'refuses an impossible daily layer date %s',
+    (date) => {
+      expect(() => effisLayerQuery(layer('fwi'), undefined, undefined, date)).toThrow(RangeError);
+    },
+  );
+
+  it('accepts leap day in a leap year', () => {
+    expect(effisLayerQuery(layer('fwi'), undefined, undefined, '2028-02-29')['TIME']).toBe(
+      '2028-02-29',
+    );
+  });
+
   it('serves the WFS output as a real media type, not the mapserver format name', () => {
     expect(layer('ba').servedMediaType).toBe('application/json');
     expect(layer('fwi').servedMediaType).toBe('image/png');

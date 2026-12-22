@@ -32,6 +32,8 @@
  * floor for both would either miss blank rasters or cry wolf every winter.
  */
 
+import { utcDayStartMs } from '@fire-watch/contracts';
+
 import { POLLING_BBOX, assertBoundingBox, type BoundingBox } from './polling-bbox.js';
 import { defineConfig, type VersionedConfig } from './versioned-config.js';
 
@@ -185,7 +187,7 @@ export function effisLayerQuery(
   date?: string,
 ): Readonly<Record<string, string>> {
   assertBoundingBox(bbox);
-  if (spec.time === 'daily' && (date === undefined || !EFFIS_DATE_RE.test(date))) {
+  if (spec.time === 'daily' && utcDayStartMs(date) === null) {
     throw new RangeError(
       `EFFIS layer ${spec.id} is daily and needs a YYYY-MM-DD date, got ${JSON.stringify(date)}`,
     );
@@ -220,9 +222,6 @@ export function effisLayerQuery(
     ...time,
   });
 }
-
-/** A UTC calendar date, the form a daily layer's `TIME` takes. */
-export const EFFIS_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The UTC calendar date of an instant — what a daily layer is asked for. */
 export function effisUtcDate(epochMs: number): string {

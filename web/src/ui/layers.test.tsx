@@ -318,13 +318,14 @@ describe('loadOverlay', () => {
     },
   );
 
-  it('drops a valid-for header that is not a date', async () => {
-    const deps = fakeDeps(() =>
-      proxyResponse(new Blob([new Uint8Array([1])]), { validFor: 'tomorrow' }),
-    );
-    await loadOverlay('fwi', deps);
-    expect(overlayStatus.value.fwi).toMatchObject({ kind: 'ready', validFor: null });
-  });
+  it.each(['tomorrow', '2026-02-29', '2026-13-01'])(
+    'drops an invalid valid-for date (%s)',
+    async (validFor) => {
+      const deps = fakeDeps(() => proxyResponse(new Blob([new Uint8Array([1])]), { validFor }));
+      await loadOverlay('fwi', deps);
+      expect(overlayStatus.value.fwi).toMatchObject({ kind: 'ready', validFor: null });
+    },
+  );
 });
 
 describe('overlay deadlines', () => {

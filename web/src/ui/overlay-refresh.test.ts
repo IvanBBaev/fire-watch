@@ -44,6 +44,8 @@ describe('planRevalidation', () => {
   it('ends a valid-for day at the next UTC midnight', () => {
     expect(validForEndsAtMs('2026-09-28')).toBe(MIDNIGHT);
     expect(validForEndsAtMs('not-a-date')).toBeNull();
+    expect(validForEndsAtMs('2026-02-29')).toBeNull();
+    expect(validForEndsAtMs('2028-02-29')).toBe(Date.UTC(2028, 2, 1));
   });
 
   it('schedules nothing for a copy with no day, or no copy', () => {

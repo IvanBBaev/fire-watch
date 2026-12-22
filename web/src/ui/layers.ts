@@ -17,7 +17,7 @@
  */
 
 import { batch, computed, effect, signal } from '@preact/signals';
-import { CREDITS, ecmwfComponents, renderCredit } from '@fire-watch/contracts';
+import { CREDITS, ecmwfComponents, renderCredit, utcDayStartMs } from '@fire-watch/contracts';
 
 import type { Messages } from '../core/i18n/messages.js';
 import type { Clock } from '../core/ports.js';
@@ -459,7 +459,7 @@ export async function loadOverlay(id: OverlayId, deps: OverlayLoaderDeps): Promi
         kind: 'ready',
         state,
         availableAt,
-        validFor: validFor !== null && /^\d{4}-\d{2}-\d{2}$/u.test(validFor) ? validFor : null,
+        validFor: utcDayStartMs(validFor) === null ? null : validFor,
         fetchedAtMs: deps.now(),
       });
     });

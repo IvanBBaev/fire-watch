@@ -38,6 +38,7 @@
  * must not start polling a proxy that is not there.
  */
 
+import { utcDayStartMs } from '@fire-watch/contracts';
 import { effect } from '@preact/signals';
 
 import type { ServerNow } from '../core/ports.js';
@@ -69,8 +70,8 @@ export type RevalidationPlan =
 
 /** The instant (server epoch ms) the UTC day `validFor` ends; `null` if it is not a date. */
 export function validForEndsAtMs(validFor: string): number | null {
-  const start = Date.parse(`${validFor}T00:00:00Z`);
-  return Number.isFinite(start) ? start + DAY_MS : null;
+  const start = utcDayStartMs(validFor);
+  return start === null ? null : start + DAY_MS;
 }
 
 /**

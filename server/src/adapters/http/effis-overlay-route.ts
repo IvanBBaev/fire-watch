@@ -41,8 +41,9 @@ import { readFile } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 
+import { utcDayStartMs } from '@fire-watch/contracts';
+
 import {
-  EFFIS_DATE_RE,
   EFFIS_LAYERS,
   type EffisLayerSpec,
   type EffisLayersValues,
@@ -249,7 +250,7 @@ function parseSidecar(
   }
   // Optional: sidecars written before `effis_layers_v2` carry no `valid_for`.
   const validFor = record['valid_for'] ?? null;
-  if (validFor !== null && (typeof validFor !== 'string' || !EFFIS_DATE_RE.test(validFor))) {
+  if (validFor !== null && (typeof validFor !== 'string' || utcDayStartMs(validFor) === null)) {
     return 'sidecar valid_for is malformed';
   }
   return { sha256, availableAt, availableAtMs, validFor };

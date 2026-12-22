@@ -302,6 +302,30 @@ describe('effis overlay route — headers and refusals', () => {
     await app.close();
   });
 
+  it.each([
+    ['2026-02-29', 503],
+    ['2028-02-29', 200],
+    [undefined, 200],
+  ] as const)(
+    'checks the calendar date of the stored copy (%s) and still reads legacy sidecars',
+    async (validFor, expected) => {
+      await refresher(new VirtualClock('2026-08-13T10:15:00Z'))(GOOD);
+      const metaPath = join(stateDir, effisCurrentMetaPath(FWI));
+      const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as Record<string, unknown>;
+      writeFileSync(metaPath, JSON.stringify({ ...meta, valid_for: validFor }));
+      const { app } = overlayApp();
+      try {
+        const response = await app.inject({ method: 'GET', url: '/overlays/effis/fwi.png' });
+        expect(response.statusCode).toBe(expected);
+        expect(response.headers['x-fire-watch-overlay-valid-for']).toBe(
+          expected === 200 ? validFor : undefined,
+        );
+      } finally {
+        await app.close();
+      }
+    },
+  );
+
   it('refuses a current copy whose sidecar does not say good', async () => {
     const clock = new VirtualClock('2026-08-13T10:15:00Z');
     await refresher(clock)(GOOD);

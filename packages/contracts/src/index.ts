@@ -5,6 +5,8 @@
  * `detection_uid` hash — live in `@fire-watch/contracts/node`.
  */
 
+export { utcDayStartMs } from './utc-day.js';
+
 export {
   DETECTION_SOURCE_VERSION,
   LIVE_SOURCE_IDS,
