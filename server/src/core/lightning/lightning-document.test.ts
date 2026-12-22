@@ -229,6 +229,22 @@ describe('selectLightning', () => {
     });
   });
 
+  it('orders whole-second flashes before later fractions of the same second', () => {
+    const at = NOW - MIN;
+    const doc = mergeRecords(
+      emptyDocument(NOW),
+      [record('a', 0, [flash(at + 500), flash(at)])],
+      NOW,
+    );
+    const mixed = parseLightningDocument(JSON.stringify(doc).replaceAll('.000Z', 'Z'));
+    if (!mixed) throw new Error('Expected both supported timestamp formats to parse');
+    const selection = selectLightning(mixed, NOW, BOX);
+    expect(selection.ok && selection.body.flashes.map((f) => Date.parse(f.t))).toEqual([
+      at,
+      at + 500,
+    ]);
+  });
+
   it('serves an empty sky only while coverage is recent', () => {
     const doc = mergeRecords(emptyDocument(NOW), [record('a', 10, [outside])], NOW);
     const selected = selectLightning(doc, NOW, BOX);

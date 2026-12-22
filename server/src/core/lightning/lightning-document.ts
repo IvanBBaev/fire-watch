@@ -425,7 +425,7 @@ function compareFlash(a: Flash, b: Flash): number {
 }
 
 function compareDocumentFlash(a: LightningDocumentFlash, b: LightningDocumentFlash): number {
-  return a.t.localeCompare(b.t) || a.lat - b.lat || a.lon - b.lon;
+  return Date.parse(a.t) - Date.parse(b.t) || a.lat - b.lat || a.lon - b.lon;
 }
 
 function parseJson(text: string): Record<string, unknown> | null {
