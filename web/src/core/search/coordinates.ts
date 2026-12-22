@@ -33,8 +33,6 @@ function valid(lat: number, lon: number): LatLon | null {
   return null;
 }
 
-const NUMBER = String.raw`[-+−]?\d{1,3}(?:[.,]\d+)?`;
-
 /** Decimal degrees, separated by a comma, semicolon or whitespace. */
 function parseDecimal(text: string): LatLon | null {
   const s = text.replace(/−/g, '-');
@@ -52,8 +50,13 @@ function parseDecimal(text: string): LatLon | null {
   return valid(a, b);
 }
 
+// Keep a real boundary before minutes: "42′N" must not backtrack into 4 degrees
+// and 2 minutes. Seconds require minutes, and the hemisphere supplies the sign.
+const DEGREES = String.raw`\+?\d{1,3}(?:[.,]\d+)?`;
+const MINUTES = String.raw`(\d{1,2}(?:[.,]\d+)?)\s*['′’]`;
+const SECONDS = String.raw`(\d{1,2}(?:[.,]\d+)?)\s*(?:["″”]|'')`;
 const DMS_PART = new RegExp(
-  String.raw`(${NUMBER})\s*°?\s*(?:(\d{1,2}(?:[.,]\d+)?)\s*['′’]\s*)?(?:(\d{1,2}(?:[.,]\d+)?)\s*(?:["″”]|'')\s*)?([NSEWnsewСЮИЗсюиз])`,
+  String.raw`(${DEGREES})(?:(?:\s*°\s*|\s+)${MINUTES}(?:\s*${SECONDS})?|\s*°)?\s*([NSEWnsewСЮИЗсюиз])`,
   'gu',
 );
 
@@ -67,10 +70,13 @@ function parseDms(text: string): LatLon | null {
   let lat: number | null = null;
   let lon: number | null = null;
   for (const part of parts) {
-    const deg = Number((part[1] as string).replace('−', '-').replace(',', '.'));
+    const deg = Number((part[1] as string).replace(',', '.'));
     const min = part[2] === undefined ? 0 : Number(part[2].replace(',', '.'));
     const sec = part[3] === undefined ? 0 : Number(part[3].replace(',', '.'));
-    if (min >= 60 || sec >= 60 || deg < 0) return null;
+    if (min >= 60 || sec >= 60) return null;
+    // A fraction belongs only to the last unit supplied.
+    if (part[2] !== undefined && !Number.isInteger(deg)) return null;
+    if (part[3] !== undefined && !Number.isInteger(min)) return null;
     const hemi = HEMISPHERE[(part[4] as string).toLowerCase()];
     const value = deg + min / 60 + sec / 3600;
     if (hemi === 'N' || hemi === 'S') {

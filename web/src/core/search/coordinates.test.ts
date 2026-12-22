@@ -34,6 +34,30 @@ describe('parseCoordinates', () => {
     expect(west?.lon).toBeCloseTo(-20.25, 5);
   });
 
+  it('accepts fractional degrees, minutes or seconds as the last component', () => {
+    expect(parseCoordinates('23,25°И 42.5°С')).toEqual({ lat: 42.5, lon: 23.25 });
+    const minutes = parseCoordinates('42 30,5′N 23 15.5′E');
+    expect(minutes?.lat).toBeCloseTo(42 + 30.5 / 60);
+    expect(minutes?.lon).toBeCloseTo(23 + 15.5 / 60);
+    const seconds = parseCoordinates('42°30′1,5″С 23°15′2.5″И');
+    expect(seconds?.lat).toBeCloseTo(42.5 + 1.5 / 3600, 6);
+    expect(seconds?.lon).toBeCloseTo(23.25 + 2.5 / 3600, 6);
+  });
+
+  it.each([
+    '42′N 23′E',
+    '42°49″N 23°19′E',
+    '42.5°30′N 23°19′E',
+    '42°30,5′15″С 23°19′И',
+    '−0°30′N 23°19′E',
+    '42°60′N 23°19′E',
+    '42°41′60″N 23°19′E',
+    '90°01′N 23°19′E',
+    '42°41′N 180°01′E',
+  ])('does not invent a map target from ambiguous or invalid components in %s', (input) => {
+    expect(parseCoordinates(input)).toBeNull();
+  });
+
   it('is null for names and junk, so search falls through to places', () => {
     for (const input of ['София', 'Sofia', '42', '42.1', '42.1, 23.2, 1', '', 'N 42 E']) {
       expect(parseCoordinates(input), input).toBeNull();

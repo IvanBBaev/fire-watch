@@ -674,6 +674,23 @@ describe('CI-7 map roadmap (F10–F13)', () => {
       }),
     });
     await page.page.click('#place-search-input');
+    // Minutes without degrees must not create a coordinate option. A valid
+    // Cyrillic DMS pair should show the exact decimal target before navigation.
+    await page.page.type('#place-search-input', '42′N 23′E');
+    await page.page.waitForFunction(
+      (message) => document.querySelector('.place-search-status')?.textContent === message,
+      { timeout: 5000 },
+      EN.search.noResults,
+    );
+    expect(await page.page.$('.place-search-option')).toBeNull();
+    await page.page.$eval('input#place-search-input', (input) => input.select());
+    await page.page.type('#place-search-input', '42°30′С 23°15′И');
+    await until(
+      async () =>
+        ((await text(page.page, '.place-search-option')) ?? '').includes('42.5000, 23.2500'),
+      { timeoutMs: 5000, what: 'the DMS target in decimal degrees' },
+    );
+    await page.page.$eval('input#place-search-input', (input) => input.select());
     await page.page.type('#place-search-input', 'Plovdiv');
     await until(
       async () =>
