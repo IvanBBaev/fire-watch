@@ -1,6 +1,6 @@
 /** A copy button with a polite live line that reports the outcome. */
 
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 import { useApp } from '../context.js';
 import { copyText } from './clipboard.js';
@@ -8,17 +8,29 @@ import { copyText } from './clipboard.js';
 type CopyStatus = 'idle' | 'copied' | 'failed';
 
 export function CopyButton({
+  copyKey,
   label,
   text,
 }: {
+  readonly copyKey: string;
   readonly label: string;
   readonly text: () => string;
 }) {
   const { messages } = useApp();
   const [status, setStatus] = useState<CopyStatus>('idle');
+  const request = useRef(0);
+  // Keep the focused button mounted across polls, but retire old clipboard results.
+  useLayoutEffect(() => {
+    setStatus('idle');
+    return () => {
+      request.current++;
+    };
+  }, [copyKey]);
   const onClick = (): void => {
+    const current = ++request.current;
+    setStatus('idle');
     void copyText(text()).then((ok) => {
-      setStatus(ok ? 'copied' : 'failed');
+      if (current === request.current) setStatus(ok ? 'copied' : 'failed');
     });
   };
   return (

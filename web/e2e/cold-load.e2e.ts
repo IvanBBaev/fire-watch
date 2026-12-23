@@ -322,6 +322,26 @@ describe('cold load — an event permalink before its snapshot', () => {
       en.eventDetail.nearby,
     );
     const before = await tab.$eval(section + ' code', (node) => node.textContent);
+    await tab.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText(text: string) {
+            document.body.dataset['copiedCentre'] = text;
+            return Promise.resolve();
+          },
+        },
+      });
+    });
+    const copy = section + ' .event-id-line button';
+    const feedback = section + ' .copy-status';
+    await tab.click(copy);
+    await tab.waitForFunction(
+      (selector, expected) => document.querySelector(selector)?.textContent === expected,
+      { timeout: within(5000) },
+      feedback,
+      en.eventDetail.copied,
+    );
     origin.snapshot.remove(EVENT_ID);
     origin.snapshot.add({
       ...event,
@@ -336,6 +356,12 @@ describe('cold load — an event permalink before its snapshot', () => {
     expect(await tab.$eval(section + ' .key-fact', (node) => node.textContent)).toBe(
       en.eventDetail.distance('11', en.eventDetail.compass.N),
     );
+    expect(await tab.$eval(feedback, (node) => node.textContent)).toBe('');
+    expect(await tab.$eval(copy, (node) => document.activeElement === node)).toBe(true);
+    expect(await tab.evaluate(() => document.body.dataset['copiedCentre'])).toBe(before);
+    const after = await tab.$eval(section + ' code', (node) => node.textContent);
+    await tab.click(copy);
+    expect(await tab.evaluate(() => document.body.dataset['copiedCentre'])).toBe(after);
     expect(await geolocationCalls(tab)).toBe(1);
     expectQuietConsole(page);
   });

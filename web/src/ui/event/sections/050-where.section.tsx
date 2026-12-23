@@ -48,14 +48,15 @@ function EventLocation({ event }: Pick<EventSectionProps, 'event'>) {
     };
   }, [event.id]);
 
+  const coordinates = coordinatesText(centre);
   return (
     <section class="event-section" aria-labelledby="event-where-title">
       <h2 id="event-where-title">{t.whereTitle}</h2>
       <p class="event-id-line">
         <span>
-          {t.approxCentreLabel}: <code>{coordinatesText(centre)}</code>
+          {t.approxCentreLabel}: <code>{coordinates}</code>
         </span>{' '}
-        <CopyButton label={t.copyCoordinates} text={() => coordinatesText(centre)} />
+        <CopyButton copyKey={coordinates} label={t.copyCoordinates} text={() => coordinates} />
       </p>
       {where.kind === 'fix' ? (
         <p class="key-fact">{distanceText(relativePosition(where, event), messages, locale)}</p>

@@ -45,6 +45,7 @@ export function EventIdentity({ eventId }: { readonly eventId: string }) {
         {messages.eventDetail.eventIdLabel}: <code>{eventId}</code>
       </span>{' '}
       <CopyButton
+        copyKey={eventId}
         label={messages.copyLink}
         text={() => window.location.origin + eventPath(eventId)}
       />
