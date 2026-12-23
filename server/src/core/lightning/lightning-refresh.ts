@@ -477,7 +477,7 @@ function changed(previous: LightningDocument, next: LightningDocument): boolean 
   if (previous.products.length !== next.products.length) return true;
   return previous.products.some((p, i) => {
     const n = next.products[i];
-    return n === undefined || p.id !== n.id || p.kept !== n.kept;
+    return n === undefined || p.id !== n.id || p.kept !== n.kept || windowKey(p) !== windowKey(n);
   });
 }
 

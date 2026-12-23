@@ -116,6 +116,26 @@ describe('runLightningRefresh', () => {
     expect(payloads.writes).toHaveLength(writes);
   });
 
+  it('writes a new window when the previous one with the same id and count expires', async () => {
+    const { client, payloads, deps, clock } = harness();
+    client.searchAnswer = { ok: true, products: [product('a', 8 * 60 + 50)] };
+    await runLightningRefresh(deps);
+    expect(documentOf(payloads)?.products[0]?.kept).toBe(1);
+
+    clock.advanceMinutes(15);
+    const fresh = product('a', 10);
+    client.searchAnswer = { ok: true, products: [fresh] };
+    const report = await runLightningRefresh(deps);
+    expect(report.coveredThrough).toBe(fresh.window.endIso);
+    expect(report.documentWritten).toBe(true);
+    expect(documentOf(payloads)?.products).toMatchObject([
+      { id: fresh.id, start: fresh.window.startIso, end: fresh.window.endIso, kept: 1 },
+    ]);
+    const again = await runLightningRefresh(deps);
+    expect(again.documentWritten).toBe(false);
+    expect(client.downloads).toEqual(['a', 'a']);
+  });
+
   it('repairs an interrupted document write from the records without another download', async () => {
     const { client, payloads, deps, feedStatus } = harness();
     client.searchAnswer = { ok: true, products: [product('a', 10)] };
