@@ -430,9 +430,25 @@ export function buildGazetteer(
   source: string,
 ): GazetteerAsset {
   const { current, historic } = indexBulgarianNames(alternateTsv);
-  const rows: { row: GazetteerRow; rank: number; key: string }[] = [];
-  const seen = new Set<string>();
-  for (const place of parsePlaces(geonamesTsv)) {
+  const unique = new Map<
+    string,
+    {
+      name: string;
+      lat: number;
+      lon: number;
+      oblast: number;
+      rank: number;
+      alias: string | undefined;
+    }
+  >();
+  // Process the strongest record first for both zoom and the single alias slot.
+  // Break ties by source ID so a different input order cannot change the result.
+  const ranked = parsePlaces(geonamesTsv).map((place) => ({
+    place,
+    rank: rankOf(place.featureCode, place.population),
+  }));
+  ranked.sort((a, b) => a.rank - b.rank || a.place.id.localeCompare(b.place.id, 'en'));
+  for (const { place, rank } of ranked) {
     const excluded = historic.get(place.id);
     const name =
       current.get(place.id)?.[0] ??
@@ -445,18 +461,27 @@ export function buildGazetteer(
     const lon = round(place.lon);
     // GeoNames carries a few exact duplicates (same name, same point, two ids).
     const dedupe = `${name}|${lat}|${lon}`;
-    if (seen.has(dedupe)) continue;
-    seen.add(dedupe);
+    const previous = unique.get(dedupe);
+    const alias =
+      !place.latinName || foldName(place.latinName) === foldName(name)
+        ? undefined
+        : place.latinName;
+    if (previous) {
+      previous.alias ??= alias;
+      continue;
+    }
     const iso = regionOf(regions, place.lon, place.lat);
     const oblast = iso === null ? 0 : Number(iso.slice(3));
-    const rank = rankOf(place.featureCode, place.population);
-    const alias =
-      !place.latinName || foldName(place.latinName) === foldName(name) ? null : place.latinName;
-    const row: GazetteerRow =
-      alias === null ? [name, lat, lon, oblast, rank] : [name, lat, lon, oblast, rank, alias];
-    rows.push({ row, rank, key: name });
+    unique.set(dedupe, { name, lat, lon, oblast, rank, alias });
   }
+  const rows = [...unique.values()];
   if (rows.length === 0) throw new Error('GeoNames contains no valid settlements');
-  rows.sort((a, b) => a.rank - b.rank || a.key.localeCompare(b.key, 'bg') || a.row[1] - b.row[1]);
-  return { v: 1, source, scale: COORD_SCALE, places: rows.map(({ row }) => row) };
+  rows.sort(
+    (a, b) =>
+      a.rank - b.rank || a.name.localeCompare(b.name, 'bg') || a.lat - b.lat || a.lon - b.lon,
+  );
+  const places = rows.map(({ name, lat, lon, oblast, rank, alias }): GazetteerRow =>
+    alias ? [name, lat, lon, oblast, rank, alias] : [name, lat, lon, oblast, rank],
+  );
+  return { v: 1, source, scale: COORD_SCALE, places };
 }

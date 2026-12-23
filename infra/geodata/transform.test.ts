@@ -267,6 +267,24 @@ describe('buildGazetteer', () => {
     );
   });
 
+  it('keeps the best rank and a distinct alias for duplicate places in either order', () => {
+    const places = [
+      ['1', 'Second Name', '', 'Елхово', '42.5', '0.5', 'P', 'PPL'],
+      ['2', 'Elhovo', '', 'Елхово', '42.5', '0.5', 'P', 'PPLA2'],
+      ['3', 'Elhovo', '', 'Елхово', '42.5', '1.5', 'P', 'PPL'],
+      ['4', 'Best Alias', '', 'Елхово', '42.5', '0.5', 'P', 'PPLA3'],
+      ['5', 'Elhovo', '', 'Елхово', '42.5', '1.1', 'P', 'PPL'],
+    ].map((columns) => columns.join('\t'));
+    const regions = buildRegions(syntheticOblasts(), 't');
+    for (const order of [places, [...places].reverse()]) {
+      expect(buildGazetteer(order.join('\n'), '', regions, 'test').places).toStrictEqual([
+        ['Елхово', 42500, 500, 1, 2, 'Best Alias'],
+        ['Елхово', 42500, 1100, 2, 4],
+        ['Елхово', 42500, 1500, 2, 4],
+      ]);
+    }
+  });
+
   it('ranks the capital, oblast seats and municipal seats first', () => {
     expect(rankOf('PPLC', 0)).toBe(0);
     expect(rankOf('PPLA', 0)).toBe(1);
