@@ -25,6 +25,8 @@ import {
   type LightningProductEntry,
 } from './lightning-document.js';
 
+import { productCoverage } from './lightning-coverage.js';
+
 // Synthetic fixtures only: no real LI product is read here.
 const MIN = 60_000;
 const NOW = Date.parse('2026-09-30T12:00:00Z');
@@ -82,7 +84,7 @@ function doc(fromMinutesAgo: number, toMinutesAgo = 0, holes: number[] = []): Li
   for (let end = fromMinutesAgo - 10; end >= toMinutesAgo; end -= 10) {
     if (!holes.includes(end)) products.push(product(end));
   }
-  return { ...emptyDocument(NOW), products: products.reverse() };
+  return { ...emptyDocument(NOW), ...productCoverage(products), products: products.reverse() };
 }
 
 function flash(minutesAgo: number, dLatDeg = 0): LightningDocumentFlash {

@@ -191,6 +191,24 @@ describe('the confidence filter', () => {
 });
 
 describe('parseLightningDocument', () => {
+  it.each(['covered_from', 'covered_through', 'available_at'])(
+    'checks %s against merged products',
+    (field) => {
+      const merged = mergeRecords(emptyDocument(NOW), [record('a', 10), record('b', 20)], NOW);
+      for (const value of [null, new Date(NOW).toISOString()]) {
+        expect(parseLightningDocument(JSON.stringify({ ...merged, [field]: value }))).toBeNull();
+      }
+      const empty = { ...emptyDocument(NOW), [field]: new Date(NOW).toISOString() };
+      expect(parseLightningDocument(JSON.stringify(empty))).toBeNull();
+    },
+  );
+
+  it('refuses a truncated flash list even when the remaining entries are valid', () => {
+    const doc = mergeRecords(emptyDocument(NOW), [record('a', 10)], NOW);
+    const products = doc.products.map((p) => ({ ...p, flashes: [] }));
+    expect(parseLightningDocument(JSON.stringify({ ...doc, products }))).toBeNull();
+  });
+
   it.each([0, 1])(
     'rejects a product starting %i ms at or after its end in records and documents',
     (offset) => {

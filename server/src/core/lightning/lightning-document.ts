@@ -36,6 +36,7 @@ import {
 import type { VersionedConfig } from '../config/versioned-config.js';
 import { isoFromEpochMs, type EpochMs } from '../ports/clock.js';
 import { LIGHTNING_SOURCE } from '../ports/lightning-decoder.js';
+import { productCoverage } from './lightning-coverage.js';
 import type { Flash } from './lightning-payload.js';
 
 /**
@@ -250,9 +251,7 @@ export function mergeRecords(
     source: LIGHTNING_SOURCE,
     filter_version: filter.version,
     generated_at: isoFromEpochMs(now),
-    covered_from: minIso(products.map((p) => p.start)),
-    covered_through: maxIso(products.map((p) => p.end)),
-    available_at: maxIso(products.map((p) => p.available_at)),
+    ...productCoverage(products),
     products,
   };
 }
@@ -312,9 +311,6 @@ export function parseLightningDocument(
   if (raw['source'] !== LIGHTNING_SOURCE) return null;
   if (raw['filter_version'] !== filter.version) return null;
   if (!isIso(raw['generated_at'])) return null;
-  for (const key of ['covered_from', 'covered_through', 'available_at'] as const) {
-    if (raw[key] !== null && !isIso(raw[key])) return null;
-  }
   const products = raw['products'];
   if (!Array.isArray(products)) return null;
   const windows = new Set<string>();
@@ -328,13 +324,22 @@ export function parseLightningDocument(
       !isCount(p['kept']) ||
       !isCount(p['filtered_out']) ||
       !isCount(p['unrated']) ||
-      !areFlashes(p['flashes'])
+      !areFlashes(p['flashes']) ||
+      p['kept'] !== p['flashes'].length
     ) {
       return null;
     }
     const key = windowKey(p);
     if (windows.has(key)) return null;
     windows.add(key);
+  }
+  const expected = productCoverage(products as LightningProductEntry[]);
+  for (const key of ['covered_from', 'covered_through', 'available_at'] as const) {
+    const actual = raw[key];
+    const derived = expected[key];
+    if (actual === derived) continue;
+    if (derived === null || !isIso(actual) || Date.parse(actual) !== Date.parse(derived))
+      return null;
   }
   return raw as unknown as LightningDocument;
 }
@@ -349,7 +354,7 @@ export function parseLightningRecord(text: string): LightningRecord | null {
   if (raw['published_at'] !== null && !isIso(raw['published_at'])) return null;
   const flashes = raw['flashes'];
   if (!areFlashes(flashes)) return null;
-  for (const f of flashes as Record<string, unknown>[]) {
+  for (const f of flashes) {
     const fl = f['false_likelihood'];
     if (fl !== null && !(typeof fl === 'number' && fl >= 0 && fl <= 1)) return null;
   }
@@ -385,9 +390,11 @@ export function selectLightning(
 ): LightningSelection {
   const cutoff = now - LIGHTNING_RETENTION_MS;
   const products = document.products.filter((p) => Date.parse(p.end) > cutoff);
-  const through = maxIso(products.map((p) => p.end));
-  const from = minIso(products.map((p) => p.start));
-  const available = maxIso(products.map((p) => p.available_at));
+  const {
+    covered_through: through,
+    covered_from: from,
+    available_at: available,
+  } = productCoverage(products);
   if (from === null || through === null || available === null)
     return { ok: false, reason: 'empty' };
   let expiresAt = Date.parse(through) + LIGHTNING_MAX_STALENESS_MS;
@@ -443,7 +450,7 @@ function parseJson(text: string): Record<string, unknown> | null {
   return isRecord(raw) ? raw : null;
 }
 
-function areFlashes(value: unknown): boolean {
+function areFlashes(value: unknown): value is readonly Record<string, unknown>[] {
   if (!Array.isArray(value)) return false;
   for (const f of value) {
     if (!isRecord(f) || !isIso(f['t']) || !isCoord(f['lat'], 90) || !isCoord(f['lon'], 180)) {
@@ -462,18 +469,6 @@ function isProductWindow(
 
 function isCount(value: unknown): boolean {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0;
-}
-
-function maxIso(values: readonly string[]): string | null {
-  let best: string | null = null;
-  for (const v of values) if (best === null || Date.parse(v) > Date.parse(best)) best = v;
-  return best;
-}
-
-function minIso(values: readonly string[]): string | null {
-  let best: string | null = null;
-  for (const v of values) if (best === null || Date.parse(v) < Date.parse(best)) best = v;
-  return best;
 }
 
 const ISO = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?Z$/u;
