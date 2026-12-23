@@ -41,7 +41,7 @@ import type { WireSnapshot } from './harness/fixture.js';
 import { within } from './harness/load-margin.js';
 import { HARNESS_POLL_INTERVAL_MS, startOrigin } from './harness/origin.js';
 import type { HarnessOrigin, Scenario } from './harness/origin.js';
-import { openInstrumentedPage, until } from './harness/page.js';
+import { afterPaint, openInstrumentedPage, until } from './harness/page.js';
 import type { InstrumentedPage } from './harness/page.js';
 
 const DIST_DIR = fileURLToPath(new URL('../dist/', import.meta.url));
@@ -274,6 +274,72 @@ it('ignores opaque setup documents but seeds the application before boot', async
 });
 
 describe('cold load — an event permalink before its snapshot', () => {
+  it('ignores a late permission check after a manual distance request', async () => {
+    const origin = await startHarness('fresh');
+    const page = await openPage(origin);
+    const tab = page.page;
+    await countGeolocation(tab);
+    await tab.browserContext().overridePermissions(origin.baseUrl, ['geolocation']);
+    await tab.setGeolocation(OUTSIDE_COVERAGE);
+    await tab.evaluateOnNewDocument(() => {
+      const query = navigator.permissions.query.bind(navigator.permissions);
+      navigator.permissions.query = async (descriptor) => {
+        const status = await query(descriptor);
+        if (descriptor.name === 'geolocation') {
+          document.body.dataset['checkingPermission'] = 'yes';
+          await new Promise<void>((done) =>
+            window.addEventListener('finishPermission', () => done(), { once: true }),
+          );
+        }
+        return status;
+      };
+    });
+    await tab.goto(origin.baseUrl + eventPath(EVENT_ID), { waitUntil: 'load' });
+    await tab.waitForSelector('body[data-checking-permission="yes"]');
+    const section = '[aria-labelledby="event-where-title"]';
+    await tab.click(section + ' p:not(.event-id-line) > button.button-secondary');
+    await tab.waitForSelector(section + ' .key-fact');
+    await tab.evaluate(() => window.dispatchEvent(new Event('finishPermission')));
+    await afterPaint(tab);
+    expect(await geolocationCalls(tab)).toBe(1);
+    expectQuietConsole(page);
+  });
+
+  it('updates the displayed distance when an open event moves without asking again', async () => {
+    const origin = await startHarness('fresh');
+    const page = await openPage(origin);
+    const tab = page.page;
+    const event = fixture.features.find((feature) => feature.id === EVENT_ID);
+    if (!event) throw new Error('Missing fixture event');
+    const [longitude, latitude] = event.geometry.coordinates;
+    await countGeolocation(tab);
+    await tab.browserContext().overridePermissions(origin.baseUrl, ['geolocation']);
+    await tab.setGeolocation({ longitude, latitude });
+    await tab.goto(origin.baseUrl + eventPath(EVENT_ID), { waitUntil: 'load' });
+    const section = '[aria-labelledby="event-where-title"]';
+    await tab.waitForSelector(section + ' .key-fact', { timeout: within(15000) });
+    expect(await tab.$eval(section + ' .key-fact', (node) => node.textContent)).toBe(
+      en.eventDetail.nearby,
+    );
+    const before = await tab.$eval(section + ' code', (node) => node.textContent);
+    origin.snapshot.remove(EVENT_ID);
+    origin.snapshot.add({
+      ...event,
+      geometry: { type: 'Point', coordinates: [longitude, latitude + 0.1] },
+    });
+    await tab.waitForFunction(
+      (selector, previous) => document.querySelector(selector)?.textContent !== previous,
+      { timeout: within(DEGRADED_BOUND_MS) },
+      section + ' code',
+      before,
+    );
+    expect(await tab.$eval(section + ' .key-fact', (node) => node.textContent)).toBe(
+      en.eventDetail.distance('11', en.eventDetail.compass.N),
+    );
+    expect(await geolocationCalls(tab)).toBe(1);
+    expectQuietConsole(page);
+  });
+
   it('is loading while the snapshot is held, then shows the event, and never says "not found"', async () => {
     const origin = await startHarness('fresh');
     const release = origin.holdSnapshots();

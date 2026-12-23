@@ -7,10 +7,10 @@
  * prompt on its own.
  */
 
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { relativePosition } from '../../../core/geo/bearing.js';
-import type { RelativePosition } from '../../../core/geo/bearing.js';
+import type { GeoFixOutcome } from '../../../core/ports.js';
 import { useApp } from '../../context.js';
 import { CopyButton } from '../copy-button.js';
 import { distanceText } from '../event-format.js';
@@ -18,34 +18,30 @@ import { geolocationAlreadyGranted } from '../location-permission.js';
 import { approximateCentre, coordinatesText, openStreetMapAreaUrl } from '../where.js';
 import type { EventSectionProps } from './registry.js';
 
-type WhereState =
-  | { readonly kind: 'idle' }
-  | { readonly kind: 'locating' }
-  | { readonly kind: 'fix'; readonly position: RelativePosition }
-  | { readonly kind: 'denied' }
-  | { readonly kind: 'unavailable' };
+type WhereState = { readonly kind: 'idle' } | { readonly kind: 'locating' } | GeoFixOutcome;
 
 export default function WhereSection({ event }: EventSectionProps) {
+  return <EventLocation key={event.id} event={event} />;
+}
+
+function EventLocation({ event }: Pick<EventSectionProps, 'event'>) {
   const { messages, locale, geolocator } = useApp();
   const t = messages.eventDetail;
   const centre = approximateCentre(event.lon, event.lat);
   const [where, setWhere] = useState<WhereState>({ kind: 'idle' });
 
+  const requested = useRef(false);
   const locate = (): void => {
+    requested.current = true;
     setWhere({ kind: 'locating' });
-    void geolocator.locate().then((outcome) => {
-      setWhere(
-        outcome.kind === 'fix'
-          ? { kind: 'fix', position: relativePosition(outcome, event) }
-          : { kind: outcome.kind },
-      );
-    });
+    // Keep the fix only while this event is open. Its centre may move with every poll.
+    void geolocator.locate().then(setWhere);
   };
 
   useEffect(() => {
     let cancelled = false;
     void geolocationAlreadyGranted().then((granted) => {
-      if (granted && !cancelled) locate();
+      if (granted && !cancelled && !requested.current) locate();
     });
     return () => {
       cancelled = true;
@@ -62,7 +58,7 @@ export default function WhereSection({ event }: EventSectionProps) {
         <CopyButton label={t.copyCoordinates} text={() => coordinatesText(centre)} />
       </p>
       {where.kind === 'fix' ? (
-        <p class="key-fact">{distanceText(where.position, messages, locale)}</p>
+        <p class="key-fact">{distanceText(relativePosition(where, event), messages, locale)}</p>
       ) : (
         <p>
           <button
