@@ -38,6 +38,23 @@ function run<T>(value: T | undefined, error: unknown = null): JobRun<T> {
 }
 
 describe('instrumentHeartbeat', () => {
+  it('still sends the heartbeat when both the registry and its error sink throw', async () => {
+    const registry = createProcessMetrics();
+    const failure = new Error('registry unavailable');
+    vi.spyOn(registry, 'setGauge').mockImplementation(() => {
+      throw failure;
+    });
+    const onError = vi.fn(() => {
+      throw new Error('log sink unavailable');
+    });
+    const inner = { succeeded: vi.fn(() => Promise.resolve()) };
+    const heartbeat = instrumentHeartbeat(inner, registry, new VirtualClock(AT), onError);
+
+    await heartbeat.succeeded('ingest-cycle');
+    expect(onError).toHaveBeenCalledWith(failure);
+    expect(inner.succeeded).toHaveBeenCalledExactlyOnceWith('ingest-cycle');
+  });
+
   it('records the success instant, then delegates', async () => {
     const registry = createProcessMetrics();
     const inner = { succeeded: vi.fn(() => Promise.resolve()) };

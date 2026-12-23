@@ -415,6 +415,10 @@ function guard(onError: MetricsErrorSink, record: () => void): void {
   try {
     record();
   } catch (error: unknown) {
-    onError(error);
+    try {
+      onError(error);
+    } catch {
+      // A broken logging sink must never suppress the heartbeat or the original reporter.
+    }
   }
 }
