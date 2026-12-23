@@ -134,10 +134,14 @@ export function createPreferencesSync(deps: PreferencesSyncDeps): PreferencesSyn
   async function push(): Promise<void> {
     if (stopped) return;
     const base = deps.loadBase();
+    if (!connected || base === null) return reconcileWithRetries();
     const local = deps.readLocal();
-    if (base !== null && samePreferences(local, base.preferences)) return;
-    const step = base === null ? 'retry' : await write(local, base.revision);
-    if (step === 'retry') await reconcileWithRetries();
+    const changed = changedFields(base.preferences, local);
+    if (changed.length === 0) return;
+    // A missing storage key is not a deletion. Merge with the current account copy
+    // before replacing the whole document, including when a read failed locally.
+    if (changed.some((field) => local[field] === undefined)) return reconcileWithRetries();
+    if ((await write(local, base.revision)) === 'retry') await reconcileWithRetries();
   }
 
   function enqueue(run: () => Promise<void>): Promise<void> {

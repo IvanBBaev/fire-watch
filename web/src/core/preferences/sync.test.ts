@@ -181,6 +181,46 @@ describe('createPreferencesSync — local changes', () => {
     expect(h.base).toEqual({ revision: 1, preferences: { theme: 'dark' } });
   });
 
+  it('restores missing local fields without erasing them in an unrelated write', async () => {
+    const server = fakeServer({
+      revision: 3,
+      preferences: { theme: 'dark', new_signal_sound: true },
+    });
+    const h = harness(server);
+    await h.sync.start();
+    h.local = { new_signal_sound: false };
+    h.sync.localChanged();
+    await h.flush();
+    const expected = { theme: 'dark', new_signal_sound: false };
+    expect(server.writes).toEqual([{ preferences: expected, basedOn: 3 }]);
+    expect(h.local).toEqual(expected);
+  });
+
+  it('does not send an empty document when local storage is unavailable', async () => {
+    const server = fakeServer({ revision: 2, preferences: { theme: 'dark' } });
+    const h = harness(server);
+    await h.sync.start();
+    h.local = {};
+    h.sync.localChanged();
+    await h.flush();
+    expect(server.writes).toEqual([]);
+    expect(h.local).toEqual(server.state.preferences);
+  });
+
+  it('retries a failed first read before writing from a cached revision', async () => {
+    const server = fakeServer({ revision: 3, preferences: { theme: 'dark' } });
+    const h = harness(server, { theme: 'light' });
+    h.base = { revision: 3, preferences: { theme: 'light' } };
+    server.failReads(() => ({ kind: 'failed' }));
+    await h.sync.start();
+    server.failReads(null);
+    h.local = { theme: 'light', locale: 'en' };
+    h.sync.localChanged();
+    await h.flush();
+    expect(h.connected).toHaveBeenCalledOnce();
+    expect(server.state.preferences).toEqual({ theme: 'dark', locale: 'en' });
+  });
+
   it('a change back to the agreed copy sends nothing', async () => {
     const server = fakeServer({ revision: 1, preferences: { theme: 'dark' } });
     const h = harness(server, { theme: 'dark' });
