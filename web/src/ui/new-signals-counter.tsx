@@ -15,7 +15,12 @@ import { relativeAgeFrom } from '../core/i18n/format.js';
 import { useApp } from './context.js';
 import { eventPath } from './logic/event-resolution.js';
 import { selectedEventIdFrom } from './logic/layout.js';
-import { acknowledgeAllSignals, acknowledgeSignals, newSignals } from './new-signals.js';
+import {
+  acknowledgeAllSignals,
+  acknowledgeSignals,
+  newSignals,
+  signalsHidden,
+} from './new-signals.js';
 import { useNow } from './use-now.js';
 
 export function NewSignalsCounter() {
@@ -23,14 +28,16 @@ export function NewSignalsCounter() {
   const { path, route } = useLocation();
   const nowMs = useNow(serverNow);
   const signals = newSignals.value;
+  const hidden = signalsHidden.value;
   const selectedId = selectedEventIdFrom(path);
 
-  // Looking at an event is seeing it — including a growth that lands while it is open.
+  // A background update only counts as seen once the reader returns to this event.
   useEffect(() => {
+    if (hidden || signalsHidden.peek()) return;
     if (selectedId !== null && signals.some((signal) => signal.id === selectedId)) {
       acknowledgeSignals([selectedId]);
     }
-  }, [selectedId, signals]);
+  }, [hidden, selectedId, signals]);
 
   const newest = signals[0];
   const copy = messages.newSignals;

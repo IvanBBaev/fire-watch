@@ -62,6 +62,9 @@ export interface NewSignalsDeps {
   readonly audio: AudioCue;
 }
 
+/** The selected event is only being read while the tab is visible. */
+export const signalsHidden = signal(false);
+
 /** Current signals, newest observation first. */
 export const newSignals = signal<readonly NewSignal[]>([]);
 export const unseenIds = computed<ReadonlySet<string>>(
@@ -149,12 +152,12 @@ export function startNewSignals({
   };
 
   const stopStore = store.subscribe(evaluate);
-  let wasHidden = visibility.isHidden();
+  signalsHidden.value = visibility.isHidden();
   const stopVisibility = visibility.onChange((hidden) => {
     // A background tab may later emit pagehide for the same absence. Only a
     // visible-to-hidden transition ends a visit and acknowledges its signals.
-    if (hidden === wasHidden) return;
-    wasHidden = hidden;
+    if (hidden === signalsHidden.peek()) return;
+    signalsHidden.value = hidden;
     if (seen === null) return;
     if (hidden) {
       // What was on screen while visible counts as seen; the visit ends now.
@@ -182,6 +185,7 @@ export function startNewSignals({
     stopVisibility();
     controller = null;
     newSignals.value = [];
+    signalsHidden.value = false;
     visibility.writeTitle(baseTitle);
   };
 }

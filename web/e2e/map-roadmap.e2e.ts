@@ -61,7 +61,7 @@ import {
   untilMapLayer,
   untilStyleLoaded,
 } from './harness/map-inspect.js';
-import { openInstrumentedPage, until } from './harness/page.js';
+import { afterPaint, openInstrumentedPage, setHidden, until } from './harness/page.js';
 import { createWorldClock } from './harness/world-clock.js';
 import type { InstrumentedPage, InstrumentedPageOptions } from './harness/page.js';
 
@@ -198,18 +198,6 @@ function freshArrival(from: string, id = from): WireFeature {
       place_name_en: 'Testovo',
     },
   };
-}
-
-/** Fake the tab being switched away from (or back to): the adapter reads the document. */
-async function setHidden(page: Page, hidden: boolean): Promise<void> {
-  await page.evaluate((isHidden: boolean) => {
-    Object.defineProperty(document, 'visibilityState', {
-      configurable: true,
-      get: () => (isHidden ? 'hidden' : 'visible'),
-    });
-    Object.defineProperty(document, 'hidden', { configurable: true, get: () => isHidden });
-    document.dispatchEvent(new Event('visibilitychange'));
-  }, hidden);
 }
 
 /**
@@ -397,11 +385,12 @@ describe('CI-7 map roadmap (F10–F13)', () => {
       beforeGoto: (tab) =>
         tab.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]),
     });
+    const count = () => text(page.page, `${SIDE_PANEL_COUNTER} .new-signals-count`);
     const marker = `${ROW_SELECTOR}[href="${eventPath(opened)}"] .event-row-new`;
     expect(await page.page.$('.event-row-new')).toBeNull();
     const baseTitle = await page.page.title();
     // A first visit is quiet: everything already on the map counts as seen.
-    expect(await text(page.page, `${SIDE_PANEL_COUNTER} .new-signals-count`)).toBe('');
+    expect(await count()).toBe('');
     // On a map route the counter lives in the side panel, not the header (CI-7 header rule).
     expect(await page.page.$('header .new-signals')).toBeNull();
 
@@ -425,9 +414,7 @@ describe('CI-7 map roadmap (F10–F13)', () => {
       timeoutMs: 5_000,
       what: 'the plain title once visible',
     });
-    expect(await text(page.page, `${SIDE_PANEL_COUNTER} .new-signals-count`)).toBe(
-      EN.newSignals.count(1),
-    );
+    expect(await count()).toBe(EN.newSignals.count(1));
 
     await page.page.waitForSelector(marker, { visible: true, timeout: 5_000 });
     expect(await text(page.page, marker)).toBe(EN.newSignals.regionLabel);
@@ -439,24 +426,38 @@ describe('CI-7 map roadmap (F10–F13)', () => {
     await page.page.click(`${SIDE_PANEL_COUNTER} .new-signals-show`);
     await page.page.waitForSelector(EVENT_PAGE_SELECTOR, { timeout: 5_000 });
     expect(await page.page.evaluate(() => window.location.pathname)).toBe(eventPath(opened));
-    await until(
-      async () => (await text(page.page, `${SIDE_PANEL_COUNTER} .new-signals-count`)) === '',
-      { timeoutMs: 5_000, what: 'the counter cleared by Show newest' },
-    );
+    await until(async () => (await count()) === '', {
+      timeoutMs: 5_000,
+      what: 'the counter cleared by Show newest',
+    });
 
-    // A second arrival, cleared without opening it.
+    // Growth of the open event is still unread while the reader is away.
+    await setHidden(page.page, true);
+    const growth = freshArrival(opened);
+    origin.snapshot.remove(opened);
+    origin.snapshot.add({
+      ...growth,
+      properties: { ...growth.properties, detection_count: growth.properties.detection_count + 1 },
+    });
     origin.snapshot.add(freshArrival('fw-2026-x4k6m', 'fw-2026-e2e1b'));
-    await until(
-      async () =>
-        (await text(page.page, `${SIDE_PANEL_COUNTER} .new-signals-count`)) ===
-        EN.newSignals.count(1),
-      { timeoutMs: NEXT_POLL_MS, what: 'the counter for the second arrival' },
-    );
+    await until(async () => (await count()) === EN.newSignals.count(2), {
+      timeoutMs: NEXT_POLL_MS,
+      what: 'the open event update and a new arrival while hidden',
+    });
+    // Let the counter's post-render effect run before checking the badge.
+    await afterPaint(page.page);
+    expect(await page.page.title()).toBe(`(2) ${baseTitle}`);
+    await setHidden(page.page, false);
+    // Returning acknowledges only the open event. Clear the other without opening it.
+    await until(async () => (await count()) === EN.newSignals.count(1), {
+      timeoutMs: NEXT_POLL_MS,
+      what: 'the counter for the second arrival',
+    });
     await page.page.click(`${SIDE_PANEL_COUNTER} .new-signals-clear`);
-    await until(
-      async () => (await text(page.page, `${SIDE_PANEL_COUNTER} .new-signals-count`)) === '',
-      { timeoutMs: 5_000, what: 'the counter cleared by Mark all seen' },
-    );
+    await until(async () => (await count()) === '', {
+      timeoutMs: 5_000,
+      what: 'the counter cleared by Mark all seen',
+    });
     expect(await page.page.$(`${SIDE_PANEL_COUNTER} .new-signals-show`)).toBeNull();
     expect(await page.page.$('.event-row-new')).toBeNull();
 
