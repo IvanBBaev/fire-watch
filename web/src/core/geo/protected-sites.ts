@@ -254,6 +254,15 @@ export function protectedSiteDistanceM(
   lat: number,
   metric: LocalPlaneMetric,
 ): number {
+  return Math.round(siteDistanceM(site, lon, lat, metric));
+}
+
+function siteDistanceM(
+  site: ProtectedSite,
+  lon: number,
+  lat: number,
+  metric: LocalPlaneMetric,
+): number {
   if (pointInSite(lon, lat, site)) return 0;
   const kx = kmPerDegreeLonAt(lat, metric) * 1000;
   const ky = metric.kmPerDegreeLat * 1000;
@@ -272,8 +281,12 @@ export function protectedSiteDistanceM(
       }
     }
   }
-  return Math.round(Math.sqrt(best));
+  // Keep boundary points inside despite projection noise, but do not turn
+  // every gap below half a metre into an intersection.
+  return best <= DISTANCE_TOLERANCE_M ** 2 ? 0 : Math.sqrt(best);
 }
+
+const DISTANCE_TOLERANCE_M = 1e-6;
 
 /** Indexes of the sites whose bounding box meets the box `radiusM` around the point. */
 function candidates(
@@ -337,19 +350,20 @@ export function protectedSiteRelation(
   radiusM: number = PROTECTED_SITE_NEAR_M,
 ): ProtectedSiteRelation | null {
   if (positions.length === 0 || sites.sites.length === 0) return null;
+  const limit = radiusM + DISTANCE_TOLERANCE_M;
   const insideCounts = new Map<number, number>();
   let nearest: { index: number; distanceM: number } | null = null;
   for (const { lon, lat } of positions) {
-    for (const index of candidates(sites, lon, lat, radiusM, metric)) {
+    for (const index of candidates(sites, lon, lat, limit, metric)) {
       const site = sites.sites[index] as ProtectedSite;
-      const distanceM = protectedSiteDistanceM(site, lon, lat, metric);
+      const distanceM = siteDistanceM(site, lon, lat, metric);
       if (distanceM === 0) {
         insideCounts.set(index, (insideCounts.get(index) ?? 0) + 1);
       } else if (
-        distanceM <= radiusM &&
+        distanceM <= limit &&
         (nearest === null ||
-          distanceM < nearest.distanceM ||
-          (distanceM === nearest.distanceM &&
+          distanceM < nearest.distanceM - DISTANCE_TOLERANCE_M ||
+          (Math.abs(distanceM - nearest.distanceM) <= DISTANCE_TOLERANCE_M &&
             byCode(site, sites.sites[nearest.index] as ProtectedSite) < 0))
       ) {
         nearest = { index, distanceM };
@@ -376,7 +390,7 @@ export function protectedSiteRelation(
   return {
     relation: 'near',
     site: sites.sites[nearest.index] as ProtectedSite,
-    distanceM: nearest.distanceM,
+    distanceM: Math.round(nearest.distanceM),
   };
 }
 

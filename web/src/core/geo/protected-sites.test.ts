@@ -112,6 +112,40 @@ describe('pointInSite and protectedSiteDistanceM', () => {
 });
 
 describe('protectedSiteRelation', () => {
+  it('includes the exact search radius despite projection noise', () => {
+    const north = (meters: number) => ({
+      lon: 24.25,
+      lat: 42.5 + meters / (METRIC.kmPerDegreeLat * 1000),
+    });
+    expect(protectedSiteRelation(SITES, [north(10)], METRIC, 10)).toMatchObject({
+      relation: 'near',
+      distanceM: 10,
+    });
+    expect(protectedSiteRelation(SITES, [north(10.00001)], METRIC, 10)).toBeNull();
+  });
+
+  it('does not count sub-metre gaps as inside, including points in a hole', () => {
+    const outside = { lon: 24.500003, lat: 42.25 };
+    const inHole = { lon: 24.200003, lat: 42.25 };
+    expect(protectedSiteRelation(SITES, [inHole], METRIC, 0.1)).toBeNull();
+    expect(
+      protectedSiteRelation(SITES, [{ lon: 24.600002, lat: 42.25 }], METRIC, 10_000)?.site.code,
+    ).toBe('BG0000002');
+    for (const point of [outside, inHole]) {
+      expect(protectedSiteRelation(SITES, [point], METRIC)).toMatchObject({
+        relation: 'near',
+        site: { code: 'BG0000001' },
+      });
+    }
+    expect(
+      protectedSiteRelation(SITES, [outside, inHole, { lon: 24.1, lat: 42.1 }], METRIC),
+    ).toMatchObject({ relation: 'inside', inside: 1, total: 3 });
+    expect(protectedSiteRelation(SITES, [{ lon: 24.5, lat: 42.25 }], METRIC)).toMatchObject({
+      relation: 'inside',
+      inside: 1,
+    });
+  });
+
   it('says inside, with how many positions fell in the site', () => {
     const relation = protectedSiteRelation(
       SITES,
