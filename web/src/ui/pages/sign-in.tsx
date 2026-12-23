@@ -161,13 +161,19 @@ export function SignInPage() {
   const probe = useProbe();
   const [email, setEmail] = useState('');
   const [state, setState] = useState<RequestState>({ kind: 'idle' });
+  const sending = useRef(false);
 
   const onSubmit = (event: Event): void => {
     event.preventDefault();
     const client = authClient();
-    if (client === null || state.kind === 'sending') return;
+    // A second submit can arrive before the disabled button renders.
+    if (client === null || sending.current) return;
+    sending.current = true;
     setState({ kind: 'sending' });
-    void client.requestLink(email.trim()).then(setState);
+    void client.requestLink(email.trim()).then((outcome) => {
+      sending.current = false;
+      setState(outcome);
+    });
   };
 
   const ready = probe !== 'probing' && state.kind !== 'sending';
@@ -194,6 +200,7 @@ export function SignInPage() {
             inputMode="email"
             required
             maxLength={MAX_EMAIL_LENGTH}
+            readOnly={state.kind === 'sending'}
             value={email}
             onInput={(event) => {
               setEmail(event.currentTarget.value);
@@ -293,10 +300,12 @@ export function SignInContinuePage() {
   // token lives in this component's state and nowhere a later render could reach.
   const [taken] = useState<TakenToken>(consumeSignInToken);
   const [state, setState] = useState<ContinueState>({ kind: 'ready' });
+  const exchanged = useRef(false);
 
   const onContinue = (): void => {
     const client = authClient();
-    if (client === null || taken.kind !== 'token' || state.kind !== 'ready') return;
+    if (client === null || taken.kind !== 'token' || exchanged.current) return;
+    exchanged.current = true;
     setState({ kind: 'working' });
     void client.continueSignIn(taken.token).then((outcome) => {
       if (outcome.kind === 'signed-in') {

@@ -297,10 +297,11 @@ describe('I1 sign-in — token hygiene', SCENARIO, () => {
     // Loading the page never exchanges the link (C2).
     expect(authRequests(proxy, 'continue')).toStrictEqual([]);
 
-    await clickButton(page, en.signIn.continue);
-    await until(() => authRequests(proxy, 'continue').length === 1, {
-      timeoutMs: within(PAGE_BOUND_MS),
-      what: 'the continue POST',
+    expect(await textOf(page, '.auth-page .button-primary')).toBe(en.signIn.continue);
+    await page.page.$eval('.auth-page .button-primary', (button) => {
+      if (!(button instanceof HTMLButtonElement)) throw new Error('Missing Continue');
+      button.click();
+      button.click();
     });
     await page.page.waitForFunction(
       (text: string) => document.querySelector('.auth-page')?.textContent?.includes(text) === true,
@@ -308,6 +309,7 @@ describe('I1 sign-in — token hygiene', SCENARIO, () => {
       en.signIn.accountCreated,
     );
 
+    expect(authRequests(proxy, 'continue')).toHaveLength(1);
     const [exchange] = authRequests(proxy, 'continue');
     expect(exchange?.method).toBe('POST');
     expect(JSON.parse(exchange?.body ?? '')).toStrictEqual({ token: TOKEN });
@@ -408,7 +410,14 @@ describe('I1 sign-in — the request form', SCENARIO, () => {
       timeout: within(PAGE_BOUND_MS),
     });
     await page.page.type('#auth-email', 'reader@example.org');
-    await clickButton(page, en.signIn.send);
+    expect(await textOf(page, '.auth-page .button-primary')).toBe(en.signIn.send);
+    const locked = await page.page.$eval('#auth-email', async (input) => {
+      if (!(input instanceof HTMLInputElement) || !input.form) throw new Error('Missing form');
+      input.form.requestSubmit();
+      input.form.requestSubmit();
+      await Promise.resolve();
+      return input.readOnly;
+    });
     await page.page.waitForFunction(
       (text: string) => document.querySelector('.auth-page')?.textContent?.includes(text) === true,
       { timeout: within(PAGE_BOUND_MS) },
@@ -416,6 +425,7 @@ describe('I1 sign-in — the request form', SCENARIO, () => {
     );
     const sent = authRequests(proxy, 'link').filter((r) => r.body.includes('reader@example.org'));
     expect(sent).toHaveLength(1);
+    expect(locked).toBe(true);
     expect(sent[0]?.headers['origin']).toBe(proxy.baseUrl);
   });
 
@@ -436,7 +446,12 @@ describe('I1 sign-in — the request form', SCENARIO, () => {
       en.signIn.rateLimited,
     );
     // The form stays, so the reader can try again later.
-    expect(await page.page.$('#auth-email')).not.toBeNull();
+    expect(await page.page.$('#auth-email:read-write')).not.toBeNull();
+    proxy.setMode({ kind: 'enabled', link: 'sent' });
+    await clickButton(page, en.signIn.send);
+    await page.page.waitForSelector(READY + ' .auth-status', { timeout: within(PAGE_BOUND_MS) });
+    expect(await textOf(page, '.auth-page .auth-status')).toBe(en.signIn.sent);
+    expect(authRequests(proxy, 'link')).toHaveLength(2);
   });
 });
 
