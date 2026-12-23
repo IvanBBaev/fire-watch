@@ -111,6 +111,8 @@ export function MeasurePanel({
   const candidates = mode === 'nearest' && visibleActive !== null ? visibleActive : NO_CANDIDATES;
 
   const result = measureResult(mode, points, candidates);
+  // A new observation can move the same fire's centroid without changing its ID.
+  const target = result.kind === 'nearest' ? result.target : null;
   const places = useMemo(
     () => new Map(candidates.map((candidate) => [candidate.id, candidate.place])),
     [candidates],
@@ -125,7 +127,7 @@ export function MeasurePanel({
         setPoints((current) => addMeasurePoint(mode, current, point));
       },
     });
-  }, [open, mode, points, result.kind === 'nearest' ? result.target.id : null]);
+  }, [open, mode, points, target?.id, target?.lon, target?.lat]);
   useEffect(
     () => () => {
       onDrawing(null);

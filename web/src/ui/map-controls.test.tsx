@@ -17,12 +17,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG } from '../core/config.js';
 import en from '../core/i18n/en.js';
 import type { GeoFixOutcome } from '../core/ports.js';
-import type { FireEventStore } from '../core/types.js';
+import type { FireEventStore, MeasureOverlay } from '../core/types.js';
 import { cameraRequest, requestCamera } from './camera-request.js';
 import { AppContext } from './context.js';
 import type { AppServices } from './context.js';
 import { HOME_CAMERA } from './map-camera.js';
 import { MapControls } from './map-controls.js';
+import { MeasurePanel } from './measure-panel.js';
 
 class FakeNode {
   parentNode: FakeElement | null = null;
@@ -60,6 +61,7 @@ class FakeElement extends FakeNode {
   readonly style: Record<string, unknown> = { setProperty: () => {} };
   // Present so Preact registers `onClick` as the native lower-case `click` event.
   onclick: null = null;
+  onchange: null = null;
 
   constructor(tag: string) {
     super();
@@ -117,10 +119,13 @@ class FakeElement extends FakeNode {
   }
 
   click(): void {
+    this.dispatch('click');
+  }
+
+  dispatch(type: 'click' | 'change'): void {
     // Called with the element as `this`, as a browser does: Preact's proxy reads its
     // handlers off the element it is attached to.
-    for (const listener of this.listeners.get('click') ?? [])
-      listener.call(this, { type: 'click' });
+    for (const listener of this.listeners.get(type) ?? []) listener.call(this, { type });
   }
 
   findAll(predicate: (element: FakeElement) => boolean): FakeElement[] {
@@ -159,6 +164,59 @@ function services(locate: () => Promise<GeoFixOutcome>): AppServices {
     setLocale: () => {},
   };
 }
+
+describe('MeasurePanel — live map drawing', () => {
+  it('moves both the target and the link when the nearest fire keeps its ID', async () => {
+    vi.stubGlobal('document', fakeDocument);
+    const container = new FakeElement('div');
+    const app = services(vi.fn());
+    const drawings: MeasureOverlay[] = [];
+    const onDrawing = (overlay: MeasureOverlay | null) => {
+      if (overlay) drawings.push(overlay);
+    };
+    const mount = (lon: number, lat: number) =>
+      act(() => {
+        render(
+          <AppContext.Provider value={app}>
+            <MeasurePanel
+              id="measure"
+              open
+              centre={null}
+              candidates={[{ id: 'fire', place: 'Place', lon, lat }]}
+              onDrawing={onDrawing}
+            />
+          </AppContext.Provider>,
+          container as unknown as Element,
+        );
+      });
+    try {
+      await mount(24, 42);
+      const nearest = container.findAll((node) => node.getAttribute('value') === 'nearest')[0]!;
+      await act(() => nearest.dispatch('change'));
+      await act(() => drawings.at(-1)!.onPick({ lon: 23, lat: 42 }));
+      const expectTarget = (lon: number, lat: number) => {
+        const { features } = drawings.at(-1)!.collection;
+        expect(
+          features.find((feature) => feature.properties.role === 'target')?.geometry.coordinates,
+        ).toEqual([lon, lat]);
+        expect(
+          features.find((feature) => feature.properties.role === 'link')?.geometry.coordinates,
+        ).toEqual([
+          [23, 42],
+          [lon, lat],
+        ]);
+      };
+      expectTarget(24, 42);
+      await mount(25, 42);
+      expectTarget(25, 42);
+      await mount(25, 43);
+      expectTarget(25, 43);
+    } finally {
+      render(null, container as unknown as Element);
+      vi.unstubAllGlobals();
+    }
+  });
+});
 
 describe('MapControls — location only on a press (07-product-ux §5.9.1)', () => {
   let container: FakeElement;
