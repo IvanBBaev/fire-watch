@@ -330,12 +330,15 @@ export function parsePlaces(geonamesTsv: string): Place[] {
     if (lat === null || lon === null) continue;
     places.push({
       id: c[0] ?? '',
-      latinName: c[1] ?? '',
+      latinName: c[1]?.trim() || c[2]?.trim() || '',
       lat,
       lon,
       featureCode: c[7] ?? '',
       population: Number(c[14] ?? '0') || 0,
-      alternateNames: (c[3] ?? '').split(',').filter((name) => name.length > 0),
+      alternateNames: (c[3] ?? '')
+        .split(',')
+        .map((name) => name.trim())
+        .filter((name) => name.length > 0),
     });
   }
   return places;
@@ -393,7 +396,8 @@ export function buildGazetteer(
     const iso = regionOf(regions, place.lon, place.lat);
     const oblast = iso === null ? 0 : Number(iso.slice(3));
     const rank = rankOf(place.featureCode, place.population);
-    const alias = foldName(place.latinName) === foldName(name) ? null : place.latinName;
+    const alias =
+      !place.latinName || foldName(place.latinName) === foldName(name) ? null : place.latinName;
     const row: GazetteerRow =
       alias === null ? [name, lat, lon, oblast, rank] : [name, lat, lon, oblast, rank, alias];
     rows.push({ row, rank, key: name });

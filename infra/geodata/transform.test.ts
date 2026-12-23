@@ -186,6 +186,23 @@ describe('buildGazetteer', () => {
     ]);
   });
 
+  it('keeps blank names and aliases out of the settlement download', () => {
+    const places = [
+      ['1', '   ', '', '   Елхово ', '42.5', '0.5', 'P', 'PPLA2'],
+      ['2', '', ' Village ', '', '42.5', '1.5', 'P', 'PPL'],
+      ['3', '  ', ' ', '', '42.5', '2.5', 'P', 'PPL'],
+      ['4', '', '', '', '42.5', '3.5', 'P', 'PPLC'],
+    ].map((columns) => columns.join('\t'));
+    const regions = buildRegions(syntheticOblasts(), 't');
+    const asset = buildGazetteer(places.join('\n'), '13\t4\tbg\tСофия\t1', regions, 'test');
+    expect(asset.places).toStrictEqual([
+      ['София', 42500, 3500, 4, 0],
+      ['Елхово', 42500, 500, 1, 2],
+      ['Village', 42500, 1500, 2, 4],
+    ]);
+    expect(() => buildGazetteer(places[2]!, '', regions, 'test')).toThrow(/no valid settlements/);
+  });
+
   it('drops invalid source coordinates before rounding and preserves real zeros', () => {
     const places = [
       ['Origin', '0', '0'],
