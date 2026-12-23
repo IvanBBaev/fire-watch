@@ -20,6 +20,7 @@ import type { GeoFixOutcome } from '../core/ports.js';
 import type { FireEventStore } from '../core/types.js';
 import { AppContext } from './context.js';
 import type { AppServices } from './context.js';
+import { HOME_CAMERA } from './map-camera.js';
 import { MapControls } from './map-controls.js';
 
 class FakeNode {
@@ -185,6 +186,14 @@ describe('MapControls — location only on a press (07-product-ux §5.9.1)', () 
     });
   }
 
+  function pendingLocation() {
+    let finish!: (result: GeoFixOutcome) => void;
+    const result = new Promise<GeoFixOutcome>((resolve) => {
+      finish = resolve;
+    });
+    return { result, finish };
+  }
+
   function locateButton(): FakeElement {
     const button = container
       .findAll(hasClass('map-control'))
@@ -222,6 +231,45 @@ describe('MapControls — location only on a press (07-product-ux §5.9.1)', () 
 
     expect(locate).toHaveBeenCalledTimes(1);
     expect(statusLine()).toBe(en.mapControls.locationDenied);
+  });
+
+  it('keeps Home in control when an earlier location arrives during a retry', async () => {
+    const first = pendingLocation();
+    const retry = pendingLocation();
+    const onMove = vi.fn();
+    const locate = vi.fn().mockReturnValueOnce(first.result).mockReturnValueOnce(retry.result);
+    await mount(locate, onMove);
+    await press(locateButton());
+    const home = container
+      .findAll(hasClass('map-control'))
+      .find((element) => element.textContent === en.mapControls.home);
+    if (!home) throw new Error('the home control is missing');
+    await press(home);
+    expect(statusLine()).toBe('');
+    expect(locateButton().getAttribute('disabled')).toBeNull();
+    await press(locateButton());
+    await act(async () => {
+      first.finish({ kind: 'fix', lon: 23.32, lat: 42.7 });
+      await first.result;
+    });
+    expect(onMove).toHaveBeenCalledExactlyOnceWith(HOME_CAMERA);
+    expect(statusLine()).toBe(en.mapControls.locating);
+    await act(async () => {
+      retry.finish({ kind: 'denied' });
+      await retry.result;
+    });
+    expect(statusLine()).toBe(en.mapControls.locationDenied);
+  });
+
+  it('ignores a fix after the controls unmount', async () => {
+    const pending = pendingLocation();
+    const onMove = vi.fn();
+    await mount(() => pending.result, onMove);
+    await press(locateButton());
+    render(null, container as unknown as Element);
+    pending.finish({ kind: 'fix', lon: 23.32, lat: 42.7 });
+    await pending.result;
+    expect(onMove).not.toHaveBeenCalled();
   });
 
   it('moves the camera to a fix the press asked for', async () => {
