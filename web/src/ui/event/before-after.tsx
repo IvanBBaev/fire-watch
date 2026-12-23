@@ -29,6 +29,7 @@ import {
   gibsTileUrl,
   latestAvailableDay,
   shiftDate,
+  utcDayOf,
   type ComparisonDates,
   type ComparisonTile,
   type UtcDay,
@@ -51,6 +52,11 @@ export interface BeforeAfterProps {
 /** A UTC day as the reader's numeric date; noon UTC keeps the same date in Sofia. */
 function dayText(day: UtcDay, locale: Parameters<typeof formatDateSofia>[1]): string {
   return formatDateSofia(`${day}T12:00:00Z`, locale);
+}
+
+function observationDay(instant: string): UtcDay | null {
+  const ms = Date.parse(instant);
+  return Number.isFinite(ms) ? utcDayOf(ms) : null;
 }
 
 function TileLayer({
@@ -90,12 +96,17 @@ function TileLayer({
 export function BeforeAfter({ event, nowMs, onClose }: BeforeAfterProps) {
   const { messages, locale, config, clock } = useApp();
   const t = messages.beforeAfter;
-  // Keyed on the newest available day, not the instant: a ticking clock must not undo the
-  // reader's stepped dates, only a new day (or another event) may.
+  // A new detection within the same UTC day leaves the comparison range unchanged.
+  // Preserve the reader's stepped dates across these updates and clock ticks.
   const latestDay = Number.isFinite(nowMs) ? latestAvailableDay(nowMs) : null;
   const initial = useMemo(
     () => comparisonDates(event.firstObservedAt, event.lastObservedAt, nowMs),
-    [event.firstObservedAt, event.lastObservedAt, latestDay],
+    [
+      event.id,
+      observationDay(event.firstObservedAt),
+      observationDay(event.lastObservedAt),
+      latestDay,
+    ],
   );
   const [dates, setDates] = useState<ComparisonDates | null>(initial);
   const [divider, setDivider] = useState(50);

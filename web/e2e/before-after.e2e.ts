@@ -31,7 +31,7 @@ import { ONBOARDING_DONE_VALUE, ONBOARDING_STORAGE_KEY } from '../src/ui/logic/o
 import { launchBrowser } from './harness/browser.js';
 import { loadFixtureSnapshot } from './harness/fixture.js';
 import type { WireSnapshot } from './harness/fixture.js';
-import { startOrigin } from './harness/origin.js';
+import { startOrigin, type HarnessOrigin } from './harness/origin.js';
 import { openInstrumentedPage, until } from './harness/page.js';
 import type { InstrumentedPage } from './harness/page.js';
 import { paddedPng } from './harness/stand-in-basemap.js';
@@ -132,7 +132,7 @@ function gibsRewrite(
 async function openEventPage(
   brokenDay?: string,
   snapshot = fixture,
-): Promise<{ page: InstrumentedPage; stub: TileStub }> {
+): Promise<{ page: InstrumentedPage; stub: TileStub; origin: HarnessOrigin }> {
   const feature = snapshot.features.find((candidate) => candidate.id === EVENT_ID);
   if (feature === undefined) throw new Error(`e2e: ${EVENT_ID} is not in the fixture`);
   const [lon, lat] = feature.geometry.coordinates;
@@ -158,7 +158,7 @@ async function openEventPage(
   cleanups.push(() => page.close());
   await page.page.goto(`${origin.baseUrl}/event/${EVENT_ID}`, { waitUntil: 'load' });
   await page.page.waitForSelector('#event-timeline-title', { timeout: 15_000 });
-  return { page, stub };
+  return { page, stub, origin };
 }
 
 function expectQuietPage(page: InstrumentedPage): void {
@@ -207,7 +207,7 @@ describe('CI-7 before/after comparison (V2-E2)', () => {
   });
 
   it('opens on demand with the GIBS credit, moves with the keyboard, and closes', async () => {
-    const { page, stub } = await openEventPage();
+    const { page, stub, origin } = await openEventPage();
     const tab = page.page;
     const open = await tab.waitForSelector('button.before-after-open', { timeout: 15_000 });
     if (open === null) throw new Error('e2e: no before/after button');
@@ -284,6 +284,26 @@ describe('CI-7 before/after comparison (V2-E2)', () => {
     expect(
       await tab.$eval(`button[aria-label="${EN.beforeAfter.afterLater}"]`, (node) => node.disabled),
     ).toBe(true);
+
+    // A same-day observation must not undo the date the reader stepped to.
+    const event = fixture.features.find((candidate) => candidate.id === EVENT_ID);
+    if (!event) throw new Error('Missing fixture event');
+    origin.snapshot.remove(EVENT_ID);
+    origin.snapshot.add({
+      ...event,
+      properties: { ...event.properties, last_observed_at: '2026-08-09T09:55:00Z' },
+    });
+    await tab.waitForFunction(
+      () =>
+        document
+          .querySelectorAll<HTMLTimeElement>('.event-timeline time')[1]
+          ?.dateTime.startsWith('2026-08-09T09:55'),
+      { timeout: 15000 },
+    );
+    await tab.click(`button[aria-label="${EN.beforeAfter.beforeEarlier}"]`);
+    expect(await tab.$eval('.before-after-date span', (node) => node.textContent)).toBe(
+      EN.beforeAfter.beforeLabel(day('2026-08-04')),
+    );
 
     // Closing removes the panel and its credit and returns focus to the opener.
     await tab.click('.before-after button:not(.before-after-step)');
