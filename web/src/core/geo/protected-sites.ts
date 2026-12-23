@@ -102,11 +102,18 @@ function decodeRing(raw: unknown, scale: number, where: string): number[] {
   const out: number[] = [];
   let x = 0;
   let y = 0;
+  let twiceArea = 0;
   for (let i = 0; i < raw.length; i += 2) {
     const dx: unknown = raw[i];
     const dy: unknown = raw[i + 1];
     if (!Number.isSafeInteger(dx) || !Number.isSafeInteger(dy)) {
       fail(`${where} has a non-integer coordinate`);
+    }
+    // Sum cross products relative to the first vertex. The implicit closing
+    // edge ends at that origin, so its contribution is zero.
+    if (i > 0) {
+      twiceArea +=
+        (x - (raw[0] as number)) * (dy as number) - (y - (raw[1] as number)) * (dx as number);
     }
     x += dx as number;
     y += dy as number;
@@ -115,6 +122,7 @@ function decodeRing(raw: unknown, scale: number, where: string): number[] {
     if (lon < -180 || lon > 180 || lat < -90 || lat > 90) fail(`${where} is off the globe`);
     out.push(lon, lat);
   }
+  if (twiceArea === 0) fail(`${where} has zero area`);
   return out;
 }
 

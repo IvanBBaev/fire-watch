@@ -46,6 +46,21 @@ const SITES: ProtectedSites = parseProtectedSites(
 );
 
 describe('parseProtectedSites', () => {
+  it('rejects collapsed site boundaries and holes, including repeated closing vertices', () => {
+    const outer = encodedSquare(24, 42, 0.5);
+    for (const ring of [
+      [24100, 42100, 0, 0, 0, 0],
+      [24100, 42100, 10, 10, 10, 10],
+      [24100, 42100, 10, 10, -10, -10],
+    ]) {
+      for (const part of [[ring], [outer, ring]]) {
+        expect(() => parseProtectedSites(asset([['X', 'X', 0, [part]]]))).toThrow(
+          ProtectedSitesFormatError,
+        );
+      }
+    }
+  });
+
   it('decodes rings to degrees and keeps code, name and type', () => {
     const [alpha, beta] = SITES.sites;
     expect(alpha?.code).toBe('BG0000001');
