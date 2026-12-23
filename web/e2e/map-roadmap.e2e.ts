@@ -731,6 +731,9 @@ describe('CI-7 map roadmap (F10–F13)', () => {
     expect(details).toContain('Искър · Pleven · 43.4600, 24.2570');
     expect(details).toContain('Искър · Varna');
     await tab.$eval('input#place-search-input', (node) => node.select());
+    await tab.type('#place-search-input', 'Щ');
+    await tab.waitForSelector('.place-search-option', { hidden: true, timeout: 5000 });
+    await tab.$eval('input#place-search-input', (node) => node.select());
     await tab.type('#place-search-input', 'Izgrev');
     const matches = await placeDetails(tab, 'Izgrev', 10);
     expect(matches[8]).toBe('Изгрев · Shumen');

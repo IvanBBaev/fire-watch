@@ -13,7 +13,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { LatLon } from '../core/search/coordinates.js';
 import { parseCoordinates } from '../core/search/coordinates.js';
 import type { Place } from '../core/search/gazetteer.js';
-import { COORDINATE_ZOOM, MIN_QUERY_LENGTH, zoomForPlace } from '../core/search/search-view.js';
+import { COORDINATE_ZOOM, hasSearchText, zoomForPlace } from '../core/search/search-view.js';
 import { oblastName } from '../core/filter/oblasts.js';
 import { requestCamera } from './camera-request.js';
 import { useApp } from './context.js';
@@ -57,7 +57,7 @@ export function PlaceSearch() {
   else if (index !== null) {
     for (const place of index.search(trimmed)) options.push({ kind: 'place', place });
   }
-  const asked = trimmed.length >= MIN_QUERY_LENGTH;
+  const asked = hasSearchText(trimmed);
   const expanded = open && options.length > 0;
 
   const list = useRef<HTMLUListElement>(null);

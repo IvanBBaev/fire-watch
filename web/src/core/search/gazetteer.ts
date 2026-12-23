@@ -8,7 +8,7 @@
  */
 
 import { isOblastNumber } from '../filter/oblasts.js';
-import { MIN_QUERY_LENGTH } from './search-view.js';
+import { hasSearchText, MIN_QUERY_LENGTH } from './search-view.js';
 import { foldName, transliterate } from './transliterate.js';
 
 /** `[name, latE3, lonE3, oblast (ISO number, 0 = none), rank, latinAlias?]`. */
@@ -113,6 +113,7 @@ export function createGazetteer(asset: GazetteerAsset): Gazetteer {
       return index.map((row) => row.place);
     },
     search(query, limit) {
+      if (!hasSearchText(query)) return [];
       const q = foldName(query);
       if (q.length < MIN_QUERY_LENGTH) return [];
       const scored: { place: Place; score: number }[] = [];

@@ -92,6 +92,14 @@ describe('the shipped gazetteer asset', () => {
     readFileSync(new URL('../../assets/geodata/settlements.json', import.meta.url), 'utf8'),
   );
 
+  it('counts typed letters before transliteration expands them', () => {
+    const gazetteer = createGazetteer(asset as GazetteerAsset);
+    for (const query of ['Щ', ' ж ', 'Ч-', 'Ш\u0301', 'Ц', 'Ю', 'Я']) {
+      expect(gazetteer.search(query), query).toEqual([]);
+    }
+    expect(gazetteer.search('Щи').map((place) => place.name)).toContain('Щипско');
+  });
+
   it('keeps every exact match for Izgrev without widening prefix or explicit limits', () => {
     const gazetteer = createGazetteer(asset as GazetteerAsset);
     const expected = gazetteer.places.filter((place) => place.latin === 'Izgrev');
