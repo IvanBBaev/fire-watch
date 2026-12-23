@@ -250,6 +250,19 @@ describe('runLightningContextBackfill', () => {
     expect(store.saved).toEqual([]);
   });
 
+  it('reports a failed refusal write instead of an ordinary gap in the archive', async () => {
+    const { client, decoder, payloads, store, deps } = harness([event('a')]);
+    const bad = product(FIRST);
+    client.searchBy = () => ({ ok: true, products: [bad] });
+    decoder.answers.set(bad.bodyName, { outcome: 'refused', payload: null, error: 'no lat' });
+    payloads.failWritesOn = /\.meta\.json$/u;
+
+    const report = await runLightningContextBackfill(deps, LIMITS);
+    expect(report.events[0]?.outcome).toBe('failed');
+    expect(report.events[0]?.errors[0]).toContain('sidecar write failed: disk full');
+    expect(store.saved).toEqual([]);
+  });
+
   it('treats a product the decoder refuses as a hole, not as zero flashes', async () => {
     const { decoder, store, deps } = harness([event('a')]);
     decoder.answers.set(product(FIRST).bodyName, {

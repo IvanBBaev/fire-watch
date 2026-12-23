@@ -358,6 +358,27 @@ describe('the eumetsat:lightning feed row', () => {
     expect(feedStatus.attempts.at(-1)?.error).toMatch(/covered only through/);
   });
 
+  it('degrades a fresh feed when a refusal cannot be saved and retries that product', async () => {
+    const { client, decoder, feedStatus, payloads, deps } = harness();
+    client.searchAnswer = { ok: true, products: [product('ok', 10), product('bad', 20)] };
+    decoder.answers.set('bad-BODY.nc', { outcome: 'refused', payload: null, error: 'no lat' });
+    payloads.failWritesOn = /\/bad\.meta\.json$/u;
+
+    const first = await runLightningRefresh(deps);
+    expect(first.products[1]?.outcome).toBe('write_failed');
+    expect(first.products[1]?.error).toContain('sidecar write failed: disk full');
+    expect(lightningRefreshFailed(first)).toBe(true);
+    expect(feedStatus.attempts.at(-1)).toMatchObject({ succeeded: false, hadData: true });
+
+    payloads.failWritesOn = null;
+    const retry = await runLightningRefresh(deps);
+    expect(retry.products[0]?.outcome).toBe('refused');
+    expect(lightningRefreshFailed(retry)).toBe(false);
+    expect(feedStatus.attempts.at(-1)).toMatchObject({ succeeded: true, hadData: false });
+    await runLightningRefresh(deps);
+    expect(client.downloads).toEqual(['ok', 'bad', 'bad']);
+  });
+
   it('counts a refused product as the feed working', async () => {
     const { client, decoder, feedStatus, deps } = harness();
     client.searchAnswer = { ok: true, products: [product('ok', 10), product('bad', 20)] };

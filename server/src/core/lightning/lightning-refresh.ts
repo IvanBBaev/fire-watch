@@ -399,7 +399,13 @@ export async function fetchOne(
         reason: decoded.error,
       });
       return {
-        result: result(product, window.end, 'refused', null, error ?? decoded.error),
+        result: result(
+          product,
+          window.end,
+          error === null ? 'refused' : 'write_failed',
+          null,
+          error ?? decoded.error,
+        ),
         record: null,
         authFailed: false,
       };
