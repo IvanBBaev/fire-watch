@@ -110,6 +110,14 @@ describe('parseLandCover', () => {
 });
 
 describe('landCoverCell', () => {
+  it('includes the north and west edges and excludes the south and east edges', () => {
+    expect(landCoverCell(GRID, { lon: 20, lat: 46 })).toBe(0);
+    expect(landCoverCell(GRID, { lon: 20.02, lat: 45.98 })).toBe(4);
+    expect(landCoverCell(GRID, { lon: 20.02 - 1e-12, lat: 45.98 + 1e-12 })).toBe(0);
+    expect(landCoverCell(GRID, { lon: 20.06, lat: 46 })).toBeNull();
+    expect(landCoverCell(GRID, { lon: 20, lat: 45.96 })).toBeNull();
+  });
+
   it('finds the cell from the north-west corner and nothing outside the grid', () => {
     expect(landCoverCell(GRID, at(0, 0))).toBe(0);
     expect(landCoverCell(GRID, at(2, 1))).toBe(5);
@@ -213,6 +221,19 @@ describe('the shipped land-cover asset', () => {
     expect(shipped.version).toBe('worldcover_2021_v200_0p005_web_0p02_s10');
     expect([shipped.west, shipped.north, shipped.cols, shipped.rows]).toEqual([20, 46, 550, 350]);
     expect(shipped.cellDeg).toBe(0.02);
+  });
+
+  it('looks up decimal grid lines in the cell to the east and south', () => {
+    for (let col = 0; col < shipped.cols; col++) {
+      expect(landCoverCell(shipped, { lon: (2000 + 2 * col) / 100, lat: 46 })).toBe(col);
+    }
+    for (let row = 0; row < shipped.rows; row++) {
+      expect(landCoverCell(shipped, { lon: 20, lat: (4600 - 2 * row) / 100 })).toBe(
+        row * shipped.cols,
+      );
+    }
+    expect(top(22.36, 42.69)).toBe('grass');
+    expect(top(22.36 - 1e-12, 42.69)).toBe('water');
   });
 
   it('knows a forest, a city, a field plain and the open sea', () => {

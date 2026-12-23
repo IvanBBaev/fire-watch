@@ -206,13 +206,24 @@ export function parseLandCover(json: unknown): LandCoverGrid {
   return { version, licence, attribution, west, north, cellDeg, cols, rows, scale, palette, cells };
 }
 
+/** Compare to the nearest grid line directly: (20.02 - 20) / 0.02 falls below one. */
+function cellIndex(value: number, origin: number, step: number): number {
+  const offset = (value - origin) / step;
+  const ticks = 1 / step;
+  const start = origin * ticks;
+  if (!Number.isSafeInteger(ticks) || !Number.isSafeInteger(start)) return Math.floor(offset);
+  const nearest = Math.round(offset);
+  const boundary = (start + nearest) / ticks;
+  return value < boundary ? nearest - 1 : nearest;
+}
+
 /** The cell a point falls in, or `null` outside the grid. */
 export function landCoverCell(
   grid: LandCoverGrid,
   point: { readonly lon: number; readonly lat: number },
 ): number | null {
-  const col = Math.floor((point.lon - grid.west) / grid.cellDeg);
-  const row = Math.floor((grid.north - point.lat) / grid.cellDeg);
+  const col = cellIndex(point.lon, grid.west, grid.cellDeg);
+  const row = cellIndex(-point.lat, -grid.north, grid.cellDeg);
   if (!Number.isFinite(col) || !Number.isFinite(row)) return null;
   if (col < 0 || col >= grid.cols || row < 0 || row >= grid.rows) return null;
   return row * grid.cols + col;
