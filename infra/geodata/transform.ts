@@ -365,7 +365,7 @@ export function parsePlaces(geonamesTsv: string): Place[] {
     const lon = coordinate(c[5], 180);
     if (lat === null || lon === null) continue;
     places.push({
-      id: c[0] ?? '',
+      id: c[0]?.trim() ?? '',
       latinName: c[1]?.trim() || c[2]?.trim() || '',
       lat,
       lon,
@@ -386,15 +386,28 @@ export function parsePlaces(geonamesTsv: string): Place[] {
  * dropped here.) Historic rows are skipped.
  */
 export function parseBulgarianNames(alternateTsv: string): Map<string, string[]> {
+  return indexBulgarianNames(alternateTsv).current;
+}
+
+function indexBulgarianNames(alternateTsv: string) {
+  const historic = new Map<string, Set<string>>();
   const byId = new Map<string, { preferred: string[]; other: string[] }>();
   for (const line of alternateTsv.split('\n')) {
     if (line.length === 0) continue;
     const c = line.split('\t');
     if (c[2] !== 'bg') continue;
     const name = (c[3] ?? '').trim();
-    if (!CYRILLIC.test(name) || LATIN.test(name)) continue;
-    if (c[7] === '1') continue; // isHistoric
-    const id = c[1] ?? '';
+    if (!CYRILLIC.test(name)) continue;
+    const id = c[1]?.trim();
+    if (!id) continue;
+    if (c[7]?.trim() === '1') {
+      // The place row can repeat historical names without the history flag.
+      const names = historic.get(id) ?? new Set<string>();
+      names.add(name.normalize().toLowerCase());
+      historic.set(id, names);
+      continue;
+    }
+    if (LATIN.test(name)) continue;
     const entry = byId.get(id) ?? { preferred: [], other: [] };
     (c[4] === '1' ? entry.preferred : entry.other).push(name);
     byId.set(id, entry);
@@ -403,7 +416,7 @@ export function parseBulgarianNames(alternateTsv: string): Map<string, string[]>
   for (const [id, { preferred, other }] of byId) {
     out.set(id, [...new Set([...preferred, ...other])]);
   }
-  return out;
+  return { current: out, historic };
 }
 
 function round(value: number): number {
@@ -416,12 +429,17 @@ export function buildGazetteer(
   regions: RegionsAsset,
   source: string,
 ): GazetteerAsset {
-  const bulgarian = parseBulgarianNames(alternateTsv);
+  const { current, historic } = indexBulgarianNames(alternateTsv);
   const rows: { row: GazetteerRow; rank: number; key: string }[] = [];
   const seen = new Set<string>();
   for (const place of parsePlaces(geonamesTsv)) {
-    const bgNames = bulgarian.get(place.id) ?? place.alternateNames.filter((n) => CYRILLIC.test(n));
-    const name = bgNames[0] ?? place.latinName;
+    const excluded = historic.get(place.id);
+    const name =
+      current.get(place.id)?.[0] ??
+      place.alternateNames.find(
+        (n) => CYRILLIC.test(n) && !excluded?.has(n.normalize().toLowerCase()),
+      ) ??
+      place.latinName;
     if (name.length === 0) continue;
     const lat = round(place.lat);
     const lon = round(place.lon);

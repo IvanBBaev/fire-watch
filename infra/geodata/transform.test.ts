@@ -192,6 +192,24 @@ describe('buildGazetteer', () => {
     expect(names.get('4')).toStrictEqual(['Алексеево']);
   });
 
+  it('does not reintroduce a historic Bulgarian name through the inline fallback', () => {
+    const places = [
+      ['1', 'Elhovo', '', 'Старо име,Елхово', '42.5', '0.5', 'P', 'PPLC'],
+      ['2', 'Other', '', 'Старо име'.toUpperCase(), '42.5', '1.5', 'P', 'PPLA'],
+      ['3', 'Staro ime', '', 'Старо име', '42.5', '2.5', 'P', 'PPLA2'],
+    ].map((columns) => columns.join('\t'));
+    const names = ['1', '2'].map((id) =>
+      ['10', id, 'bg', 'Старо име', '1', '', '', '1'].join('\t'),
+    );
+    const regions = buildRegions(syntheticOblasts(), 't');
+    const asset = buildGazetteer(places.join('\n'), names.join('\r\n'), regions, 'test');
+    expect(asset.places).toStrictEqual([
+      ['Елхово', 42500, 500, 1, 0],
+      ['Other', 42500, 1500, 2, 1],
+      ['Старо име', 42500, 2500, 3, 2],
+    ]);
+  });
+
   it('ranks, files into oblasts, and stores a Latin alias only when it adds a spelling', () => {
     const asset = buildGazetteer(
       geonames,
