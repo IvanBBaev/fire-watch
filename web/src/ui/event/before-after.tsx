@@ -18,7 +18,7 @@
  * the critical path (CI-12).
  */
 
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { creditsFor, renderCredit } from '@fire-watch/contracts';
 
@@ -102,19 +102,26 @@ export function BeforeAfter({ event, nowMs, onClose }: BeforeAfterProps) {
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     setDates(initial);
-    setFailed(false);
   }, [initial]);
 
   const tiles = useMemo(
     () => comparisonTiles(event.lon, event.lat, HALF_WIDTH_PX, HALF_HEIGHT_PX),
     [event.lon, event.lat],
   );
+  // A date step replaces only one layer. Check both mounted layers, including
+  // any broken tiles reused when the event centre moves.
+  const view = useRef<HTMLDivElement>(null);
+  const checkTiles = (): void => {
+    const images = view.current?.getElementsByTagName('img') ?? [];
+    setFailed(Array.from(images).some((image) => image.complete && image.naturalWidth === 0));
+  };
+  useLayoutEffect(checkTiles, [dates, tiles]);
+
   const context = creditRenderContext(clock, messages);
   const credits = creditsFor('imagery-compare', activeCreditConditions(config, { gibsOn: true }));
 
   const shift = (which: 'before' | 'after', delta: number): void => {
     if (dates === null) return;
-    setFailed(false);
     setDates(shiftDate(dates, which, delta));
   };
   const stepButton = (which: 'before' | 'after', delta: number, label: string, glyph: string) => (
@@ -159,18 +166,19 @@ export function BeforeAfter({ event, nowMs, onClose }: BeforeAfterProps) {
             </p>
           </div>
           <div
+            ref={view}
             class="before-after-view"
             role="img"
             aria-label={t.imageLabel(beforeText, afterText)}
           >
             <div class="before-after-layer">
-              <TileLayer day={dates.before} tiles={tiles} onError={() => setFailed(true)} />
+              <TileLayer day={dates.before} tiles={tiles} onError={checkTiles} />
             </div>
             <div
               class="before-after-layer before-after-after"
               style={{ clipPath: `inset(0 0 0 ${String(divider)}%)` }}
             >
-              <TileLayer day={dates.after} tiles={tiles} onError={() => setFailed(true)} />
+              <TileLayer day={dates.after} tiles={tiles} onError={checkTiles} />
             </div>
             <div
               class="before-after-divider"

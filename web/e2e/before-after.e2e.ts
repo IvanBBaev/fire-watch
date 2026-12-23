@@ -65,7 +65,7 @@ interface TileStub {
   close(): Promise<void>;
 }
 
-async function startTileStub(): Promise<TileStub> {
+async function startTileStub(brokenDay?: string): Promise<TileStub> {
   const requests: string[] = [];
   const server = createServer((request, response) => {
     requests.push(new URL(request.url ?? '/', 'http://stub').pathname);
@@ -75,7 +75,7 @@ async function startTileStub(): Promise<TileStub> {
         'cache-control': 'no-store',
         'access-control-allow-origin': '*',
       })
-      .end(TILE_PNG);
+      .end(brokenDay && request.url?.includes('/' + brokenDay + '/') ? 'invalid image' : TILE_PNG);
   });
   await new Promise<void>((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
   const { port } = server.address() as AddressInfo;
@@ -129,17 +129,20 @@ function gibsRewrite(
   return { rewrite, urlOf: (day) => tiles.map((tile) => gibsTileUrl(day, tile)) };
 }
 
-async function openEventPage(): Promise<{ page: InstrumentedPage; stub: TileStub }> {
-  const feature = fixture.features.find((candidate) => candidate.id === EVENT_ID);
+async function openEventPage(
+  brokenDay?: string,
+  snapshot = fixture,
+): Promise<{ page: InstrumentedPage; stub: TileStub }> {
+  const feature = snapshot.features.find((candidate) => candidate.id === EVENT_ID);
   if (feature === undefined) throw new Error(`e2e: ${EVENT_ID} is not in the fixture`);
   const [lon, lat] = feature.geometry.coordinates;
   if (lon === undefined || lat === undefined) throw new Error('e2e: no event coordinates');
-  const stub = await startTileStub();
+  const stub = await startTileStub(brokenDay);
   cleanups.push(() => stub.close());
-  const offsetMs = Date.parse(fixture.generated_at) - Date.now();
+  const offsetMs = Date.parse(snapshot.generated_at) - Date.now();
   const origin = await startOrigin({
     distDir: DIST_DIR,
-    fixture,
+    fixture: snapshot,
     advertiseStaticCopy: false,
     staleByMs: 0,
     clock: () => Date.now() + offsetMs,
@@ -168,6 +171,41 @@ function expectQuietPage(page: InstrumentedPage): void {
 const day = (utcDay: string): string => formatDateSofia(`${utcDay}T12:00:00Z`, 'en');
 
 describe('CI-7 before/after comparison (V2-E2)', () => {
+  it('keeps the warning until the broken imagery itself is replaced', async () => {
+    // Move the detections earlier so both layers can step.
+    const snapshot = {
+      ...fixture,
+      features: fixture.features.map((feature) =>
+        feature.id === EVENT_ID
+          ? {
+              ...feature,
+              properties: {
+                ...feature.properties,
+                first_observed_at: '2026-08-05T11:14:00Z',
+                last_observed_at: '2026-08-06T09:47:00Z',
+              },
+            }
+          : feature,
+      ),
+    };
+    const { page } = await openEventPage('2026-08-07', snapshot);
+    const tab = page.page;
+    await tab.waitForSelector('button.before-after-open');
+    await tab.click('button.before-after-open');
+    const warning = '.before-after [role="status"]';
+    await tab.waitForSelector(warning);
+    await tab.click(`button[aria-label="${EN.beforeAfter.beforeEarlier}"]`);
+    await tab.waitForFunction(
+      (label) => document.querySelector('.before-after-date span')?.textContent === label,
+      { timeout: 5000 },
+      EN.beforeAfter.beforeLabel(day('2026-08-03')),
+    );
+    expect(await tab.$$(warning)).toHaveLength(1);
+    await tab.click(`button[aria-label="${EN.beforeAfter.afterLater}"]`);
+    await tab.waitForSelector(warning, { hidden: true, timeout: 5000 });
+    expectQuietPage(page);
+  });
+
   it('opens on demand with the GIBS credit, moves with the keyboard, and closes', async () => {
     const { page, stub } = await openEventPage();
     const tab = page.page;
