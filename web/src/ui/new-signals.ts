@@ -24,6 +24,7 @@ import {
   diffNewSignals,
   markAllSeen,
   markSeen,
+  mergeSeenState,
   parseSeenState,
   pruneSeen,
   serializeSeenState,
@@ -105,7 +106,13 @@ export function startNewSignals({
 }: NewSignalsDeps): () => void {
   const baseTitle = visibility.readTitle();
   const persist = (current: SeenState, previous?: SeenState): SeenState => {
-    const saved = pruneSeen(current, serverNow());
+    // Merge completed writes from other tabs before applying the storage cap.
+    // On startup we just read this record and only need to repair it.
+    const stored = previous === undefined ? parseSeenState(readStorage(SEEN_STORAGE_KEY)) : null;
+    const saved = pruneSeen(
+      stored === null ? current : mergeSeenState(current, stored),
+      serverNow(),
+    );
     if (saved !== previous) writeStorage(SEEN_STORAGE_KEY, serializeSeenState(saved));
     return saved;
   };

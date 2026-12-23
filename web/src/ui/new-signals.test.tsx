@@ -193,6 +193,51 @@ describe('startNewSignals', () => {
     expect(ids()).toEqual([]);
   });
 
+  it('preserves acknowledgements already saved by another tab when an older tab closes', () => {
+    const old = start();
+    const initial = makeEvent('a', T0 - MIN);
+    old.apply(initial);
+    const newer = makeEvent('a', T0 + MIN, { detectionCount: 3 });
+    const extra = makeEvent('b', T0 + MIN);
+    const local = makeEvent('c', T0 + MIN);
+    now = T0 + 2 * MIN;
+    // A second tab sees a newer snapshot and records its visit first.
+    const remote = baselineSeenState(
+      new Map([
+        [newer.id, newer],
+        [extra.id, extra],
+      ]),
+      T0,
+    );
+    storage.set(SEEN_STORAGE_KEY, serializeSeenState({ ...remote, lastVisitMs: now }));
+    now += MIN;
+    old.apply(local);
+    old.setHidden(true);
+    stop?.();
+    const next = start();
+    next.apply(newer, extra, local);
+    expect(ids()).toEqual([]);
+    next.apply({ ...newer, detectionCount: 4 });
+    expect(ids()).toEqual([newer.id]);
+  });
+
+  it('keeps the newest count and visit when a different tab acknowledges another signal', () => {
+    const tab = start();
+    const event = makeEvent('a', T0 - MIN);
+    tab.apply(event);
+    const changed = makeEvent('a', T0 - MIN, { detectionCount: 3 });
+    const remote = baselineSeenState(new Map([[changed.id, changed]]), T0);
+    storage.set(SEEN_STORAGE_KEY, serializeSeenState({ ...remote, lastVisitMs: T0 + MIN }));
+    now = T0 + 2 * MIN;
+    const local = makeEvent('b', now);
+    tab.apply(changed, local);
+    acknowledgeSignals([local.id]);
+    expect(ids()).toEqual([changed.id]);
+    expect(saved()?.seen.get(changed.id)?.detectionCount).toBe(3);
+    expect(saved()?.seen.has(local.id)).toBe(true);
+    expect(saved()?.lastVisitMs).toBe(T0 + MIN);
+  });
+
   it('drops expired records when marking all seen without leaving the tab', () => {
     const page = start();
     page.apply(makeEvent('old', T0));

@@ -14,6 +14,7 @@ import {
   diffNewSignals,
   markAllSeen,
   markSeen,
+  mergeSeenState,
   parseSeenState,
   pruneSeen,
   serializeSeenState,
@@ -119,6 +120,24 @@ describe('markSeen / markAllSeen', () => {
     const state = markAllSeen(baselineSeenState(mapOf(), T0), first);
     const grown = mapOf(makeEvent('a', T0 + MIN, { detectionCount: 9 }));
     expect(diffNewSignals(grown, state).map((signal) => signal.kind)).toEqual(['updated']);
+  });
+});
+
+describe('mergeSeenState', () => {
+  it('keeps both acknowledged growth thresholds and the later floor and visit in either order', () => {
+    const more = makeEvent('a', T0, { detectionCount: 4 });
+    const later = makeEvent('a', T0 + MIN, { detectionCount: 3 });
+    const first = withLastVisit(baselineSeenState(mapOf(more), T0), T0 + 3 * MIN);
+    const second = withLastVisit(baselineSeenState(mapOf(later), T0 + MIN), T0 + 2 * MIN);
+    const merged = mergeSeenState(first, second);
+    expect(mergeSeenState(second, first)).toEqual(merged);
+    expect(merged.floorMs).toBe(T0 + MIN);
+    expect(merged.lastVisitMs).toBe(T0 + 3 * MIN);
+    expect(diffNewSignals(mapOf(more), merged)).toEqual([]);
+    expect(diffNewSignals(mapOf(later), merged)).toEqual([]);
+    expect(ids(diffNewSignals(mapOf({ ...later, detectionCount: 5 }), merged))).toEqual([later.id]);
+    expect(first.seen.get(more.id)?.lastObservedMs).toBe(T0);
+    expect(second.seen.get(later.id)?.detectionCount).toBe(3);
   });
 });
 

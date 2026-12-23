@@ -152,6 +152,30 @@ export function withLastVisit(state: SeenState, nowMs: number): SeenState {
   return state.lastVisitMs === nowMs ? state : { ...state, lastVisitMs: nowMs };
 }
 
+/** A stale tab must not undo either kind of growth already acknowledged in another tab. */
+export function mergeSeenState(local: SeenState, stored: SeenState): SeenState {
+  const seen = new Map(local.seen);
+  for (const [id, record] of stored.seen) {
+    const current = seen.get(id);
+    if (current === undefined) {
+      seen.set(id, record);
+    } else {
+      seen.set(id, {
+        lastObservedMs: Math.max(current.lastObservedMs, record.lastObservedMs),
+        detectionCount: Math.max(current.detectionCount, record.detectionCount),
+      });
+    }
+  }
+  return {
+    seen,
+    floorMs: Math.max(local.floorMs, stored.floorMs),
+    lastVisitMs:
+      local.lastVisitMs === null || stored.lastVisitMs === null
+        ? (local.lastVisitMs ?? stored.lastVisitMs)
+        : Math.max(local.lastVisitMs, stored.lastVisitMs),
+  };
+}
+
 export interface PruneOptions {
   readonly horizonMs?: number;
   readonly maxEntries?: number;
