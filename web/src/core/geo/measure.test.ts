@@ -170,6 +170,25 @@ describe('measureCollection', () => {
   const roles = (collection: ReturnType<typeof measureCollection>) =>
     collection.features.map((feature) => feature.properties.role);
 
+  it('needs a nonzero outline before reporting or drawing an area', () => {
+    for (const points of [
+      [SOFIA, SOFIA, { ...SOFIA }],
+      [SOFIA, PLOVDIV, { ...SOFIA }],
+      [SOFIA, PLOVDIV, SOFIA, PLOVDIV],
+      [SOFIA, PLOVDIV, VARNA, PLOVDIV, SOFIA],
+      [SOFIA, { ...SOFIA, lat: 43 }, { ...SOFIA, lat: 44 }],
+    ]) {
+      const result = measureResult('area', points, []);
+      expect(result).toEqual({ kind: 'needPoints', mode: 'area' });
+      expect(roles(measureCollection('area', points, result))).not.toContain('area');
+    }
+    const closed = [SOFIA, SOFIA, PLOVDIV, VARNA, SOFIA, SOFIA];
+    const result = measureResult('area', closed, []);
+    expect(result).toEqual(measureResult('area', [SOFIA, PLOVDIV, VARNA], []));
+    const polygon = measureCollection('area', closed, result).features[0]?.geometry;
+    expect(polygon?.type === 'Polygon' && polygon.coordinates[0]?.length).toBe(4);
+  });
+
   it('draws a path, an outline, or the link to the nearest fire, with a dot per point', () => {
     const path = [SOFIA, PLOVDIV];
     expect(roles(measureCollection('distance', path, measureResult('distance', path, [])))).toEqual(

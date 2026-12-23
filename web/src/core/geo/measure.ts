@@ -76,14 +76,19 @@ export function polygonAreaSquareMeters(points: readonly LonLat[]): number {
   const ring = closedRingOpen(points);
   if (ring.length < 3) return 0;
   let total = 0;
+  let magnitude = 0;
   for (let i = 0; i < ring.length; i += 1) {
     const a = ring[i];
     const b = ring[(i + 1) % ring.length];
     if (a === undefined || b === undefined) continue;
-    total +=
+    const term =
       toRadians(unwrapLonDelta(b.lon - a.lon)) *
-      (2 + Math.sin(toRadians(a.lat)) + Math.sin(toRadians(b.lat)));
+      (2 + (Math.sin(toRadians(a.lat)) + Math.sin(toRadians(b.lat))));
+    total += term;
+    magnitude += Math.abs(term);
   }
+  // A retraced path may leave only summation noise after opposite edges cancel.
+  if (Math.abs(total) <= Number.EPSILON * ring.length * magnitude) return 0;
   return Math.abs((total * EARTH_RADIUS_M * EARTH_RADIUS_M) / 2);
 }
 
@@ -188,14 +193,16 @@ export function measureResult(
       return points.length < 2
         ? { kind: 'needPoints', mode }
         : { kind: 'distance', meters: pathLengthMeters(points) };
-    case 'area':
-      return points.length < 3
+    case 'area': {
+      const area = polygonAreaSquareMeters(points);
+      return area === 0
         ? { kind: 'needPoints', mode }
         : {
             kind: 'area',
-            hectares: polygonAreaSquareMeters(points) / SQUARE_METERS_PER_HECTARE,
+            hectares: area / SQUARE_METERS_PER_HECTARE,
             perimeterMeters: pathLengthMeters([...points, points[0] as LonLat]),
           };
+    }
     case 'nearest': {
       const origin = points[points.length - 1];
       if (origin === undefined) return { kind: 'needPoints', mode };
@@ -284,17 +291,22 @@ export function measureCollection(
     });
   }
   if (mode === 'area') {
-    if (points.length >= 3) {
-      const ring = [...points.map(position), position(points[0] as LonLat)];
+    // Keep every tap for undo, but avoid zero-length edges in the drawing.
+    const path = points.filter((point, i) => {
+      const previous = points[i - 1];
+      return !previous || previous.lon !== point.lon || previous.lat !== point.lat;
+    });
+    if (result.kind === 'area' && path.length >= 3) {
+      const ring = [...closedRingOpen(path).map(position), position(path[0] as LonLat)];
       features.push({
         type: 'Feature',
         geometry: { type: 'Polygon', coordinates: [ring] },
         properties: { role: 'area' },
       });
-    } else if (points.length === 2) {
+    } else if (path.length >= 2) {
       features.push({
         type: 'Feature',
-        geometry: { type: 'LineString', coordinates: points.map(position) },
+        geometry: { type: 'LineString', coordinates: path.map(position) },
         properties: { role: 'path' },
       });
     }

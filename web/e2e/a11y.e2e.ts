@@ -76,6 +76,7 @@ import { ONBOARDING_DONE_VALUE, ONBOARDING_STORAGE_KEY } from '../src/ui/logic/o
 import { launchBrowser } from './harness/browser.js';
 import { loadFixtureSnapshot } from './harness/fixture.js';
 import { openMapDisclosure, startLoadableBasemap } from './harness/map-inspect.js';
+import { drawMeasureTriangle } from './harness/measure.js';
 import type { WireSnapshot } from './harness/fixture.js';
 import { startOrigin } from './harness/origin.js';
 import type { HarnessOrigin } from './harness/origin.js';
@@ -609,8 +610,8 @@ describe.each(LEGS)('CI-18 layout floors — $name', (leg: Leg) => {
       );
       found.push(...(await sweep('home list (location status)', leg, tab)));
 
-      // The measure panel (V2-D3), open with an outline drawn from the keyboard path: three
-      // "add the map centre" presses in area mode, so the result line holds its widest text.
+      // The measure panel (V2-D3), open with an outline drawn by adding three distinct
+      // map centres in area mode, so the result line holds its widest text.
       // Its button waits for the map's first frame, which the blocked basemap never gives,
       // so this surface is measured on a page whose basemap loads.
       const mapped = await boot({ leg, loadableBasemap: true });
@@ -626,9 +627,7 @@ describe.each(LEGS)('CI-18 layout floors — $name', (leg: Leg) => {
         timeout: 15_000,
       });
       await mappedTab.click(`${MEASURE_PANEL_SELECTOR} input[value="area"]`);
-      for (let press = 0; press < 3; press += 1) {
-        await mappedTab.click(`${MEASURE_PANEL_SELECTOR} .measure-actions button`);
-      }
+      await drawMeasureTriangle(mappedTab, MEASURE_PANEL_SELECTOR);
       await mappedTab.waitForFunction(
         (selector: string) => !document.querySelector(selector)?.hasAttribute('hidden'),
         { timeout: 15_000 },
