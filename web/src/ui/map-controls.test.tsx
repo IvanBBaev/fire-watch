@@ -15,6 +15,7 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_CONFIG } from '../core/config.js';
+import { MAX_MEASURE_POINTS } from '../core/geo/measure.js';
 import en from '../core/i18n/en.js';
 import type { GeoFixOutcome } from '../core/ports.js';
 import type { FireEventStore, MeasureOverlay } from '../core/types.js';
@@ -166,6 +167,55 @@ function services(locate: () => Promise<GeoFixOutcome>): AppServices {
 }
 
 describe('MeasurePanel — live map drawing', () => {
+  it('disables adding a map centre at the drawing limit and resumes after undo or a mode change', async () => {
+    vi.stubGlobal('document', fakeDocument);
+    const container = new FakeElement('div');
+    let drawing: MeasureOverlay | null = null;
+    try {
+      await act(() => {
+        render(
+          <AppContext.Provider value={services(vi.fn())}>
+            <MeasurePanel
+              id="measure"
+              open
+              centre={{ lon: 23, lat: 42 }}
+              candidates={[]}
+              onDrawing={(overlay) => {
+                drawing = overlay;
+              }}
+            />
+          </AppContext.Provider>,
+          container as unknown as Element,
+        );
+      });
+      const button = (label: string) =>
+        container.findAll((node) => node.localName === 'button' && node.textContent === label)[0]!;
+      const disabled = () => button(en.measure.addCentre).getAttribute('disabled') !== null;
+      const choose = (mode: string) =>
+        act(() =>
+          container.findAll((node) => node.getAttribute('value') === mode)[0]!.dispatch('change'),
+        );
+      await act(() => {
+        for (let i = 0; i < MAX_MEASURE_POINTS - 1; i++)
+          drawing!.onPick({ lon: 24 + i / 1000, lat: 43 });
+      });
+      expect(disabled()).toBe(false);
+      await act(() => button(en.measure.addCentre).click());
+      expect(disabled()).toBe(true);
+      await choose('area');
+      expect(disabled()).toBe(true);
+      await act(() => button(en.measure.undo).click());
+      expect(disabled()).toBe(false);
+      await act(() => button(en.measure.addCentre).click());
+      expect(disabled()).toBe(true);
+      await choose('nearest');
+      expect(disabled()).toBe(false);
+    } finally {
+      render(null, container as unknown as Element);
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('moves both the target and the link when the nearest fire keeps its ID', async () => {
     vi.stubGlobal('document', fakeDocument);
     const container = new FakeElement('div');

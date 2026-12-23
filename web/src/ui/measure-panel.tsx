@@ -20,6 +20,7 @@ import { useEffect, useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import {
   addMeasurePoint,
   lengthForDisplay,
+  MAX_MEASURE_POINTS,
   measureCollection,
   measureResult,
   MEASURE_MODES,
@@ -172,7 +173,7 @@ export function MeasurePanel({
         <button
           type="button"
           class="map-control"
-          disabled={centre === null}
+          disabled={centre === null || (mode !== 'nearest' && points.length >= MAX_MEASURE_POINTS)}
           onClick={() => {
             if (centre === null) return;
             setPoints((current) => addMeasurePoint(mode, current, centre));
