@@ -18,9 +18,12 @@ export function createBrowserPageVisibility(): PageVisibility {
       };
       document.addEventListener('visibilitychange', onVisibility);
       window.addEventListener('pagehide', onPageHide);
+      // A restored page can still be in the background. Read its current state.
+      window.addEventListener('pageshow', onVisibility);
       return () => {
         document.removeEventListener('visibilitychange', onVisibility);
         window.removeEventListener('pagehide', onPageHide);
+        window.removeEventListener('pageshow', onVisibility);
       };
     },
     readTitle: () => document.title,

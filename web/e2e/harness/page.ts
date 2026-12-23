@@ -341,6 +341,18 @@ export async function setHidden(page: Page, hidden: boolean): Promise<void> {
   }, hidden);
 }
 
+// Simulate restoring a previously hidden document without a visibilitychange.
+export async function restorePage(page: Page, state: DocumentVisibilityState): Promise<void> {
+  await page.evaluate((visibility) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: visibility });
+    Object.defineProperty(document, 'hidden', {
+      configurable: true,
+      value: visibility === 'hidden',
+    });
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  }, state);
+}
+
 /** Wait for the browser to paint and run pending post-render effects. */
 export async function afterPaint(page: Page): Promise<void> {
   await page.evaluate(

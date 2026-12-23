@@ -61,7 +61,7 @@ import {
   untilMapLayer,
   untilStyleLoaded,
 } from './harness/map-inspect.js';
-import { afterPaint, openInstrumentedPage, setHidden, until } from './harness/page.js';
+import { afterPaint, openInstrumentedPage, restorePage, setHidden, until } from './harness/page.js';
 import { createWorldClock } from './harness/world-clock.js';
 import type { InstrumentedPage, InstrumentedPageOptions } from './harness/page.js';
 
@@ -408,12 +408,9 @@ describe('CI-7 map roadmap (F10–F13)', () => {
     );
     expect(await page.page.title()).toBe(`(1) ${baseTitle}`);
 
-    // Back on the tab: the plain title, and the counter in the side panel.
+    await restorePage(page.page, 'visible');
+    expect(await page.page.title()).toBe(baseTitle);
     await setHidden(page.page, false);
-    await until(async () => (await page.page.title()) === baseTitle, {
-      timeoutMs: 5_000,
-      what: 'the plain title once visible',
-    });
     expect(await count()).toBe(EN.newSignals.count(1));
 
     await page.page.waitForSelector(marker, { visible: true, timeout: 5_000 });
@@ -444,6 +441,7 @@ describe('CI-7 map roadmap (F10–F13)', () => {
       timeoutMs: NEXT_POLL_MS,
       what: 'the open event update and a new arrival while hidden',
     });
+    await restorePage(page.page, 'hidden');
     // Let the counter's post-render effect run before checking the badge.
     await afterPaint(page.page);
     expect(await page.page.title()).toBe(`(2) ${baseTitle}`);
