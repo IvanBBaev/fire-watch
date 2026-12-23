@@ -358,20 +358,16 @@ export function SignInContinuePage() {
         );
         break;
       case 'refused':
+      case 'failed':
         body = (
           <>
             <p class="auth-status" role="status">
-              {refusalLine(messages, state.reason)}
+              {state.kind === 'refused'
+                ? refusalLine(messages, state.reason)
+                : messages.signIn.failed}
             </p>
             {requestNew}
           </>
-        );
-        break;
-      case 'failed':
-        body = (
-          <p class="auth-status" role="status">
-            {messages.signIn.failed}
-          </p>
         );
         break;
       case 'signed-in':

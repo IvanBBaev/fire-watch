@@ -587,6 +587,19 @@ describe('I1 sign-in — the signed-in indicator', SCENARIO, () => {
       en.signIn.failed,
     );
     expect(await textOf(page, '.auth-page')).not.toContain(en.signIn.signOut);
+    const recovery = '.auth-page a[href="/sign-in"]';
+    expect(await textOf(page, recovery)).toBe(en.signIn.requestNew);
+    await page.page.click(recovery);
+    await page.page.waitForSelector(READY + ' #auth-email', wait);
+    expect(authRequests(proxy, 'link')).toHaveLength(0);
+    await page.page.type('#auth-email', 'reader@example.invalid');
+    await clickButton(page, en.signIn.send);
+    await page.page.waitForFunction(
+      (text: string) => document.querySelector('.auth-page')?.textContent?.includes(text),
+      wait,
+      en.signIn.sent,
+    );
+    expect(authRequests(proxy, 'link')).toHaveLength(1);
     expect(authRequests(proxy, 'continue')).toHaveLength(1);
   });
 
