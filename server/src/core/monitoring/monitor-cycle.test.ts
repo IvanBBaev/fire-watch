@@ -195,6 +195,37 @@ describe('createMonitorCycle', () => {
     expect(injected).toEqual([T0, T0 + 120_000]);
   });
 
+  it('retries a failed replacement without observing the completed probe again', async () => {
+    const injected: number[] = [];
+    const observed: string[] = [];
+    const canary: CanaryProbe = {
+      inject(now) {
+        injected.push(now);
+        if (injected.length === 2) return Promise.reject(new Error('queue down'));
+        return Promise.resolve({ probeId: `p${String(injected.length)}`, injectedAt: now });
+      },
+      observe(probeId) {
+        observed.push(probeId);
+        return Promise.resolve(observed.length === 1 ? T0 + 5_000 : null);
+      },
+    };
+    const { clock, cycle, pager } = setup({ canary });
+    await cycle.runOnce();
+    clock.advanceMinutes(1);
+    await expect(cycle.runOnce()).rejects.toThrow('queue down');
+    expect(pager.reports).toHaveLength(1);
+
+    clock.advanceMinutes(1);
+    const recovered = await cycle.runOnce();
+    expect(recovered.readings.canary_round_trip_seconds.value).toBe(5);
+    expect(injected).toEqual([T0, T0 + MINUTE, T0 + 2 * MINUTE]);
+
+    clock.advanceMinutes(1);
+    expect((await cycle.runOnce()).readings.canary_round_trip_seconds.value).toBe(60);
+    expect(observed).toEqual(['p1', 'p3']);
+    expect(injected).toHaveLength(3);
+  });
+
   it('keeps a live page across a restart instead of reporting all clear for a cycle', async () => {
     const stateStore = createInMemoryMetaAlertStateStore();
     const before = setup({ stateStore });

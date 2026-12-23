@@ -76,9 +76,12 @@ export function createMonitorCycle(deps: MonitorCycleDeps): MonitorCycle {
     const inFlight = canaryState.inFlight;
     const ackedAt = inFlight === null ? null : await probe.observe(inFlight.probeId);
     const outcome = settleCanary(canaryState, ackedAt, now);
-    canaryState = outcome.reinject
-      ? { ...outcome.state, inFlight: await probe.inject(now) }
-      : outcome.state;
+    // A replacement may fail after the previous acknowledgement was consumed.
+    // Keep the completed trip so the next cycle retries only the injection.
+    canaryState = outcome.state;
+    if (outcome.reinject) {
+      canaryState = { ...outcome.state, inFlight: await probe.inject(now) };
+    }
     return outcome.readingSeconds;
   }
 
