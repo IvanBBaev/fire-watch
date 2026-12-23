@@ -36,10 +36,9 @@ export interface JobRun<T> {
   readonly finishedAt: EpochMs;
   /** The run's value, or `undefined` when it threw. */
   readonly value: T | undefined;
-  /**
-   * What the run threw, or `null` when it did not. A run that threw `null` itself is
-   * indistinguishable here, but it is still counted as a failure — see {@link JobStats}.
-   */
+  /** Set by the scheduler even for a thrown null. Older reporting callers may omit it. */
+  readonly failed?: boolean;
+  /** The original thrown value, or null on success. */
   readonly error: unknown;
 }
 
@@ -163,7 +162,13 @@ export async function runRepeatedly<T>(options: RepeatingJobOptions<T>): Promise
 
     if (options.report) {
       try {
-        await options.report({ startedAt, finishedAt, value, error: failed ? error : null });
+        await options.report({
+          startedAt,
+          finishedAt,
+          value,
+          failed,
+          error: failed ? error : null,
+        });
         if (!failed) options.report.succeeded?.(finishedAt);
       } catch {
         // A logger that throws must not be able to stop ingestion. It is still a fault,

@@ -152,13 +152,14 @@ export function observeLoop<T>(
 ): JobReporter<T> {
   const reporter: JobReporter<T> = (run) => {
     guard(onError, () => {
+      const failed = run.failed ?? run.error !== null;
       if (cycles.hasSubscribers)
         cycles.publish({
           loop,
           durationMs: run.finishedAt - run.startedAt,
-          failed: run.error !== null,
+          failed,
         });
-      const outcome = run.error === null ? 'ok' : 'error';
+      const outcome = failed ? 'error' : 'ok';
       registry.incCounter(LOOP_RUNS, { loop, outcome });
       registry.setGauge(LOOP_LAST_FINISHED, { loop }, Math.floor(run.finishedAt / 1000));
       registry.setGauge(
