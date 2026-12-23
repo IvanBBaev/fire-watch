@@ -16,6 +16,8 @@ import {
   preferencesEtag,
 } from '@fire-watch/contracts';
 
+import { samePreferences } from './merge.js';
+
 export const ACCOUNT_PREFERENCES_URL = '/api/v1/account/preferences';
 
 /** A state the server answered, reduced to what the web keeps: revision and preferences. */
@@ -90,7 +92,7 @@ export function createPreferencesClient({ fetchFn }: PreferencesClientDeps): Pre
         });
         if (response.status === 401) return { kind: 'signed-out' };
         if (isAbsent(response.status)) return { kind: 'unavailable' };
-        const remote = response.ok ? await remoteOf(response) : null;
+        const remote = response.status === 200 ? await remoteOf(response) : null;
         return remote === null ? { kind: 'failed' } : { kind: 'read', remote };
       } catch {
         return { kind: 'failed' };
@@ -112,8 +114,17 @@ export function createPreferencesClient({ fetchFn }: PreferencesClientDeps): Pre
         if (response.status === 409 || response.status === 428) return { kind: 'conflict' };
         if (response.status === 401) return { kind: 'signed-out' };
         if (isAbsent(response.status)) return { kind: 'unavailable' };
-        const remote = response.ok ? await remoteOf(response) : null;
-        return remote === null ? { kind: 'failed' } : { kind: 'written', remote };
+        const remote = response.status === 200 ? await remoteOf(response) : null;
+        // A successful PUT advances exactly one revision and echoes the stored document.
+        // Never install a stale or unrelated acknowledgement as the next merge base.
+        if (
+          remote === null ||
+          remote.revision !== basedOn + 1 ||
+          !samePreferences(remote.preferences, preferences)
+        ) {
+          return { kind: 'failed' };
+        }
+        return { kind: 'written', remote };
       } catch {
         return { kind: 'failed' };
       }

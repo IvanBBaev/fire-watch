@@ -63,6 +63,39 @@ describe('createPreferencesClient', () => {
     });
   });
 
+  it.each([202, 206])('refuses HTTP %i as a completed read or write', async (status) => {
+    const client = createPreferencesClient({
+      fetchFn: () => Promise.resolve(respond(status, STATE)),
+    });
+    expect(await client.read()).toEqual({ kind: 'failed' });
+    expect(await client.write({ theme: 'dark' }, 3)).toEqual({ kind: 'failed' });
+  });
+
+  it.each([3, 4, 6])(
+    'rejects an incorrect acknowledgement revision %i for revision 4',
+    async (revision) => {
+      const fetchFn = () => Promise.resolve(respond(200, { ...STATE, revision }));
+      const client = createPreferencesClient({ fetchFn });
+      expect(await client.write({ theme: 'dark' }, 4)).toEqual({ kind: 'failed' });
+    },
+  );
+
+  it('does not acknowledge a different document at the expected revision', async () => {
+    const fetchFn = () => Promise.resolve(respond(200, STATE));
+    const client = createPreferencesClient({ fetchFn });
+    expect(await client.write({ theme: 'light' }, 3)).toEqual({ kind: 'failed' });
+  });
+
+  it('accepts a first write with equivalent overlay ordering', async () => {
+    const document = {
+      schema: ACCOUNT_PREFERENCES_SCHEMA,
+      preferences: { overlays: ['wind', 'fwi'] },
+    };
+    const fetchFn = () => Promise.resolve(respond(200, { revision: 1, document }));
+    const client = createPreferencesClient({ fetchFn });
+    expect((await client.write({ overlays: ['fwi', 'wind'] }, 0)).kind).toBe('written');
+  });
+
   it.each([
     [409, 'conflict'],
     [428, 'conflict'],
