@@ -5,11 +5,12 @@ import {
 } from '../core/monitoring/meta-alert-params.js';
 import { DISPATCH_BATCH_SIZE, DISPATCH_INTERVAL_MS } from './dispatch-wiring.js';
 import { IDENTITY_MAX_BATCHES_PER_CYCLE } from './identity-wiring.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { MonitorCycleReport } from '../core/monitoring/monitor-cycle.js';
 import type { JobRun } from '../core/scheduler/repeating-job.js';
 import { loadConfig, type Environment } from './config.js';
+import { createProcessMetrics, monitorObserver, observeLoop } from './metrics-wiring.js';
 import { VirtualClock } from '../core/ports/clock.js';
 import {
   createMonitorHealth,
@@ -99,6 +100,40 @@ describe('reportMonitorCycle', () => {
 });
 
 describe('createMonitorHealth', () => {
+  it('keeps health and paging current when the loop counter fails', async () => {
+    const registry = createProcessMetrics();
+    const health = createMonitorHealth(new VirtualClock(1_000), MONITOR_INTERVAL_MS);
+    const observe = monitorObserver(registry);
+    const onError = vi.fn();
+    const report = vi.fn();
+    const wrapped = observeLoop<MonitorCycleReport>(
+      registry,
+      'monitors',
+      report,
+      onError,
+      (job) => {
+        health.observe(job);
+        observe(job);
+      },
+    );
+    await wrapped(run({ ...REPORT, transitions: [], paging: [] }));
+    expect(health.verdict().statusCode).toBe(200);
+
+    vi.spyOn(registry, 'incCounter').mockImplementation(() => {
+      throw new Error('counter unavailable');
+    });
+    await wrapped(run(REPORT));
+    expect(health.verdict()).toMatchObject({
+      statusCode: 500,
+      body: { status: 'paging', paging: REPORT.paging },
+    });
+    await wrapped(run(undefined, new Error('db down')));
+    expect(health.verdict().body.status).toBe('failed');
+    expect(await registry.render()).not.toContain('fw_meta_alert_paging');
+    expect(onError).toHaveBeenCalledTimes(2);
+    expect(report).toHaveBeenCalledTimes(3);
+  });
+
   it('starts, follows the last run and goes stale when the loop stops', () => {
     const clock = new VirtualClock('2026-09-23T10:00:00Z');
     const health = createMonitorHealth(clock, MONITOR_INTERVAL_MS);

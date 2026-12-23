@@ -167,8 +167,9 @@ export function observeLoop<T>(
         { loop },
         Math.max(0, run.finishedAt - run.startedAt) / 1000,
       );
-      onRun?.(run);
     });
+    // The monitors observer also updates /api/health/meta even if loop metrics failed.
+    if (onRun) guard(onError, () => onRun(run));
     return report(run);
   };
   reporter.scheduled = (at, intervalMs) =>
