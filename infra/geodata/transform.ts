@@ -184,6 +184,39 @@ export function decodeRing(flat: readonly number[]): [number, number][] {
   return ring;
 }
 
+function validPosition(point: unknown): point is Position {
+  if (!Array.isArray(point)) return false;
+  const [lon, lat] = point as unknown[];
+  return (
+    typeof lon === 'number' &&
+    Math.abs(lon) <= 180 &&
+    typeof lat === 'number' &&
+    Math.abs(lat) <= 90
+  );
+}
+
+/** Quantisation can collapse even a closed source ring into a point or line. */
+function encodeRegionRing(raw: unknown, iso: string): number[] {
+  if (!Array.isArray(raw) || !raw.every(validPosition)) {
+    throw new Error(`${iso}: invalid polygon coordinates`);
+  }
+  const flat = encodeRing(raw);
+  let x = 0;
+  let y = 0;
+  let twiceArea = 0;
+  for (let i = 0; i < flat.length; i += 2) {
+    const dx = flat[i]!;
+    const dy = flat[i + 1]!;
+    twiceArea += x * dy - y * dx;
+    x += dx;
+    y += dy;
+  }
+  if (flat.length < 8 || x !== flat[0] || y !== flat[1] || twiceArea === 0) {
+    throw new Error(`${iso}: open or degenerate polygon ring`);
+  }
+  return flat;
+}
+
 export function buildRegions(
   featureCollection: { readonly features: readonly GeoJsonFeature[] },
   source: string,
@@ -202,10 +235,13 @@ export function buildRegions(
       // format (and the web decoder) to grow, so it is a build failure, not a guess.
       throw new Error(`${iso}: expected a Polygon, got ${geometry?.type ?? 'null'}`);
     }
-    const rings = geometry.coordinates as Ring[];
+    const rings = geometry.coordinates;
+    if (!Array.isArray(rings) || rings.length === 0) {
+      throw new Error(`${iso}: missing polygon rings`);
+    }
     byIso.set(
       iso,
-      rings.map((ring) => encodeRing(ring)),
+      rings.map((ring: unknown) => encodeRegionRing(ring, iso)),
     );
   }
   const missing = OBLAST_ISO_CODES.filter((iso) => !byIso.has(iso));

@@ -99,6 +99,30 @@ describe('buildRegions', () => {
     expect(regionOf(asset, 0.5, 45)).toBeNull();
   });
 
+  it('rejects unusable oblast geometry before writing a partial map', () => {
+    const origin = [0, 0];
+    const triangle = (point: unknown) => [origin, point, [1, 1], origin];
+    const valid = triangle([1, 0]);
+    const collapsed = [origin, [0.0001, 0], [0, 0.0001], origin];
+    for (const coordinates of [
+      null,
+      [],
+      [null],
+      [collapsed],
+      [valid, collapsed],
+      [triangle([2, 2])],
+      [[origin, [1, 0], [1, 1], [0, 1]]],
+      [triangle([181, 0])],
+      [triangle([1, 91])],
+      [triangle(['1', 0])],
+      [triangle([1, NaN])],
+    ]) {
+      const fc = syntheticOblasts();
+      fc.features[0]!.geometry.coordinates = coordinates;
+      expect(() => buildRegions(fc, 't')).toThrow(/BG-01/);
+    }
+  });
+
   it('refuses a source that lacks an oblast or has an unknown one', () => {
     const fc = syntheticOblasts();
     expect(() => buildRegions({ features: fc.features.slice(1) }, 't')).toThrow(
