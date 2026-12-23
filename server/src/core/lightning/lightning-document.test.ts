@@ -191,6 +191,20 @@ describe('the confidence filter', () => {
 });
 
 describe('parseLightningDocument', () => {
+  it.each(['2026-02-29T12:00:00Z', '2026-04-31T12:00:00Z', '2026-04-30T24:00:00Z'])(
+    'rejects a timestamp that rolls into another day: %s',
+    (generated_at) => {
+      expect(
+        parseLightningDocument(JSON.stringify({ ...emptyDocument(NOW), generated_at })),
+      ).toBeNull();
+    },
+  );
+
+  it('accepts leap day with fractional seconds', () => {
+    const doc = { ...emptyDocument(NOW), generated_at: '2028-02-29T12:00:00.500Z' };
+    expect(parseLightningDocument(JSON.stringify(doc))).toEqual(doc);
+  });
+
   it('round-trips a merged document and refuses anything else', () => {
     const merged = mergeRecords(emptyDocument(NOW), [record('a', 10)], NOW);
     expect(parseLightningDocument(JSON.stringify(merged))).toEqual(merged);

@@ -26,6 +26,8 @@
  */
 
 import type { BoundingBox } from '../config/polling-bbox.js';
+import { utcDayStartMs } from '@fire-watch/contracts';
+
 import {
   LIGHTNING_FILTER,
   judgeFlash,
@@ -464,10 +466,10 @@ function minIso(values: readonly string[]): string | null {
   return best;
 }
 
-const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/u;
+const ISO = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?Z$/u;
 
 function isIso(value: unknown): value is string {
-  return typeof value === 'string' && ISO.test(value) && Number.isFinite(Date.parse(value));
+  return typeof value === 'string' && ISO.test(value) && utcDayStartMs(value.slice(0, 10)) !== null;
 }
 
 function isCoord(value: unknown, bound: number): value is number {
