@@ -191,6 +191,27 @@ describe('the confidence filter', () => {
 });
 
 describe('parseLightningDocument', () => {
+  it.each(['start', 'end'] as const)(
+    'checks stored flash times at and beyond the two-minute tolerance around the %s',
+    (edge) => {
+      const original = record('a', 10);
+      const sign = edge === 'start' ? -1 : 1;
+      const limit = Date.parse(original[edge]) + sign * 2 * MIN;
+      const stored = (time: number) => ({
+        ...original,
+        flashes: original.flashes.map((f) => ({ ...f, t: new Date(time).toISOString() })),
+      });
+      const valid = stored(limit);
+      const invalid = stored(limit + sign);
+      expect(parseLightningRecord(JSON.stringify(valid))).toEqual(valid);
+      expect(parseLightningRecord(JSON.stringify(invalid))).toBeNull();
+
+      const merged = (r: LightningRecord) => mergeRecords(emptyDocument(NOW), [r], NOW);
+      expect(parseLightningDocument(JSON.stringify(merged(valid)))).toEqual(merged(valid));
+      expect(parseLightningDocument(JSON.stringify(merged(invalid)))).toBeNull();
+    },
+  );
+
   it.each(['covered_from', 'covered_through', 'available_at'])(
     'checks %s against merged products',
     (field) => {

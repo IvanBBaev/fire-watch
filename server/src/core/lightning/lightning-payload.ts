@@ -167,7 +167,7 @@ function safeEpoch(iso: string): EpochMs | null {
   }
 }
 
-function isFiniteIn(value: unknown, bound: number): value is number {
+export function isFiniteIn(value: unknown, bound: number): value is number {
   return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= bound;
 }
 
@@ -185,7 +185,7 @@ function optionalUnit(value: unknown): number | null | undefined {
   return undefined;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 

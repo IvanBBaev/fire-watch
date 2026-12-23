@@ -38,7 +38,12 @@ import { isoFromEpochMs, type EpochMs } from '../ports/clock.js';
 import { LIGHTNING_SOURCE } from '../ports/lightning-decoder.js';
 import type { PayloadReader } from '../ports/payload-reader.js';
 import { productCoverage } from './lightning-coverage.js';
-import type { Flash } from './lightning-payload.js';
+import {
+  LIGHTNING_WINDOW_TOLERANCE_MS,
+  isFiniteIn,
+  isRecord,
+  type Flash,
+} from './lightning-payload.js';
 
 /**
  * Version 2: records keyed by product id with `published_at` and per-flash
@@ -196,8 +201,11 @@ export function emptyDocument(
   };
 }
 
+type StoredRow = Record<string, unknown>;
+type ProductWindow = Pick<LightningRecord, 'start' | 'end'>;
+
 /** The window a product covers, as the key two products of the same window share. */
-export function windowKey(p: { readonly start: string; readonly end: string }): string {
+export function windowKey(p: ProductWindow): string {
   return `${String(Date.parse(p.start))}/${String(Date.parse(p.end))}`;
 }
 
@@ -337,7 +345,7 @@ export function parseLightningDocument(
       !isCount(p['kept']) ||
       !isCount(p['filtered_out']) ||
       !isCount(p['unrated']) ||
-      !areFlashes(p['flashes']) ||
+      !areFlashes(p['flashes'], p) ||
       p['kept'] !== p['flashes'].length
     ) {
       return null;
@@ -366,7 +374,7 @@ export function parseLightningRecord(text: string): LightningRecord | null {
   if (!isProductWindow(raw) || !isIso(raw['available_at'])) return null;
   if (raw['published_at'] !== null && !isIso(raw['published_at'])) return null;
   const flashes = raw['flashes'];
-  if (!areFlashes(flashes)) return null;
+  if (!areFlashes(flashes, raw)) return null;
   for (const f of flashes) {
     const fl = f['false_likelihood'];
     if (fl !== null && !(typeof fl === 'number' && fl >= 0 && fl <= 1)) return null;
@@ -453,29 +461,30 @@ function compareDocumentFlash(a: LightningDocumentFlash, b: LightningDocumentFla
   return Date.parse(a.t) - Date.parse(b.t) || a.lat - b.lat || a.lon - b.lon;
 }
 
-function parseJson(text: string): Record<string, unknown> | null {
-  let raw: unknown;
+function parseJson(text: string): StoredRow | null {
   try {
-    raw = JSON.parse(text);
+    const raw: unknown = JSON.parse(text);
+    return isRecord(raw) ? raw : null;
   } catch {
     return null;
   }
-  return isRecord(raw) ? raw : null;
 }
 
-function areFlashes(value: unknown): value is readonly Record<string, unknown>[] {
+function areFlashes(value: unknown, window: ProductWindow): value is readonly StoredRow[] {
   if (!Array.isArray(value)) return false;
+  const earliest = Date.parse(window.start) - LIGHTNING_WINDOW_TOLERANCE_MS;
+  const latest = Date.parse(window.end) + LIGHTNING_WINDOW_TOLERANCE_MS;
   for (const f of value) {
-    if (!isRecord(f) || !isIso(f['t']) || !isCoord(f['lat'], 90) || !isCoord(f['lon'], 180)) {
+    if (!isRecord(f) || !isIso(f['t']) || !isFiniteIn(f['lat'], 90) || !isFiniteIn(f['lon'], 180)) {
       return false;
     }
+    const at = Date.parse(f['t']);
+    if (at < earliest || at > latest) return false;
   }
   return true;
 }
 
-export function isProductWindow(
-  value: Record<string, unknown>,
-): value is Record<string, unknown> & { start: string; end: string } {
+export function isProductWindow(value: StoredRow): value is StoredRow & ProductWindow {
   const { start, end } = value;
   return isIso(start) && isIso(end) && Date.parse(start) < Date.parse(end);
 }
@@ -488,12 +497,4 @@ const ISO = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?Z
 
 function isIso(value: unknown): value is string {
   return typeof value === 'string' && ISO.test(value) && utcDayStartMs(value.slice(0, 10)) !== null;
-}
-
-function isCoord(value: unknown, bound: number): value is number {
-  return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= bound;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
