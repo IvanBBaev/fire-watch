@@ -26,6 +26,19 @@ type Option =
   | { readonly kind: 'coordinates'; readonly point: LatLon }
   | { readonly kind: 'place'; readonly place: Place };
 
+// Even both spellings and the oblast can coincide (e.g. two Iskars in Pleven).
+// Only add coordinates when the visible suggestions would otherwise look alike.
+function needsCoordinates(place: Place, options: readonly Option[]): boolean {
+  return options.some(
+    (other) =>
+      other.kind === 'place' &&
+      other.place !== place &&
+      other.place.name === place.name &&
+      other.place.latin === place.latin &&
+      other.place.oblast === place.oblast,
+  );
+}
+
 export function formatLatLon(point: LatLon): string {
   return `${point.lat.toFixed(4)}, ${point.lon.toFixed(4)}`;
 }
@@ -169,6 +182,7 @@ export function PlaceSearch() {
                     {[
                       locale === 'bg' ? option.place.latin : option.place.name,
                       option.place.oblast === null ? null : oblastName(option.place.oblast, locale),
+                      needsCoordinates(option.place, options) ? formatLatLon(option.place) : null,
                     ]
                       .filter((part) => part !== null)
                       .join(' · ')}

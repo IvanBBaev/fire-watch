@@ -62,6 +62,7 @@ import {
   untilStyleLoaded,
 } from './harness/map-inspect.js';
 import { afterPaint, openInstrumentedPage, restorePage, setHidden, until } from './harness/page.js';
+import { placeDetails, stepToPlace } from './harness/place-search.js';
 import { createWorldClock } from './harness/world-clock.js';
 import type { InstrumentedPage, InstrumentedPageOptions } from './harness/page.js';
 
@@ -719,6 +720,19 @@ describe('CI-7 map roadmap (F10–F13)', () => {
     expect(page.pageErrors).toEqual([]);
   });
 
+  it('distinguishes identical place search labels within the same oblast', async () => {
+    const { page } = await boot({
+      beforeGoto: (tab) => tab.setViewport({ width: 360, height: 640, deviceScaleFactor: 1 }),
+    });
+    const tab = page.page;
+    await tab.type('#place-search-input', 'Iskar');
+    const details = await placeDetails(tab, 'Iskar', 3);
+    expect(details).toContain('Искър · Pleven · 43.6710, 24.4520');
+    expect(details).toContain('Искър · Pleven · 43.4600, 24.2570');
+    expect(details).toContain('Искър · Varna');
+    await expectQuietPage(page);
+  });
+
   it('keeps the active settlement visible and ignores dismissed suggestions', async () => {
     const { page } = await boot({
       page: () => ({ denyWebGl: true }),
@@ -733,42 +747,21 @@ describe('CI-7 map roadmap (F10–F13)', () => {
     await tab.type(input, 'ka');
     await tab.waitForSelector(list + '-7', { timeout: 5000 });
     expect(await tab.$eval(list, (node) => node.scrollHeight > node.clientHeight)).toBe(true);
-    const stepTo = async (index: number, key: 'ArrowDown' | 'ArrowUp' = 'ArrowDown') => {
-      await tab.keyboard.press(key);
-      const id = list.slice(1) + '-' + String(index);
-      await tab.waitForFunction(
-        (target) => {
-          const box = document.getElementById('place-search-results');
-          const option = document.getElementById(target);
-          if (!box || !option) return false;
-          const rect = option.getBoundingClientRect();
-          const bounds = box.getBoundingClientRect();
-          return (
-            document.activeElement?.getAttribute('aria-activedescendant') === target &&
-            option.getAttribute('aria-selected') === 'true' &&
-            rect.top >= Math.max(0, bounds.top) - 1 &&
-            rect.bottom <= Math.min(innerHeight, bounds.bottom) + 1
-          );
-        },
-        { timeout: 5000 },
-        id,
-      );
-    };
-    await stepTo(7, 'ArrowUp');
-    await stepTo(0);
-    await stepTo(1);
+    await stepToPlace(tab, 7, 'ArrowUp');
+    await stepToPlace(tab, 0);
+    await stepToPlace(tab, 1);
     expect(await countVisible()).toBe(true);
     await tab.keyboard.press('Tab');
     expect(await countVisible()).toBe(false);
     await tab.focus(input);
     await tab.keyboard.press('Enter');
     expect(await tab.$eval('input#place-search-input', (node) => node.value)).toBe('ka');
-    await stepTo(0);
+    await stepToPlace(tab, 0);
     await tab.keyboard.press('Escape');
     expect(await countVisible()).toBe(false);
     await tab.keyboard.press('Enter');
     expect(await tab.$eval('input#place-search-input', (node) => node.value)).toBe('ka');
-    await stepTo(0);
+    await stepToPlace(tab, 0);
     const name = await tab.$eval(list + '-0 .place-search-name', (node) => node.textContent);
     // Assistive technology may dispatch a click without any mouse events.
     await tab.$eval('li#place-search-results-0', (node) => node.click());
