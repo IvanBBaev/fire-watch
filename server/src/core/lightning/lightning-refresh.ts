@@ -64,6 +64,7 @@ import {
   buildRecord,
   emptyDocument,
   mergeRecords,
+  isProductWindow,
   parseLightningDocument,
   parseLightningRecord,
   recordMetaPath,
@@ -192,7 +193,7 @@ export async function runLightningRefresh(
         superseded += 1;
         continue;
       }
-      const existing = await readExisting(deps, window.end, product.id);
+      const existing = await readExisting(deps, window, product.id);
       if (existing === 'refused') {
         alreadyRecorded += 1;
         continue;
@@ -321,20 +322,28 @@ async function safeSearch(deps: LightningRefreshDeps, now: EpochMs): Promise<Lig
  */
 export async function readExisting(
   deps: Pick<LightningProductDeps, 'reader'>,
-  windowEnd: EpochMs,
+  window: { readonly start: EpochMs; readonly end: EpochMs },
   productId: string,
 ): Promise<LightningRecord | 'refused' | null> {
   try {
-    const text = await deps.reader.readText(recordPath(windowEnd, productId));
+    // The path identifies the UTC day, so check both endpoints before reusing a result.
+    const key = windowKeyOf(window);
+    const text = await deps.reader.readText(recordPath(window.end, productId));
     if (text !== null) {
       const record = parseLightningRecord(text);
-      if (record?.product_id === productId) return record;
+      if (record?.product_id === productId && windowKey(record) === key) return record;
       return null;
     }
-    const meta = await deps.reader.readText(recordMetaPath(windowEnd, productId));
+    const meta = await deps.reader.readText(recordMetaPath(window.end, productId));
     if (meta !== null) {
-      const parsed = JSON.parse(meta) as { outcome?: unknown; product_id?: unknown };
-      if (parsed.outcome === 'refused' && parsed.product_id === productId) return 'refused';
+      const parsed = JSON.parse(meta) as Record<string, unknown>;
+      if (
+        parsed?.['outcome'] === 'refused' &&
+        parsed['product_id'] === productId &&
+        isProductWindow(parsed) &&
+        windowKey(parsed) === key
+      )
+        return 'refused';
     }
   } catch {
     // An unreadable record is refetched; the store's own failure shows on the write.

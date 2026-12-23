@@ -281,7 +281,7 @@ async function backfillOne(
   let notAttempted = 0;
   let failed = 0;
   for (const { product, window } of candidates) {
-    const existing = await readExisting(deps, window.end, product.id);
+    const existing = await readExisting(deps, window, product.id);
     if (existing === 'refused') {
       reused += 1;
       note(`${product.id}: refused by the decoder`);

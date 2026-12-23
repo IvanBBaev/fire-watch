@@ -460,7 +460,7 @@ function areFlashes(value: unknown): value is readonly Record<string, unknown>[]
   return true;
 }
 
-function isProductWindow(
+export function isProductWindow(
   value: Record<string, unknown>,
 ): value is Record<string, unknown> & { start: string; end: string } {
   const { start, end } = value;

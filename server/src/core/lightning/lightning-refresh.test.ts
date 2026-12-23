@@ -129,6 +129,47 @@ describe('runLightningRefresh', () => {
     expect(documentOf(payloads)?.products.map((p) => p.id)).toEqual(['a']);
   });
 
+  it.each(['start', 'end'])(
+    'refetches records with the wrong window %s on the same day',
+    async (field) => {
+      const { client, payloads, deps } = harness();
+      const p = product('a', 20);
+      client.searchAnswer = { ok: true, products: [p] };
+      await runLightningRefresh(deps);
+      payloads.files.delete(LIGHTNING_CURRENT_PATH);
+      const path = recordPath(Date.parse(p.window.endIso), p.id);
+      const stored = JSON.parse(payloads.text(path) ?? '{}') as Record<string, unknown>;
+      stored[field] =
+        field === 'start' ? product('a', 30).window.startIso : product('a', 10).window.endIso;
+      await payloads.writeText(path, JSON.stringify(stored));
+
+      await runLightningRefresh(deps);
+      expect(client.downloads).toEqual(['a', 'a']);
+      expect(documentOf(payloads)?.products[0]).toMatchObject({
+        start: p.window.startIso,
+        end: p.window.endIso,
+      });
+    },
+  );
+
+  it('refetches a product if the refusal belongs to a different window', async () => {
+    const { client, payloads, deps } = harness();
+    const p = product('a', 20);
+    client.searchAnswer = { ok: true, products: [p] };
+    await payloads.writeText(
+      recordMetaPath(Date.parse(p.window.endIso), p.id),
+      JSON.stringify({
+        product_id: p.id,
+        outcome: 'refused',
+        start: p.window.startIso,
+        end: product('a', 10).window.endIso,
+      }),
+    );
+    await runLightningRefresh(deps);
+    expect(client.downloads).toEqual(['a']);
+    expect(documentOf(payloads)?.covered_through).toBe(p.window.endIso);
+  });
+
   it('records a refused product in its sidecar only and never fetches it again', async () => {
     const { client, decoder, payloads, deps } = harness();
     const p = product('bad', 10);
