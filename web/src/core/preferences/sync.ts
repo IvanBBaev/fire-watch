@@ -92,10 +92,18 @@ export function createPreferencesSync(deps: PreferencesSyncDeps): PreferencesSyn
       deps.onConnected?.();
     }
     const remote = read.remote;
-    const stored = deps.loadBase();
-    // A base newer than the server's copy belongs to another account, or to a server
-    // that lost its rows: it is no ancestor of this copy, so this is a first sync.
-    const base = stored !== null && stored.revision <= remote.revision ? stored : null;
+    let base = deps.loadBase();
+    // Every write advances the revision. A newer base or a different document at
+    // the same revision cannot be an ancestor of this account's copy.
+    if (
+      base !== null &&
+      (base.revision > remote.revision ||
+        (base.revision === remote.revision &&
+          !samePreferences(base.preferences, remote.preferences)))
+    ) {
+      base = null;
+      deps.saveBase(null);
+    }
     const local = deps.readLocal();
     const merged = mergePreferences(local, remote.preferences, base?.preferences ?? null);
     const changed = changedFields(local, merged);

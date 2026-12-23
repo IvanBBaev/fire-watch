@@ -141,6 +141,38 @@ describe('createPreferencesSync — start', () => {
     expect(h.local).toEqual({ theme: 'dark' });
   });
 
+  it('does not overwrite account choices from an unrelated base with the same revision', async () => {
+    const server = fakeServer({ revision: 3, preferences: { theme: 'dark' } });
+    const h = harness(server, { theme: 'light' });
+    h.base = { revision: 3, preferences: { theme: 'auto' } };
+    await h.sync.start();
+    expect(server.writes).toEqual([]);
+    expect(h.local).toEqual({ theme: 'dark' });
+    expect(h.base).toEqual(server.state);
+  });
+
+  it('forgets a mismatched base even when writing a missing field fails', async () => {
+    const server = fakeServer({ revision: 3, preferences: { theme: 'dark' } });
+    const h = harness(server, { theme: 'light', locale: 'en' });
+    h.base = { revision: 3, preferences: { theme: 'auto' } };
+    server.failWrites(() => ({ kind: 'failed' }));
+    await h.sync.start();
+    expect(h.base).toBeNull();
+    expect(server.writes).toEqual([{ preferences: { theme: 'dark', locale: 'en' }, basedOn: 3 }]);
+  });
+
+  it('keeps local edits when equal revisions differ only in overlay order', async () => {
+    const server = fakeServer({
+      revision: 3,
+      preferences: { theme: 'dark', overlays: ['wind', 'fwi'] },
+    });
+    const h = harness(server, { theme: 'light', overlays: ['fwi', 'wind'] });
+    h.base = { revision: 3, preferences: { theme: 'dark', overlays: ['fwi', 'wind'] } };
+    await h.sync.start();
+    expect(server.state.preferences.theme).toBe('light');
+    expect(server.state.revision).toBe(4);
+  });
+
   it('ends for good on signed-out and on a missing route', async () => {
     for (const kind of ['signed-out', 'unavailable'] as const) {
       const server = fakeServer();
