@@ -332,7 +332,7 @@ export async function readExisting(
     if (text !== null) {
       const record = parseLightningRecord(text);
       if (record?.product_id === productId && windowKey(record) === key) return record;
-      return null;
+      // A refused retry writes only the sidecar, leaving a stale record in place.
     }
     const meta = await deps.reader.readText(recordMetaPath(window.end, productId));
     if (meta !== null) {

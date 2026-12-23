@@ -170,6 +170,35 @@ describe('runLightningRefresh', () => {
     expect(documentOf(payloads)?.covered_through).toBe(p.window.endIso);
   });
 
+  it.each(['malformed', 'other window'])(
+    'reuses a saved refusal even when a stale record remains on disk (%s)',
+    async (kind) => {
+      const { client, decoder, payloads, deps } = harness();
+      const p = product('bad', 10);
+      const path = recordPath(Date.parse(p.window.endIso), p.id);
+      if (kind === 'malformed') {
+        await payloads.writeText(path, '{');
+      } else {
+        client.searchAnswer = { ok: true, products: [product(p.id, 20)] };
+        await runLightningRefresh(deps);
+        payloads.files.delete(LIGHTNING_CURRENT_PATH);
+      }
+      const stale = payloads.text(path);
+      expect(stale).toBeDefined();
+      client.searchAnswer = { ok: true, products: [p] };
+      decoder.answers.set(p.bodyName, { outcome: 'refused', payload: null, error: 'no lat' });
+
+      const first = await runLightningRefresh(deps);
+      expect(first.products[0]?.outcome).toBe('refused');
+      const downloads = client.downloads.length;
+      const second = await runLightningRefresh(deps);
+      expect(second.alreadyRecorded).toBe(1);
+      expect(client.downloads).toHaveLength(downloads);
+      expect(payloads.text(path)).toBe(stale);
+      expect(second.coveredThrough).toBeNull();
+    },
+  );
+
   it('records a refused product in its sidecar only and never fetches it again', async () => {
     const { client, decoder, payloads, deps } = harness();
     const p = product('bad', 10);
