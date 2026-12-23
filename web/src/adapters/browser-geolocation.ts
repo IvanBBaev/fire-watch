@@ -21,14 +21,15 @@ export const GEO_MAX_AGE_MS = 300_000;
 export function createBrowserGeolocator(): GeoLocator {
   return {
     locate() {
-      // Also false in a non-secure context and in the SSR/prerender pass, where the whole
-      // API is absent rather than merely blocked.
-      if (typeof navigator === 'undefined' || navigator.geolocation === undefined) {
-        return Promise.resolve<GeoFixOutcome>({ kind: 'unavailable' });
-      }
-
+      // Accessing the API or starting a request can throw before either
+      // callback runs. Both map and event controls need a terminal outcome.
       return new Promise<GeoFixOutcome>((resolve) => {
-        navigator.geolocation.getCurrentPosition(
+        const geolocation = globalThis.navigator?.geolocation;
+        if (!geolocation) {
+          resolve({ kind: 'unavailable' });
+          return;
+        }
+        geolocation.getCurrentPosition(
           (position) =>
             resolve({
               kind: 'fix',
@@ -45,7 +46,7 @@ export function createBrowserGeolocator(): GeoLocator {
             maximumAge: GEO_MAX_AGE_MS,
           },
         );
-      });
+      }).catch((): GeoFixOutcome => ({ kind: 'unavailable' }));
     },
   };
 }

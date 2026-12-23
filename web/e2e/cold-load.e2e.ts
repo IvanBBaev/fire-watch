@@ -471,6 +471,18 @@ describe('cold load — no location request until the reader asks (07-product-ux
     // A granted permission is not a request: the map does not jump to the reader unasked.
     expect(await geolocationCalls(page.page)).toBe(0);
 
+    // A browser refusing to start a request must leave the button usable for a retry.
+    await page.page.evaluate(() => {
+      navigator.geolocation.getCurrentPosition = () => {
+        Reflect.deleteProperty(navigator.geolocation, 'getCurrentPosition');
+        throw new DOMException('Blocked', 'SecurityError');
+      };
+    });
+    await pressLocate(page.page);
+    await until(async () => (await statusText(page.page)) === en.mapControls.locationUnavailable, {
+      timeoutMs: within(5000),
+      what: 'the failed locate attempt',
+    });
     await pressLocate(page.page);
     await until(
       async () => (await statusText(page.page)) === en.mapControls.locationOutsideCoverage,
