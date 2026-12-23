@@ -162,6 +162,7 @@ export function SignInPage() {
   const [email, setEmail] = useState('');
   const [state, setState] = useState<RequestState>({ kind: 'idle' });
   const sending = useRef(false);
+  const focusOnReturn = useRef(false);
 
   const onSubmit = (event: Event): void => {
     event.preventDefault();
@@ -172,6 +173,7 @@ export function SignInPage() {
     setState({ kind: 'sending' });
     void client.requestLink(email.trim()).then((outcome) => {
       sending.current = false;
+      if (outcome.kind === 'sent') setEmail('');
       setState(outcome);
     });
   };
@@ -185,15 +187,33 @@ export function SignInPage() {
       ) : probe === 'signed-in' ? (
         <SignedIn messages={messages} created={false} />
       ) : probe === 'signed-out' && state.kind === 'sent' ? (
-        <p class="auth-status" role="status">
-          {messages.signIn.sent}
-        </p>
+        <>
+          <p class="auth-status" role="status">
+            {messages.signIn.sent}
+          </p>
+          <button
+            type="button"
+            class="button-secondary"
+            onClick={() => {
+              focusOnReturn.current = true;
+              setState({ kind: 'idle' });
+            }}
+          >
+            {messages.signIn.requestNew}
+          </button>
+        </>
       ) : probe === 'signed-out' ? (
         <form class="auth-form" onSubmit={onSubmit}>
           <p>{messages.signIn.accountNote}</p>
           <label for="auth-email">{messages.signIn.emailLabel}</label>
           <input
             id="auth-email"
+            ref={(input) => {
+              if (input && focusOnReturn.current) {
+                focusOnReturn.current = false;
+                input.focus();
+              }
+            }}
             type="email"
             name="email"
             autocomplete="email"

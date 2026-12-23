@@ -427,6 +427,23 @@ describe('I1 sign-in — the request form', SCENARIO, () => {
     expect(sent).toHaveLength(1);
     expect(locked).toBe(true);
     expect(sent[0]?.headers['origin']).toBe(proxy.baseUrl);
+
+    // A typo or an undelivered link should not require a page reload.
+    expect(await textOf(page, '.auth-page')).not.toContain('reader@example.org');
+    await clickButton(page, en.signIn.requestNew);
+    await page.page.waitForSelector('#auth-email:focus', { timeout: within(PAGE_BOUND_MS) });
+    expect(await page.page.$eval('input#auth-email', (input) => input.value)).toBe('');
+    expect(authRequests(proxy, 'link')).toHaveLength(1);
+    await page.page.keyboard.type('second@example.invalid');
+    await clickButton(page, en.signIn.send);
+    await page.page.waitForFunction(
+      (text: string) => document.querySelector('.auth-page')?.textContent?.includes(text),
+      { timeout: within(PAGE_BOUND_MS) },
+      en.signIn.sent,
+    );
+    const requests = authRequests(proxy, 'link');
+    expect(requests).toHaveLength(2);
+    expect(JSON.parse(requests[1]?.body ?? '')).toEqual({ email: 'second@example.invalid' });
   });
 
   it('says so when too many links were requested', async () => {
