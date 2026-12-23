@@ -79,6 +79,13 @@ describe('createOblastIndex', () => {
     ],
   };
 
+  it('uses the first ISO code on a distance tie, including an exact shared vertex', () => {
+    const index = createOblastIndex({ ...asset, regions: [...asset.regions].reverse() });
+    expect(index.regionAt(1, 43.009)).toBe(1);
+    expect(createOblastIndex(asset, 0).regionAt(1, 43)).toBe(1);
+    expect(index.regionAt(1, 42.5)).toBe(2);
+  });
+
   it('assigns interior points and the boundary sliver, and nothing far outside', () => {
     const index = createOblastIndex(asset);
     expect(index.numbers).toStrictEqual([1, 2]);
@@ -102,6 +109,8 @@ describe('the shipped oblast asset', () => {
     expect(index.regionAt(24.75, 42.15)).toBe(16); // Plovdiv
     expect(index.regionAt(27.91, 43.21)).toBe(3); // Varna
     expect(index.regionAt(26.57, 42.17)).toBe(28); // Elhovo, Yambol oblast
+    // Shared coastline vertex, filed as BG-02 by the geodata transform.
+    expect(index.regionAt(27.884, 42.848)).toBe(2);
     expect(index.regionAt(10, 50)).toBeNull();
   });
 });

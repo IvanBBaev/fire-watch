@@ -191,7 +191,9 @@ export function createOblastIndex(
           lat <= o.maxLat + pad
         ) {
           const d = distanceToRingSq(lon, lat, o.outer);
-          if (d <= nearestSq) {
+          // Match regionOf in the geodata build: the first ISO code wins ties.
+          // The first candidate can still sit exactly on the tolerance limit.
+          if (d < nearestSq || (d === nearestSq && nearest === null)) {
             nearestSq = d;
             nearest = o.number;
           }
