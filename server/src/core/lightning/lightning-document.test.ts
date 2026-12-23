@@ -191,6 +191,34 @@ describe('the confidence filter', () => {
 });
 
 describe('parseLightningDocument', () => {
+  it.each([0, 1])(
+    'rejects a product starting %i ms at or after its end in records and documents',
+    (offset) => {
+      const original = record('a', 10);
+      const start = new Date(Date.parse(original.end) + offset).toISOString();
+      const merged = mergeRecords(emptyDocument(NOW), [original], NOW);
+      expect(parseLightningRecord(JSON.stringify({ ...original, start }))).toBeNull();
+      expect(
+        parseLightningDocument(
+          JSON.stringify({ ...merged, products: merged.products.map((p) => ({ ...p, start })) }),
+        ),
+      ).toBeNull();
+    },
+  );
+
+  it('refuses duplicate product windows even with different timestamp precision', () => {
+    const doc = mergeRecords(emptyDocument(NOW), [record('a', 10)], NOW);
+    const duplicate = doc.products.map((p) => ({
+      ...p,
+      id: 'b',
+      end: new Date(p.end).toISOString().replace('.000Z', 'Z'),
+      start: new Date(p.start).toISOString(),
+    }));
+    expect(
+      parseLightningDocument(JSON.stringify({ ...doc, products: [...doc.products, ...duplicate] })),
+    ).toBeNull();
+  });
+
   it.each(['2026-02-29T12:00:00Z', '2026-04-31T12:00:00Z', '2026-04-30T24:00:00Z'])(
     'rejects a timestamp that rolls into another day: %s',
     (generated_at) => {

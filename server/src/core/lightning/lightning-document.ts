@@ -317,12 +317,12 @@ export function parseLightningDocument(
   }
   const products = raw['products'];
   if (!Array.isArray(products)) return null;
+  const windows = new Set<string>();
   for (const p of products) {
     if (
       !isRecord(p) ||
       typeof p['id'] !== 'string' ||
-      !isIso(p['start']) ||
-      !isIso(p['end']) ||
+      !isProductWindow(p) ||
       (p['published_at'] !== null && !isIso(p['published_at'])) ||
       !isIso(p['available_at']) ||
       !isCount(p['kept']) ||
@@ -332,6 +332,9 @@ export function parseLightningDocument(
     ) {
       return null;
     }
+    const key = windowKey(p);
+    if (windows.has(key)) return null;
+    windows.add(key);
   }
   return raw as unknown as LightningDocument;
 }
@@ -342,7 +345,7 @@ export function parseLightningRecord(text: string): LightningRecord | null {
   if (raw === null) return null;
   if (raw['schema_version'] !== LIGHTNING_RECORD_SCHEMA_VERSION) return null;
   if (raw['source'] !== LIGHTNING_SOURCE || typeof raw['product_id'] !== 'string') return null;
-  if (!isIso(raw['start']) || !isIso(raw['end']) || !isIso(raw['available_at'])) return null;
+  if (!isProductWindow(raw) || !isIso(raw['available_at'])) return null;
   if (raw['published_at'] !== null && !isIso(raw['published_at'])) return null;
   const flashes = raw['flashes'];
   if (!areFlashes(flashes)) return null;
@@ -448,6 +451,13 @@ function areFlashes(value: unknown): boolean {
     }
   }
   return true;
+}
+
+function isProductWindow(
+  value: Record<string, unknown>,
+): value is Record<string, unknown> & { start: string; end: string } {
+  const { start, end } = value;
+  return isIso(start) && isIso(end) && Date.parse(start) < Date.parse(end);
 }
 
 function isCount(value: unknown): boolean {
