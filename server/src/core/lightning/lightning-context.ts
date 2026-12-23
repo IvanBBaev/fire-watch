@@ -37,9 +37,8 @@ import type {
 } from '../ports/lightning-context-store.js';
 import type { PayloadReader } from '../ports/payload-reader.js';
 import {
-  LIGHTNING_CURRENT_PATH,
   LIGHTNING_DOCUMENT_RETENTION_MS,
-  parseLightningDocument,
+  readLightningDocument,
   type LightningDocument,
 } from './lightning-document.js';
 
@@ -194,8 +193,9 @@ export async function runLightningContextPass(
   const empty = { pending: 0, moved: 0, complete: 0, unavailable: 0, waiting: 0 };
   let document: LightningDocument | null;
   try {
-    const text = await deps.reader.readText(LIGHTNING_CURRENT_PATH);
-    document = text === null ? null : parseLightningDocument(text);
+    const stored = await readLightningDocument(deps.reader);
+    if (stored === 'invalid') return { ...empty, error: 'document verification failed' };
+    document = stored;
   } catch (error: unknown) {
     // An unreadable document must not turn into a wave of "unavailable" rows.
     return { ...empty, error: `document unreadable: ${describe(error)}` };

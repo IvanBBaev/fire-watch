@@ -116,6 +116,41 @@ describe('runLightningRefresh', () => {
     expect(payloads.writes).toHaveLength(writes);
   });
 
+  it('repairs an interrupted document write from the records without another download', async () => {
+    const { client, payloads, deps, feedStatus } = harness();
+    client.searchAnswer = { ok: true, products: [product('a', 10)] };
+    payloads.failWritesOn = /current\.meta\.json$/u;
+    expect((await runLightningRefresh(deps)).documentError).toContain('disk full');
+    expect(payloads.text(LIGHTNING_CURRENT_META_PATH)).toBeUndefined();
+
+    payloads.failWritesOn = null;
+    const retry = await runLightningRefresh(deps);
+    expect(retry.documentWritten).toBe(true);
+    expect(retry.documentError).toBeNull();
+    expect(client.downloads).toEqual(['a']);
+    const body = await payloads.readPayload(LIGHTNING_CURRENT_PATH);
+    expect(JSON.parse(payloads.text(LIGHTNING_CURRENT_META_PATH) ?? '{}')).toMatchObject({
+      sha256: body?.sha256,
+    });
+    expect(feedStatus.attempts.at(-1)?.succeeded).toBe(true);
+  });
+
+  it('never promotes an unverified document to healthy coverage without records', async () => {
+    const { client, payloads, deps, feedStatus } = harness();
+    client.searchAnswer = { ok: true, products: [product('a', 10)] };
+    await runLightningRefresh(deps);
+    await payloads.writeText(
+      LIGHTNING_CURRENT_PATH,
+      (payloads.text(LIGHTNING_CURRENT_PATH) ?? '') + ' ',
+    );
+    client.searchAnswer = { ok: true, products: [] };
+    const report = await runLightningRefresh(deps);
+    expect(report.documentWritten).toBe(false);
+    expect(report.documentError).toContain('verification');
+    expect(report.coveredThrough).toBeNull();
+    expect(feedStatus.attempts.at(-1)?.succeeded).toBe(false);
+  });
+
   it('re-merges a record on disk that the document lost, without refetching it', async () => {
     const { client, payloads, deps } = harness();
     client.searchAnswer = { ok: true, products: [product('a', 20)] };

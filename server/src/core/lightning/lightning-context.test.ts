@@ -9,6 +9,7 @@ import type {
   LightningContextRow,
   LightningContextStore,
 } from '../ports/lightning-context-store.js';
+import { MemoryPayloads } from '../passes/__fixtures__/memory-payloads.js';
 import type { PayloadReader } from '../ports/payload-reader.js';
 import {
   coverage,
@@ -18,6 +19,7 @@ import {
   runLightningContextPass,
 } from './lightning-context.js';
 import {
+  LIGHTNING_CURRENT_META_PATH,
   LIGHTNING_CURRENT_PATH,
   emptyDocument,
   type LightningDocument,
@@ -236,13 +238,15 @@ class MemoryStore implements LightningContextStore {
   }
 }
 
-function reader(text: string | null | Error): PayloadReader {
-  return {
-    readText: (path: string) => {
-      expect(path).toBe(LIGHTNING_CURRENT_PATH);
-      return text instanceof Error ? Promise.reject(text) : Promise.resolve(text);
-    },
-  } as PayloadReader;
+async function reader(text: string | null | Error): Promise<PayloadReader> {
+  const payloads = new MemoryPayloads();
+  if (text instanceof Error) {
+    payloads.readPayload = () => Promise.reject(text);
+  } else if (text !== null) {
+    const { sha256 } = await payloads.writeText(LIGHTNING_CURRENT_PATH, text);
+    await payloads.writeText(LIGHTNING_CURRENT_META_PATH, JSON.stringify({ sha256 }));
+  }
+  return payloads;
 }
 
 describe('runLightningContextPass', () => {
@@ -252,7 +256,7 @@ describe('runLightningContextPass', () => {
     const store = new MemoryStore([event(60, 'a'), event(5, 'b'), event(7 * 60, 'c')]);
     const report = await runLightningContextPass({
       store,
-      reader: reader(JSON.stringify(doc(300, 20))),
+      reader: await reader(JSON.stringify(doc(300, 20))),
       clock,
     });
     expect(report).toEqual({
@@ -276,7 +280,7 @@ describe('runLightningContextPass', () => {
     const store = new MemoryStore([moved, settled]);
     const report = await runLightningContextPass({
       store,
-      reader: reader(JSON.stringify(doc(300, 20))),
+      reader: await reader(JSON.stringify(doc(300, 20))),
       clock,
     });
     expect(report).toMatchObject({ pending: 1, moved: 1, complete: 1 });
@@ -284,11 +288,25 @@ describe('runLightningContextPass', () => {
     expect(store.saved[0]).toMatchObject({ eventId: 'm', lat: FIRE.lat, lon: FIRE.lon });
   });
 
+  it.each([null, '{', JSON.stringify({ sha256: 'a'.repeat(64) })])(
+    'does not save event conclusions with a missing or invalid document sidecar (%s)',
+    async (meta) => {
+      const store = new MemoryStore([event(60), event(7 * 60)]);
+      const payloads = new MemoryPayloads();
+      await payloads.writeText(LIGHTNING_CURRENT_PATH, JSON.stringify(doc(300, 20)));
+      if (meta !== null) await payloads.writeText(LIGHTNING_CURRENT_META_PATH, meta);
+
+      const report = await runLightningContextPass({ store, reader: payloads, clock });
+      expect(report.error).toContain('verification');
+      expect(store.saved).toEqual([]);
+    },
+  );
+
   it('does not turn an unreadable document into unavailable rows', async () => {
     const store = new MemoryStore([event(7 * 60)]);
     const report = await runLightningContextPass({
       store,
-      reader: reader(new Error('EIO')),
+      reader: await reader(new Error('EIO')),
       clock,
     });
     expect(report.error).toBe('document unreadable: EIO');
@@ -298,7 +316,7 @@ describe('runLightningContextPass', () => {
   it('reports a store failure instead of throwing', async () => {
     const store = new MemoryStore([]);
     store.pendingEvents = () => Promise.reject(new Error('db down'));
-    const report = await runLightningContextPass({ store, reader: reader(null), clock });
+    const report = await runLightningContextPass({ store, reader: await reader(null), clock });
     expect(report.error).toBe('db down');
   });
 });

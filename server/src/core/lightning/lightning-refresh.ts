@@ -65,7 +65,7 @@ import {
   emptyDocument,
   mergeRecords,
   isProductWindow,
-  parseLightningDocument,
+  readLightningDocument,
   parseLightningRecord,
   recordMetaPath,
   recordPath,
@@ -150,9 +150,11 @@ export async function runLightningRefresh(
 
   let previous: LightningDocument;
   let documentError: string | null = null;
+  let rebuild = false;
   try {
-    const text = await deps.reader.readText(LIGHTNING_CURRENT_PATH);
-    previous = (text === null ? null : parseLightningDocument(text)) ?? emptyDocument(startedAt);
+    const stored = await readLightningDocument(deps.reader);
+    rebuild = stored === 'invalid';
+    previous = stored === 'invalid' || stored === null ? emptyDocument(startedAt) : stored;
   } catch (error: unknown) {
     previous = emptyDocument(startedAt);
     documentError = `document unreadable: ${describeError(error)}`;
@@ -217,6 +219,9 @@ export async function runLightningRefresh(
 
   const now = deps.clock.now();
   const next = mergeRecords(previous, newRecords, now);
+  if (rebuild && next.products.length === 0) {
+    documentError = 'document verification failed and no products were available to rebuild it';
+  }
   let documentWritten = false;
   if (documentError === null && changed(previous, next)) {
     try {

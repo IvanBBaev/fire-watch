@@ -36,6 +36,7 @@ import {
 import type { VersionedConfig } from '../config/versioned-config.js';
 import { isoFromEpochMs, type EpochMs } from '../ports/clock.js';
 import { LIGHTNING_SOURCE } from '../ports/lightning-decoder.js';
+import type { PayloadReader } from '../ports/payload-reader.js';
 import { productCoverage } from './lightning-coverage.js';
 import type { Flash } from './lightning-payload.js';
 
@@ -295,6 +296,18 @@ function trimEntry(entry: LightningProductEntry, cutoff: EpochMs): LightningProd
 /** Every flash in the document, in time order. */
 export function documentFlashes(document: LightningDocument): LightningDocumentFlash[] {
   return document.products.flatMap((p) => p.flashes).sort(compareDocumentFlash);
+}
+
+// First boot has no pair. Rebuild invalid pairs from records, but propagate I/O errors.
+export async function readLightningDocument(
+  reader: PayloadReader,
+): Promise<LightningDocument | null | 'invalid'> {
+  const body = await reader.readPayload(LIGHTNING_CURRENT_PATH);
+  const meta = await reader.readText(LIGHTNING_CURRENT_META_PATH);
+  if (body === null && meta === null) return null;
+  if (body === null || meta === null || parseJson(meta)?.['sha256'] !== body.sha256)
+    return 'invalid';
+  return parseLightningDocument(new TextDecoder().decode(body.bytes)) ?? 'invalid';
 }
 
 /**
