@@ -20,7 +20,6 @@ import { useApp } from './context.js';
 import { gazetteer, gazetteerState, loadGazetteer } from './place-search-data.js';
 
 const LISTBOX_ID = 'place-search-results';
-const RESULT_LIMIT = 8;
 
 type Option =
   | { readonly kind: 'coordinates'; readonly point: LatLon }
@@ -56,7 +55,7 @@ export function PlaceSearch() {
   const options: Option[] = [];
   if (point !== null) options.push({ kind: 'coordinates', point });
   else if (index !== null) {
-    for (const place of index.search(trimmed, RESULT_LIMIT)) options.push({ kind: 'place', place });
+    for (const place of index.search(trimmed)) options.push({ kind: 'place', place });
   }
   const asked = trimmed.length >= MIN_QUERY_LENGTH;
   const expanded = open && options.length > 0;

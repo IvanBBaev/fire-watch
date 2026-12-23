@@ -92,6 +92,17 @@ describe('the shipped gazetteer asset', () => {
     readFileSync(new URL('../../assets/geodata/settlements.json', import.meta.url), 'utf8'),
   );
 
+  it('keeps every exact match for Izgrev without widening prefix or explicit limits', () => {
+    const gazetteer = createGazetteer(asset as GazetteerAsset);
+    const expected = gazetteer.places.filter((place) => place.latin === 'Izgrev');
+    expect(expected.length).toBeGreaterThan(8);
+    for (const query of ['Изгрев', 'Izgrev']) {
+      expect(gazetteer.search(query)).toEqual(expected);
+      expect(gazetteer.search(query, 3)).toEqual(expected.slice(0, 3));
+    }
+    expect(gazetteer.search('Izgr')).toHaveLength(8);
+  });
+
   it('matches pasted settlement names with decomposed accents in either alphabet', () => {
     const gazetteer = createGazetteer(asset as GazetteerAsset);
     for (const name of ['Козлодуй', 'Veliko Tŭrnovo', 'Първомай']) {

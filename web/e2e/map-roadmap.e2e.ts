@@ -730,6 +730,12 @@ describe('CI-7 map roadmap (F10–F13)', () => {
     expect(details).toContain('Искър · Pleven · 43.6710, 24.4520');
     expect(details).toContain('Искър · Pleven · 43.4600, 24.2570');
     expect(details).toContain('Искър · Varna');
+    await tab.$eval('input#place-search-input', (node) => node.select());
+    await tab.type('#place-search-input', 'Izgrev');
+    const matches = await placeDetails(tab, 'Izgrev', 10);
+    expect(matches[8]).toBe('Изгрев · Shumen');
+    expect(matches[9]).toBe('Izgrev · Blagoevgrad');
+    await stepToPlace(tab, 9, 'ArrowUp');
     await expectQuietPage(page);
   });
 

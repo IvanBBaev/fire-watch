@@ -42,6 +42,7 @@ interface IndexedPlace {
 export interface Gazetteer {
   readonly size: number;
   readonly places: readonly Place[];
+  /** Eight suggestions by default, extended for exact matches. An explicit limit is strict. */
   search(query: string, limit?: number): readonly Place[];
 }
 
@@ -111,13 +112,15 @@ export function createGazetteer(asset: GazetteerAsset): Gazetteer {
     get places() {
       return index.map((row) => row.place);
     },
-    search(query, limit = 8) {
+    search(query, limit) {
       const q = foldName(query);
       if (q.length < MIN_QUERY_LENGTH) return [];
       const scored: { place: Place; score: number }[] = [];
+      let exact = 0;
       for (const { place, keys } of index) {
         let best = Infinity;
         for (const key of keys) best = Math.min(best, matchScore(key, q));
+        if (best === 0) exact++;
         if (best !== Infinity) scored.push({ place, score: best });
       }
       scored.sort(
@@ -127,7 +130,7 @@ export function createGazetteer(asset: GazetteerAsset): Gazetteer {
           a.place.name.length - b.place.name.length ||
           a.place.name.localeCompare(b.place.name, 'bg'),
       );
-      return scored.slice(0, limit).map(({ place }) => place);
+      return scored.slice(0, limit ?? Math.max(8, exact)).map(({ place }) => place);
     },
   };
 }
