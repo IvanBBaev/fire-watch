@@ -33,6 +33,10 @@ describe('parseMapHash', () => {
     expect(parseMapHash('map=7.2/42.7/25.3')).toEqual({ zoom: 7.2, lat: 42.7, lon: 25.3 });
   });
 
+  it('keeps decimal signs, fractional shorthand and exponent notation in shared links', () => {
+    expect(parseMapHash('#map=+7./-.25/2.5e1')).toEqual({ zoom: 7, lat: -0.25, lon: 25 });
+  });
+
   it('tolerates other fragment members around ours', () => {
     expect(parseMapHash('#foo=bar&map=7.2/42.7/25.3&baz=1')).toEqual({
       zoom: 7.2,
@@ -50,6 +54,9 @@ describe('parseMapHash', () => {
     ['#map=abc/42.7/25.3', 'non-numeric zoom'],
     ['#map=7.2/abc/25.3', 'non-numeric lat'],
     ['#map=7.2/42.7/abc', 'non-numeric lon'],
+    ['#map=0b101/42/25', 'binary zoom'],
+    ['#map=7/0x42/25&t=6h', 'hexadecimal latitude'],
+    ['#map=7/42/0O25', 'octal longitude'],
     ['#map=7.2//25.3', 'empty segment'],
     ['#map=NaN/42.7/25.3', 'NaN zoom'],
     ['#map=Infinity/42.7/25.3', 'infinite zoom'],

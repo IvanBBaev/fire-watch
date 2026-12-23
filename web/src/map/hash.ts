@@ -31,8 +31,10 @@ export function formatMapHash(view: MapViewState): string {
 }
 
 function parseFiniteNumber(raw: string | undefined): number | null {
-  if (raw === undefined || raw.trim() === '') return null;
-  const value = Number(raw);
+  const text = raw?.trim();
+  // Number also reads radix-prefixed literals, silently turning 0x42 into 66°.
+  if (!text || /^0[box]/i.test(text)) return null;
+  const value = Number(text);
   return Number.isFinite(value) ? value : null;
 }
 
