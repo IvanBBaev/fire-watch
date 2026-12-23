@@ -19,6 +19,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 import { resolveLocateOutcome } from '../core/geo/locate.js';
 import type { MapCamera } from '../core/geo/viewport.js';
+import { cameraRequest } from './camera-request.js';
 import { useApp } from './context.js';
 import { LayersPanelHost, LayersToggle } from './layers-toggle.js';
 import { HOME_CAMERA } from './map-camera.js';
@@ -35,15 +36,23 @@ export function MapControls({ onMove }: { readonly onMove: (camera: MapCamera) =
   const onMoveRef = useRef(onMove);
   onMoveRef.current = onMove;
 
-  // The browser cannot cancel a one-shot fix. Home and unmount retire it
+  // The browser cannot cancel a one-shot fix. Home, search and unmount retire it
   // so a late reply cannot move the map or answer a newer press.
   const request = useRef(0);
-  useLayoutEffect(
-    () => () => {
+  const retireLocation = useCallback(() => {
+    request.current++;
+    setBusy(false);
+    setStatus(null);
+  }, []);
+  useLayoutEffect(() => {
+    const unsubscribe = cameraRequest.subscribe((selection) => {
+      if (selection !== null) retireLocation();
+    });
+    return () => {
+      unsubscribe();
       request.current++;
-    },
-    [],
-  );
+    };
+  }, [retireLocation]);
 
   const locate = useCallback(async (): Promise<void> => {
     const current = ++request.current;
@@ -97,9 +106,7 @@ export function MapControls({ onMove }: { readonly onMove: (camera: MapCamera) =
           type="button"
           class="map-control"
           onClick={() => {
-            request.current++;
-            setBusy(false);
-            setStatus(null);
+            retireLocation();
             onMove(HOME_CAMERA);
           }}
         >

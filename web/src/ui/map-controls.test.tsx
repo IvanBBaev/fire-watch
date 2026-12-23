@@ -18,6 +18,7 @@ import { DEFAULT_CONFIG } from '../core/config.js';
 import en from '../core/i18n/en.js';
 import type { GeoFixOutcome } from '../core/ports.js';
 import type { FireEventStore } from '../core/types.js';
+import { cameraRequest, requestCamera } from './camera-request.js';
 import { AppContext } from './context.js';
 import type { AppServices } from './context.js';
 import { HOME_CAMERA } from './map-camera.js';
@@ -172,6 +173,7 @@ describe('MapControls — location only on a press (07-product-ux §5.9.1)', () 
 
   afterEach(() => {
     render(null, container as unknown as Element);
+    cameraRequest.value = null;
     vi.unstubAllGlobals();
   });
 
@@ -259,6 +261,38 @@ describe('MapControls — location only on a press (07-product-ux §5.9.1)', () 
       await retry.result;
     });
     expect(statusLine()).toBe(en.mapControls.locationDenied);
+  });
+
+  it('keeps a repeated place selection ahead of a late fix and permits a new locate', async () => {
+    const place = { lat: 42.15, lon: 24.75, zoom: 12 };
+    requestCamera(place);
+    const pending = pendingLocation();
+    const fix = { kind: 'fix', lon: 23.32, lat: 42.7 } as const;
+    const onMove = vi.fn();
+    const locate = vi.fn().mockReturnValueOnce(pending.result).mockResolvedValueOnce(fix);
+    await mount(locate, onMove);
+    await press(locateButton());
+    expect(statusLine()).toBe(en.mapControls.locating);
+    await act(() => requestCamera(place));
+    await act(async () => {
+      pending.finish(fix);
+      await pending.result;
+    });
+    expect(onMove).not.toHaveBeenCalled();
+    expect(statusLine()).toBe('');
+    expect(locateButton().getAttribute('disabled')).toBeNull();
+    await press(locateButton());
+    expect(onMove).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ lon: fix.lon, lat: fix.lat }),
+    );
+  });
+
+  it('clears a stale location refusal when a search result is chosen', async () => {
+    await mount(() => Promise.resolve({ kind: 'denied' }));
+    await press(locateButton());
+    expect(statusLine()).toBe(en.mapControls.locationDenied);
+    await act(() => requestCamera({ lat: 42.15, lon: 24.75, zoom: 12 }));
+    expect(statusLine()).toBe('');
   });
 
   it('ignores a fix after the controls unmount', async () => {
