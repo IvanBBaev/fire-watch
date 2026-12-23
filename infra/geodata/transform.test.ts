@@ -43,6 +43,12 @@ function syntheticOblasts(): {
 }
 
 describe('foldName', () => {
+  it('preserves meaningful breves before removing accent marks', () => {
+    expect(foldName('Козлодуй'.normalize('NFD'))).toBe('kozloduy');
+    expect(foldName('Veliko Tŭrnovo'.normalize('NFD'))).toBe('veliko tarnovo');
+    expect(foldName('Софѝя')).toBe('sofia');
+  });
+
   it('meets Cyrillic and the common Latin romanisations in one key', () => {
     expect(foldName('София')).toBe('sofia');
     expect(foldName('Sofiya')).toBe('sofia');

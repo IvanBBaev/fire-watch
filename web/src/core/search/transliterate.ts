@@ -84,13 +84,17 @@ export function transliterate(text: string): string {
  * Act's word-final rule, applied everywhere so "Sofiya" meets "Sofia").
  */
 export function foldName(name: string): string {
-  const lower = name.toLowerCase();
+  // Pasted names may use combining marks. Keep the two meaningful breves
+  // before stripping stress marks and transliterating the base letters.
+  const lower = name
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/и\u0306/gu, 'й')
+    .replace(/u\u0306/gu, 'a')
+    .replace(/\p{M}+/gu, '');
   let latin = '';
   for (const ch of lower) latin += STREAMLINED[ch] ?? ch;
   return latin
-    .replace(/ŭ/g, 'a')
-    .normalize('NFD')
-    .replace(/\p{M}+/gu, '')
     .replace(/kh/g, 'h')
     .replace(/iya/g, 'ia')
     .replace(/[^a-z0-9]+/g, ' ')

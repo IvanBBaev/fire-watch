@@ -92,6 +92,15 @@ describe('the shipped gazetteer asset', () => {
     readFileSync(new URL('../../assets/geodata/settlements.json', import.meta.url), 'utf8'),
   );
 
+  it('matches pasted settlement names with decomposed accents in either alphabet', () => {
+    const gazetteer = createGazetteer(asset as GazetteerAsset);
+    for (const name of ['Козлодуй', 'Veliko Tŭrnovo', 'Първомай']) {
+      const expected = gazetteer.search(name);
+      expect(expected.length).toBeGreaterThan(0);
+      expect(gazetteer.search(name.normalize('NFD')), name).toEqual(expected);
+    }
+  });
+
   it('is well-formed and finds the places a reader would type', () => {
     expect(isGazetteerAsset(asset)).toBe(true);
     const gazetteer = createGazetteer(asset as GazetteerAsset);
