@@ -251,25 +251,28 @@ describe('createMonitorCycle', () => {
     expect(heldPage.readings.outbox_queue_oldest_seconds.status).toBe('paging');
   });
 
-  it('writes nothing and does not page when a rule is malformed', async () => {
-    const stateStore = createInMemoryMetaAlertStateStore();
-    const broken = setup({
-      stateStore,
-      rules: {
-        ...META_ALERT_RULES,
-        outbox_queue_oldest_seconds: {
-          ...META_ALERT_RULES.outbox_queue_oldest_seconds,
-          pageAfter: 0,
+  it.each([{ pageAfter: 0 }, { pageAbove: Number.NaN }, { clearAtOrBelow: -Infinity }])(
+    'writes nothing and does not page when a rule is malformed (%o)',
+    async (invalid) => {
+      const stateStore = createInMemoryMetaAlertStateStore();
+      const broken = setup({
+        stateStore,
+        rules: {
+          ...META_ALERT_RULES,
+          outbox_queue_oldest_seconds: {
+            ...META_ALERT_RULES.outbox_queue_oldest_seconds,
+            ...invalid,
+          },
         },
-      },
-    });
-    await expect(broken.cycle.runOnce()).rejects.toThrow();
-    expect(broken.pager.reports).toEqual([]);
+      });
+      await expect(broken.cycle.runOnce()).rejects.toThrow();
+      expect(broken.pager.reports).toEqual([]);
 
-    // Nothing was stored, so a healthy cycle right after still advances.
-    const healthy = setup({ stateStore });
-    expect((await healthy.cycle.runOnce()).advanced).toBe(true);
-  });
+      // Nothing was stored, so a healthy cycle right after still advances.
+      const healthy = setup({ stateStore });
+      expect((await healthy.cycle.runOnce()).advanced).toBe(true);
+    },
+  );
 
   it('refuses a negative identity window', () => {
     expect(() => setup({ identityWindowMs: -1 })).toThrow(RangeError);

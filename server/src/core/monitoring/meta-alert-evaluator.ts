@@ -114,11 +114,13 @@ function assertRule(rule: MetaAlertRule): void {
   if (!Number.isInteger(rule.clearAfter) || rule.clearAfter < 1) {
     throw new RangeError(`clearAfter must be a positive integer, got ${String(rule.clearAfter)}`);
   }
-  if (
-    rule.pageAbove !== null &&
-    rule.clearAtOrBelow !== null &&
-    rule.clearAtOrBelow > rule.pageAbove
-  ) {
+  if (rule.pageAbove === null) return;
+  if (!Number.isFinite(rule.pageAbove)) throw new RangeError('pageAbove must be finite or null');
+  if (rule.clearAtOrBelow === null) return;
+  if (!Number.isFinite(rule.clearAtOrBelow)) {
+    throw new RangeError('clearAtOrBelow must be finite or null');
+  }
+  if (rule.clearAtOrBelow > rule.pageAbove) {
     // A clear threshold above the page threshold would make one reading both breach and
     // clear, and the rule would flap on every cycle — the exact failure this module exists
     // to prevent.

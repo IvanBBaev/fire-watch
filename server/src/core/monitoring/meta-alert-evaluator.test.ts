@@ -90,6 +90,27 @@ describe('evaluateMetaAlert', () => {
     expect(step.state).toEqual(INITIAL_META_ALERT_STATE);
   });
 
+  it.each([Number.NaN, Infinity, -Infinity])(
+    'rejects a non-finite armed threshold (%s)',
+    (value) => {
+      expect(() =>
+        evaluateMetaAlert(
+          { ...RULE, pageAbove: value, clearAtOrBelow: null },
+          700,
+          INITIAL_META_ALERT_STATE,
+          0,
+        ),
+      ).toThrow(/pageAbove/);
+      expect(() =>
+        evaluateMetaAlert({ ...RULE, clearAtOrBelow: value }, 0, INITIAL_META_ALERT_STATE, 0),
+      ).toThrow(/clearAtOrBelow/);
+    },
+  );
+
+  it('ignores the clear threshold while the rule is unarmed', () => {
+    expect(feed({ ...UNARMED, clearAtOrBelow: Number.NaN }, [700])[0]?.status).toBe('unarmed');
+  });
+
   it('refuses a non-finite reading and a rule that would flap', () => {
     expect(() => evaluateMetaAlert(RULE, Number.NaN, INITIAL_META_ALERT_STATE, 0)).toThrow(
       RangeError,
