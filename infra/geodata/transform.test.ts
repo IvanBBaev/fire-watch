@@ -186,6 +186,28 @@ describe('buildGazetteer', () => {
     ]);
   });
 
+  it('drops invalid source coordinates before rounding and preserves real zeros', () => {
+    const places = [
+      ['Origin', '0', '0'],
+      ['Valid', ' +42.5 ', '0.5'],
+      ['Missing latitude', '', '0.5'],
+      ['Missing longitude', '42.5', '  '],
+      ['Outside latitude', '90.0001', '0.5'],
+      ['Outside longitude', '42.5', '-180.001'],
+      ['Hexadecimal', '0x2a', '0.5'],
+      ['Overflow', 'Infinity', '0.5'],
+    ].map(([name, lat, lon], i) => [i, name, name, '', lat, lon, 'P', 'PPL'].join('\t'));
+    const regions = buildRegions(syntheticOblasts(), 't');
+    const asset = buildGazetteer(places.join('\n'), '', regions, 'test');
+    expect(asset.places).toStrictEqual([
+      ['Origin', 0, 0, 0, 4],
+      ['Valid', 42500, 500, 1, 4],
+    ]);
+    expect(() => buildGazetteer(places.slice(2).join('\n'), '', regions, 'test')).toThrow(
+      /no valid settlements/,
+    );
+  });
+
   it('ranks the capital, oblast seats and municipal seats first', () => {
     expect(rankOf('PPLC', 0)).toBe(0);
     expect(rankOf('PPLA', 0)).toBe(1);

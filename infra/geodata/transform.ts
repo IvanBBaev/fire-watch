@@ -310,6 +310,14 @@ interface Place {
   readonly alternateNames: readonly string[];
 }
 
+// Number alone turns a missing field into zero and accepts non-decimal coordinates.
+function coordinate(raw: string | undefined, limit: number): number | null {
+  const text = raw?.trim();
+  if (!text || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/u.test(text)) return null;
+  const value = Number(text);
+  return Math.abs(value) <= limit ? value : null;
+}
+
 /** Parses the GeoNames `geoname` table (tab-separated, one feature per line). */
 export function parsePlaces(geonamesTsv: string): Place[] {
   const places: Place[] = [];
@@ -317,11 +325,14 @@ export function parsePlaces(geonamesTsv: string): Place[] {
     if (line.length === 0) continue;
     const c = line.split('\t');
     if (c[6] !== 'P' || !KEPT_FEATURE_CODES.has(c[7] ?? '')) continue;
+    const lat = coordinate(c[4], 90);
+    const lon = coordinate(c[5], 180);
+    if (lat === null || lon === null) continue;
     places.push({
       id: c[0] ?? '',
       latinName: c[1] ?? '',
-      lat: Number(c[4]),
-      lon: Number(c[5]),
+      lat,
+      lon,
       featureCode: c[7] ?? '',
       population: Number(c[14] ?? '0') || 0,
       alternateNames: (c[3] ?? '').split(',').filter((name) => name.length > 0),
@@ -372,7 +383,7 @@ export function buildGazetteer(
   for (const place of parsePlaces(geonamesTsv)) {
     const bgNames = bulgarian.get(place.id) ?? place.alternateNames.filter((n) => CYRILLIC.test(n));
     const name = bgNames[0] ?? place.latinName;
-    if (name.length === 0 || !Number.isFinite(place.lat) || !Number.isFinite(place.lon)) continue;
+    if (name.length === 0) continue;
     const lat = round(place.lat);
     const lon = round(place.lon);
     // GeoNames carries a few exact duplicates (same name, same point, two ids).
@@ -387,6 +398,7 @@ export function buildGazetteer(
       alias === null ? [name, lat, lon, oblast, rank] : [name, lat, lon, oblast, rank, alias];
     rows.push({ row, rank, key: name });
   }
+  if (rows.length === 0) throw new Error('GeoNames contains no valid settlements');
   rows.sort((a, b) => a.rank - b.rank || a.key.localeCompare(b.key, 'bg') || a.row[1] - b.row[1]);
   return { v: 1, source, scale: COORD_SCALE, places: rows.map(({ row }) => row) };
 }
