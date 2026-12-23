@@ -127,6 +127,9 @@ export function PlaceSearch() {
         aria-activedescendant={expanded && active >= 0 ? `${LISTBOX_ID}-${active}` : undefined}
         value={query}
         onFocus={() => {
+          // A retry can supply matches for the text already in the field.
+          // Keep completed searches and coordinate selections closed on refocus.
+          if (asked && point === null && index === null) setOpen(true);
           void loadGazetteer();
         }}
         onInput={(event) => {

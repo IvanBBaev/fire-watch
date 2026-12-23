@@ -816,13 +816,14 @@ describe('CI-7 map roadmap (F10–F13)', () => {
         { timeoutMs: 5000, what: 'coordinate search without settlement data' },
       );
     }
-    await page.page.keyboard.press('Tab');
-    await page.page.click(input);
     await page.page.$eval('input#place-search-input', (node) => node.select());
     await page.page.type(input, 'Plovdiv');
+    expect(await text(page.page, '.place-search-status')).toBe(EN.search.failed);
+    await page.page.keyboard.press('Tab');
+    await page.page.click(input);
     await until(
       async () => ((await text(page.page, '.place-search-option')) ?? '').startsWith('Plovdiv'),
-      { timeoutMs: 5000, what: 'settlement search after another focus' },
+      { timeoutMs: 5000, what: 'settlement suggestions after retry without retyping' },
     );
     await expectQuietPage(page);
   });
