@@ -231,6 +231,27 @@ describe('runRepeatedly', () => {
     expect(stats).toMatchObject({ runs: 0, failures: 0 });
   });
 
+  it('counts lifecycle reporter failures without stopping the first or following runs', async () => {
+    const clock = new VirtualClock(START);
+    const controller = new AbortController();
+    const report = Object.assign(() => {}, {
+      scheduled() {
+        throw new Error('schedule unavailable');
+      },
+      succeeded: () => Promise.reject(new Error('success unavailable')),
+    });
+
+    const stats = await runRepeatedly({
+      intervalMs: INTERVAL_MS,
+      clock,
+      sleeper: fakeSleeper(clock, controller, 2),
+      signal: controller.signal,
+      run: () => Promise.resolve('ok'),
+      report,
+    });
+    expect(stats).toMatchObject({ runs: 2, failures: 3 });
+  });
+
   it('counts a reporter that threw without letting it stop ingestion', async () => {
     const clock = new VirtualClock(START);
     const controller = new AbortController();

@@ -54,8 +54,8 @@ export interface JobSkip {
  * null and failed async reports. */
 export interface JobReporter<T> {
   (run: JobRun<T>): void | Promise<void>;
-  scheduled?(at: EpochMs, intervalMs: number): void;
-  succeeded?(at: EpochMs): void;
+  scheduled?(at: EpochMs, intervalMs: number): void | Promise<void>;
+  succeeded?(at: EpochMs): void | Promise<void>;
 }
 
 export interface RepeatingJobOptions<T> {
@@ -89,7 +89,7 @@ export interface RepeatingJobOptions<T> {
 
 export interface JobStats {
   readonly runs: number;
-  /** Runs that threw, plus runs whose report threw — both mean "something is wrong". */
+  /** Failures of runs and their reporters, including lifecycle and skip callbacks. */
   readonly failures: number;
   /**
    * Cycles not run because another worker held the loop's lock. Not failures: the holder
@@ -121,7 +121,14 @@ export async function runRepeatedly<T>(options: RepeatingJobOptions<T>): Promise
 
   // The first run happens immediately. A worker that restarts at 12:07 has nothing to
   // gain from waiting until 12:10, and the freshness clock is already ticking.
-  if (!signal.aborted) options.report?.scheduled?.(clock.now(), intervalMs);
+  if (!signal.aborted && options.report?.scheduled) {
+    try {
+      await options.report.scheduled(clock.now(), intervalMs);
+    } catch {
+      // A broken lifecycle reporter must not prevent the first run.
+      failures += 1;
+    }
+  }
   while (!signal.aborted) {
     const startedAt = clock.now();
     let value: T | undefined;
@@ -169,7 +176,7 @@ export async function runRepeatedly<T>(options: RepeatingJobOptions<T>): Promise
           failed,
           error: failed ? error : null,
         });
-        if (!failed) options.report.succeeded?.(finishedAt);
+        if (!failed && options.report.succeeded) await options.report.succeeded(finishedAt);
       } catch {
         // A logger that throws must not be able to stop ingestion. It is still a fault,
         // so it counts — a rising failure count with healthy cycles points straight here.
