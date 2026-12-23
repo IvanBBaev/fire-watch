@@ -178,7 +178,7 @@ export function PlaceSearch() {
             </li>
           ))}
       </ul>
-      <p class="place-search-status" role="status">
+      <p class="place-search-status" role="status" aria-hidden={!open && options.length > 0}>
         {status}
       </p>
     </div>

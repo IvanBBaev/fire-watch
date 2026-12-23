@@ -728,10 +728,13 @@ describe('CI-7 map roadmap (F10–F13)', () => {
     const input = '#place-search-input';
     const list = '#place-search-results';
     await tab.focus(input);
+    const countVisible = () =>
+      tab.$eval('.place-search-status', (node) => getComputedStyle(node).visibility === 'visible');
     await tab.type(input, 'ka');
     await tab.waitForSelector(list + '-7', { timeout: 5000 });
     expect(await tab.$eval(list, (node) => node.scrollHeight > node.clientHeight)).toBe(true);
-    const checkActive = async (index: number) => {
+    const stepTo = async (index: number, key: 'ArrowDown' | 'ArrowUp' = 'ArrowDown') => {
+      await tab.keyboard.press(key);
       const id = list.slice(1) + '-' + String(index);
       await tab.waitForFunction(
         (target) => {
@@ -751,28 +754,27 @@ describe('CI-7 map roadmap (F10–F13)', () => {
         id,
       );
     };
-    await tab.keyboard.press('ArrowUp');
-    await checkActive(7);
-    await tab.keyboard.press('ArrowDown');
-    await checkActive(0);
-    await tab.keyboard.press('ArrowDown');
-    await checkActive(1);
+    await stepTo(7, 'ArrowUp');
+    await stepTo(0);
+    await stepTo(1);
+    expect(await countVisible()).toBe(true);
     await tab.keyboard.press('Tab');
+    expect(await countVisible()).toBe(false);
     await tab.focus(input);
     await tab.keyboard.press('Enter');
     expect(await tab.$eval('input#place-search-input', (node) => node.value)).toBe('ka');
-    await tab.keyboard.press('ArrowDown');
-    await checkActive(0);
+    await stepTo(0);
     await tab.keyboard.press('Escape');
+    expect(await countVisible()).toBe(false);
     await tab.keyboard.press('Enter');
     expect(await tab.$eval('input#place-search-input', (node) => node.value)).toBe('ka');
-    await tab.keyboard.press('ArrowDown');
-    await checkActive(0);
+    await stepTo(0);
     const name = await tab.$eval(list + '-0 .place-search-name', (node) => node.textContent);
     // Assistive technology may dispatch a click without any mouse events.
     await tab.$eval('li#place-search-results-0', (node) => node.click());
     expect(await tab.$eval('input#place-search-input', (node) => node.value)).toBe(name);
     expect(await tab.$eval(input, (node) => node.getAttribute('aria-expanded'))).toBe('false');
+    expect(await countVisible()).toBe(false);
     expect(page.pageErrors).toEqual([]);
     expect(await page.eventSourceCount()).toBe(0);
   });

@@ -1000,6 +1000,11 @@ button {
   font-size: 1rem;
 }
 
+/* Keep the row in place on blur so a pointer press still lands on its target. */
+.place-search-status[aria-hidden='true'] {
+  visibility: hidden;
+}
+
 .place-search-status:empty {
   display: none;
 }
