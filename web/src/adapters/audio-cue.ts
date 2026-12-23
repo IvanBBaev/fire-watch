@@ -34,7 +34,14 @@ export function createBrowserAudioCue(wanted: () => boolean): AudioCue {
         if (Ctor === null) return;
         context = new Ctor();
       }
-      if (context.state === 'suspended') void context.resume().catch(() => {});
+      if (context.state === 'suspended') {
+        void context
+          .resume()
+          .then(stopWhenRunning)
+          .catch(() => {});
+      } else {
+        stopWhenRunning();
+      }
     } catch {
       context = null;
     }
@@ -43,11 +50,15 @@ export function createBrowserAudioCue(wanted: () => boolean): AudioCue {
   const onGesture = (): void => {
     if (!wanted()) return;
     unlock();
-    if (context !== null) {
-      window.removeEventListener('pointerdown', onGesture, true);
-      window.removeEventListener('keydown', onGesture, true);
-    }
   };
+
+  // A context can exist while the browser still blocks playback. Keep the
+  // next gesture available when resume fails, without replaying missed cues.
+  function stopWhenRunning(): void {
+    if (context?.state !== 'running') return;
+    window.removeEventListener('pointerdown', onGesture, true);
+    window.removeEventListener('keydown', onGesture, true);
+  }
   window.addEventListener('pointerdown', onGesture, true);
   window.addEventListener('keydown', onGesture, true);
 
