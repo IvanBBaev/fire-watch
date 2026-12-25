@@ -400,9 +400,13 @@ function setStatus(id: OverlayId, status: OverlayStatus): void {
   overlayStatus.value = { ...overlayStatus.peek(), [id]: status };
 }
 
+const UTC_TIME = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?Z$/u;
+
 function headerDate(response: Response, name: string): string | null {
   const value = response.headers.get(name);
-  return value !== null && Number.isFinite(Date.parse(value)) ? value : null;
+  return value !== null && UTC_TIME.test(value) && utcDayStartMs(value.slice(0, 10)) !== null
+    ? value
+    : null;
 }
 
 function isFeatureCollection(value: unknown): value is { type: 'FeatureCollection' } {

@@ -251,6 +251,16 @@ describe('loadOverlay', () => {
     ['no available-at date', () => proxyResponse(JSON.stringify(FEATURES), { availableAt: null })],
     ['a malformed date', () => proxyResponse(JSON.stringify(FEATURES), { availableAt: 'soon' })],
     [
+      'an impossible date',
+      () => proxyResponse(JSON.stringify(FEATURES), { availableAt: '2026-02-29T10:00:00Z' }),
+    ],
+    ['a bare date', () => proxyResponse(JSON.stringify(FEATURES), { availableAt: '2026-08-13' })],
+    ['a numeric date', () => proxyResponse(JSON.stringify(FEATURES), { availableAt: '0' })],
+    [
+      'a 24:00 rollover',
+      () => proxyResponse(JSON.stringify(FEATURES), { availableAt: '2026-08-13T24:00:00Z' }),
+    ],
+    [
       'a network failure',
       () => {
         throw new TypeError('offline');
