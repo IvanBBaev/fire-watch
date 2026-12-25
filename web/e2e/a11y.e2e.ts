@@ -65,7 +65,7 @@
 
 import { fileURLToPath } from 'node:url';
 
-import axe from 'axe-core';
+import { LAUNCH_TOOLS, type LaunchTool } from '@fire-watch/contracts';
 import type { Browser, Page } from 'puppeteer-core';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
@@ -73,6 +73,7 @@ import { LOCALE_STORAGE_KEY } from '../src/core/i18n/locale.js';
 import type { Locale } from '../src/core/types.js';
 import { eventPath } from '../src/ui/logic/event-resolution.js';
 import { ONBOARDING_DONE_VALUE, ONBOARDING_STORAGE_KEY } from '../src/ui/logic/onboarding.js';
+import { type AxeFinding, MAP_CANVAS_SCOPE, axeScan } from './harness/axe-scan.js';
 import { launchBrowser } from './harness/browser.js';
 import { loadFixtureSnapshot } from './harness/fixture.js';
 import { openMapDisclosure, startLoadableBasemap } from './harness/map-inspect.js';
@@ -102,9 +103,6 @@ const TEXT_FLOOR_PX = 16;
  * finding while staying far below anything a reader could feel.
  */
 const EPSILON_PX = 0.5;
-
-/** Everything MapLibre owns — review 19 Appendix A, "WebGL map canvas: exempt". */
-const MAP_CANVAS_SCOPE = '.map-pane';
 
 /** Old enough that the degradation banner is up; the banner is an in-scope surface. */
 const STALE_BY_MS = 90 * 60_000;
@@ -194,6 +192,11 @@ interface Booted {
 
 interface BootOptions {
   readonly leg: Leg;
+  /**
+   * Tools hidden at launch (R5-UX-6). Every one is on by default, so the floors hold for the
+   * fullest page the server can switch on, not only for the launch list.
+   */
+  readonly launchTools?: readonly LaunchTool[];
   /** Leave the onboarding marker unset, so the first-launch overlay is the surface. */
   readonly showOnboarding?: boolean;
   readonly denyWebGl?: boolean;
@@ -210,6 +213,7 @@ async function boot(options: BootOptions): Promise<Booted> {
     distDir: DIST_DIR,
     fixture,
     advertiseStaticCopy: false,
+    launchTools: options.launchTools ?? LAUNCH_TOOLS,
     staleByMs: STALE_BY_MS,
   });
   cleanups.push(() => origin.close());
@@ -282,6 +286,8 @@ const measure = (page: Page, exempt: string): Promise<Measurements> =>
     const skip = (el: Element): boolean => {
       if (el.closest(exemptSelector) !== null) return true;
       if (el.closest('[hidden], [aria-hidden="true"]') !== null) return true;
+      // Text for screen readers only, and the skip link until it has focus.
+      if (el.closest('.visually-hidden, .skip-link:not(:focus)') !== null) return true;
       // A closed <details> renders only its summary; the rest keeps a layout box the
       // browser never paints, so its controls would read as covered by what is below.
       const closed = el.closest('details:not([open])');
@@ -685,22 +691,17 @@ describe.each(LEGS)('CI-18 layout floors — $name', (leg: Leg) => {
  * "reachable without the map" is F7's wording. Tab alone, from the top of the document.
  *
  * The bound is a number, not "eventually": a list that is thirty stops down the order is
- * reachable in the same sense that a fire is survivable. This build reaches the first row
- * on stop 16 with WebGL denied — five header links, MapLibre's canvas and its attribution
- * `<summary>` (third-party DOM inside the exempt pane, focusable even with no context),
- * three map controls (home view, my location, layers — the layers panel itself is hidden
- * until opened, so its options are not stops), the sheet handle, the place search box and
- * the three filter selects (period, sensor, region). The new-signals group adds no stop
- * while it is empty, as it is on a first visit. Twenty is that measurement plus headroom
- * for a few more controls; a surface that pushes the list past it fails, and the failure
- * prints the walk so the regression names itself.
+ * reachable in the same sense that a fire is survivable. Five is R5-UX-10's number. The
+ * first stop is the skip link; pressing it puts focus on the list, so the header links, the
+ * map controls and the filters are no longer in the way. A surface that breaks the link or
+ * adds stops after it fails, and the failure prints the walk so the regression names itself.
  */
 describe('CI-18 — the list view is reachable without the map', () => {
   const leg = LEGS[1];
   if (leg === undefined) throw new Error('e2e: no leg to run the keyboard walk on');
 
   it('reaches the first row by keyboard alone, with a visible focus ring', async () => {
-    const { origin, page } = await boot({ leg, denyWebGl: true });
+    const { origin, page } = await boot({ leg, denyWebGl: true, launchTools: [] });
     const tab = page.page;
     await tab.goto(origin.baseUrl + '/', { waitUntil: 'load' });
     await tab.waitForSelector(ROW_SELECTOR, { timeout: 15_000 });
@@ -710,7 +711,7 @@ describe('CI-18 — the list view is reachable without the map', () => {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     });
 
-    const MAX_TABS = 20;
+    const MAX_TABS = 5;
     const onFirstRow = (): Promise<boolean> =>
       tab.evaluate((selector: string) => {
         const first = document.querySelector(selector);
@@ -733,6 +734,15 @@ describe('CI-18 — the list view is reachable without the map', () => {
       await tab.keyboard.press('Tab');
       stops += 1;
       walk.push(`${String(stops)}. ${await focused()}`);
+      if (stops === 1) {
+        const link = await (await tab.$('.skip-link:focus'))?.boundingBox();
+        expect(link?.height ?? 0, 'the first stop is the skip link').toBeGreaterThanOrEqual(
+          TARGET_FLOOR_PX,
+        );
+        const before = await tab.evaluate(() => window.location.href);
+        await tab.keyboard.press('Enter');
+        expect(await tab.evaluate(() => window.location.href)).toBe(before);
+      }
     }
     expect(
       await onFirstRow(),
@@ -789,52 +799,6 @@ describe('CI-18 — the list view is reachable without the map', () => {
  */
 const AXE_FAILING_IMPACTS: readonly string[] = ['serious', 'critical'];
 
-/** One axe finding, flattened the way a developer greps for it. */
-interface AxeFinding {
-  readonly surface: string;
-  readonly rule: string;
-  readonly impact: string;
-  readonly targets: readonly string[];
-}
-
-interface AxeRunResult {
-  readonly passes: readonly unknown[];
-  readonly violations: readonly {
-    readonly id: string;
-    readonly impact?: string | null;
-    readonly nodes: readonly { readonly target: readonly unknown[] }[];
-  }[];
-}
-
-/**
- * Runs axe on the current document and returns its violations.
- *
- * A scan that checked nothing would report nothing, and an empty report is what this gate
- * passes on — so a surface where axe passed no rule at all (the script did not load, the
- * exclusion swallowed the document) throws instead of passing.
- */
-async function axeScan(page: Page, surface: string): Promise<readonly AxeFinding[]> {
-  const loaded = await page.evaluate(() => 'axe' in window);
-  if (!loaded) await page.addScriptTag({ content: axe.source });
-  const result = await page.evaluate(
-    (exempt: string) =>
-      (window as unknown as { axe: { run: (...args: unknown[]) => Promise<unknown> } }).axe.run(
-        { exclude: [[exempt]] },
-        { resultTypes: ['violations'] },
-      ),
-    MAP_CANVAS_SCOPE,
-  );
-  const { passes, violations } = result as AxeRunResult;
-  if (passes.length === 0)
-    throw new Error(`axe passed no rule on ${surface}: the scan was vacuous`);
-  return violations.map((violation) => ({
-    surface,
-    rule: violation.id,
-    impact: violation.impact ?? 'unknown',
-    targets: violation.nodes.map((node) => node.target.map(String).join(' ')),
-  }));
-}
-
 describe.each([LEGS[0], LEGS[1]])('L-16 axe-core — $name', (leg: Leg | undefined) => {
   if (leg === undefined) throw new Error('e2e: no leg to run axe on');
 
@@ -879,6 +843,8 @@ describe.each([LEGS[0], LEGS[1]])('L-16 axe-core — $name', (leg: Leg | undefin
     expect(
       found.filter((finding) => AXE_FAILING_IMPACTS.includes(finding.impact)).map(line),
     ).toEqual([]);
+    // Moderate by axe's scale, but every page keeps its heading (R5-UX-10).
+    expect(found.filter(({ rule }) => rule === 'page-has-heading-one').map(line)).toEqual([]);
   }, 180_000);
 });
 

@@ -70,7 +70,7 @@ import {
   MONITORED_SOURCE_IDS,
   SNAPSHOT_PUSH_WARN_SECONDS,
 } from '@fire-watch/contracts';
-import type { ClientConfigDocument, FreshnessReport } from '@fire-watch/contracts';
+import type { ClientConfigDocument, FreshnessReport, LaunchTool } from '@fire-watch/contracts';
 
 import { DEFAULT_CONFIG } from '../../src/core/config.js';
 import { anchoredAt, scriptSnapshot } from './fixture.js';
@@ -121,6 +121,8 @@ export interface OriginOptions {
   readonly fixture: WireSnapshot;
   /** Whether `/api/v1/client-config` advertises the harness's own T2 copy. */
   readonly advertiseStaticCopy: boolean;
+  /** Tools hidden at launch to switch on (R5-UX-6); none by default, as in production. */
+  readonly launchTools?: readonly LaunchTool[];
   /** Send headers but never finish the JSON body. */
   readonly stallClientConfig?: boolean;
   /** How long ago publishing stopped, in the `stale` scenario. */
@@ -236,6 +238,7 @@ export async function startOrigin(options: OriginOptions): Promise<HarnessOrigin
     poll_interval_ms: HARNESS_POLL_INTERVAL_MS,
     static_snapshot_url:
       advertisedStaticUrl ?? (options.advertiseStaticCopy ? `${baseUrl}${STATIC_COPY_PATH}` : null),
+    ...(options.launchTools === undefined ? {} : { launch_tools: options.launchTools }),
   });
 
   /**

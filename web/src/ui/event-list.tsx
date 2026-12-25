@@ -30,11 +30,11 @@ import {
   sourceFamily,
 } from './filters.js';
 import { useApp } from './context.js';
-import { DownloadMenu } from './export/download-menu.js';
 import { unseenIds } from './new-signals.js';
 import { mapViewport } from './map-camera.js';
 import { useNow } from './use-now.js';
 import { useStoreState } from './use-store.js';
+import { useTool } from './use-tool.js';
 
 function EventRow({ event, nowMs }: { readonly event: FireEvent; readonly nowMs: number }) {
   const { messages, locale } = useApp();
@@ -69,6 +69,7 @@ export function EventList({
   readonly onToggleInViewOnly: (next: boolean) => void;
 }) {
   const { store, serverNow, messages } = useApp();
+  const download = useTool('export', () => import('./export/download-menu.js'));
   const state = useStoreState(store);
   const nowMs = useNow(serverNow);
   // Before the map has reported a frame there is nothing to filter against, and a list
@@ -124,10 +125,10 @@ export function EventList({
           ))}
         </ul>
       )}
-      {events.length > 0 && (
+      {download && events.length > 0 && (
         // V2-D1: exactly the rows above — same window, filters and viewport scope.
         <div class="list-export">
-          <DownloadMenu
+          <download.DownloadMenu
             label={messages.dataExport.downloadList}
             request={() => ({ kind: 'events', events })}
           />

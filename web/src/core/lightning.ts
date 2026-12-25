@@ -25,32 +25,15 @@
  * last hour, blue for the rest, each with a dark ring so white reads on a light basemap.
  */
 
-/** One flash as served: the instant of its first optical event and where it was seen. */
-export interface LightningFlash {
-  readonly t: string;
-  readonly lat: number;
-  readonly lon: number;
-}
+import {
+  LIGHTNING_OVERLAY_SCHEMA_VERSION,
+  type LightningFlashWire,
+  type LightningOverlayDocument,
+  type WireAttribution,
+} from '@fire-watch/contracts';
 
-export interface LightningAttribution {
-  readonly id: string;
-  readonly source: string;
-  readonly text: string;
-  readonly href?: string;
-}
-
-/** The wire shape, as the route and the fixture spell it. */
-export interface LightningOverlayBody {
-  readonly schema_version: 1;
-  readonly source: 'eumetsat:mtg-li:lfl';
-  readonly covered_from: string;
-  readonly covered_through: string;
-  readonly available_at: string;
-  readonly products: number;
-  readonly retention_hours: number;
-  readonly flashes: readonly LightningFlash[];
-  readonly attribution: readonly LightningAttribution[];
-}
+export type LightningFlash = LightningFlashWire;
+export type LightningOverlayBody = LightningOverlayDocument;
 
 const MINUTE_MS = 60_000;
 
@@ -109,7 +92,7 @@ function isFlash(value: unknown): value is LightningFlash {
   );
 }
 
-function isAttribution(value: unknown): value is LightningAttribution {
+function isAttribution(value: unknown): value is WireAttribution {
   if (typeof value !== 'object' || value === null) return false;
   const entry = value as Record<string, unknown>;
   return (
@@ -128,7 +111,11 @@ function isAttribution(value: unknown): value is LightningAttribution {
 export function parseLightningOverlay(value: unknown): LightningOverlayBody | null {
   if (typeof value !== 'object' || value === null) return null;
   const body = value as Record<string, unknown>;
-  if (body['schema_version'] !== 1 || body['source'] !== 'eumetsat:mtg-li:lfl') return null;
+  if (
+    body['schema_version'] !== LIGHTNING_OVERLAY_SCHEMA_VERSION ||
+    body['source'] !== 'eumetsat:mtg-li:lfl'
+  )
+    return null;
   const from = body['covered_from'];
   const through = body['covered_through'];
   if (!isInstant(from) || !isInstant(through) || !isInstant(body['available_at'])) return null;

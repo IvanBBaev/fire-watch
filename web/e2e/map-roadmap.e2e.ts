@@ -16,9 +16,7 @@
  *      switching it off takes the credit away again;
  *   4. place search — choosing a settlement moves the camera onto it, as the `map=`
  *      member the map writes after every move shows.
- *
- * Nothing here depends on layers beyond the two EFFIS overlays, or on snapshot fields
- * beyond the ones the fixture already carries.
+ * Nothing here depends on snapshot fields beyond the ones the fixture already carries.
  */
 
 import { readFile } from 'node:fs/promises';
@@ -50,7 +48,7 @@ import { startStandInBasemap } from './harness/stand-in-basemap.js';
 import { loadFixtureSnapshot, observedWithin } from './harness/fixture.js';
 import type { WireFeature, WireSnapshot } from './harness/fixture.js';
 import { HARNESS_POLL_INTERVAL_MS, startOrigin } from './harness/origin.js';
-import type { HarnessOrigin } from './harness/origin.js';
+import type { HarnessOrigin, OriginOptions } from './harness/origin.js';
 import {
   belowFireDefect,
   cornerText,
@@ -65,7 +63,6 @@ import { afterPaint, openInstrumentedPage, restorePage, setHidden, until } from 
 import { placeDetails, stepToPlace } from './harness/place-search.js';
 import { createWorldClock } from './harness/world-clock.js';
 import type { InstrumentedPage, InstrumentedPageOptions } from './harness/page.js';
-
 import { MAP_READY_BUDGETS, REFERENCE_VIEWPORT } from './timing/map-ready-budget.js';
 
 const DIST_DIR = fileURLToPath(new URL('../dist/', import.meta.url));
@@ -104,6 +101,7 @@ interface Booted {
 }
 
 interface BootOptions {
+  readonly launchTools?: OriginOptions['launchTools'];
   readonly clock?: () => number;
   readonly stallClientConfig?: boolean;
   readonly path?: string;
@@ -119,6 +117,7 @@ async function boot(options: BootOptions = {}): Promise<Booted> {
     distDir: DIST_DIR,
     fixture,
     advertiseStaticCopy: false,
+    launchTools: options.launchTools ?? [],
     clock: options.clock ?? Date.now,
     stallClientConfig: options.stallClientConfig ?? false,
     staleByMs: 0,
@@ -265,6 +264,7 @@ describe('CI-7 map roadmap (F10–F13)', () => {
     cleanups.push(() => loadable.basemap.close());
     const { page } = await boot({
       path: '/#ov=outlines',
+      launchTools: ['measure', 'passes', 'lightning'],
       page: () => loadable.pageOptions,
       beforeGoto: enableMapInspection,
     });
@@ -293,6 +293,7 @@ describe('CI-7 map roadmap (F10–F13)', () => {
     await tab.focus(slider);
     await tab.keyboard.press('ArrowLeft');
     const time = await tab.$eval(slider, (el) => el.getAttribute('aria-valuetext'));
+    expect(time).toBeTruthy();
     await tab.click(measure);
     await tab.waitForSelector('#fw-measure-panel .measure-actions', { visible: true });
     expect(await tab.$(nearest + ':disabled:not(:checked)')).not.toBeNull();
@@ -310,7 +311,6 @@ describe('CI-7 map roadmap (F10–F13)', () => {
     expect(
       await tab.$(toggle + ':focus[aria-expanded="false"][aria-pressed="true"]'),
     ).not.toBeNull();
-    expect(time).toBeTruthy();
     expect(await text(tab, '.playback-strip')).toContain(time);
     expect(await tab.$('.playback-strip time[datetime]')).not.toBeNull();
     await tab.click('button[aria-controls="fw-layers-panel"]');

@@ -12,54 +12,22 @@
  * next to every time it shows.
  */
 
+import {
+  PASSES_SCHEMA_VERSION,
+  type PassDaylight,
+  type PassWire,
+  type PassesDocument,
+  type PlatformPassesWire,
+} from '@fire-watch/contracts';
+
 import { POLLING_AREA } from './geo/coverage.js';
 import { isInvalid, parsePassCloudPct, parsePassesCloud } from './pass-cloud.js';
-import {
-  passesCloudShown,
-  PASS_PLATFORM_LABELS,
-  type ElementsState,
-  type PassesCloud,
-  type PassPlatformId,
-} from './pass-metadata.js';
+import { passesCloudShown, PASS_PLATFORM_LABELS, type PassPlatformId } from './pass-metadata.js';
 
-export type PassDaylight = 'day' | 'night';
-
-export interface PassEntry {
-  readonly aos: string;
-  readonly culmination: string;
-  readonly los: string;
-  readonly max_elevation_deg: number;
-  readonly cross_track_km: number;
-  readonly in_swath: boolean;
-  readonly daylight: PassDaylight;
-  /** F17: forecast total cloud cover at the culmination, whole %; `null` = no forecast. */
-  readonly cloud_forecast_pct: number | null;
-}
-
-export interface PlatformPasses {
-  readonly id: PassPlatformId;
-  readonly source: string;
-  readonly instrument: 'viirs' | 'slstr';
-  readonly swath_km: number;
-  readonly elements: ElementsState;
-  readonly elements_epoch: string | null;
-  readonly elements_age_hours: number | null;
-  readonly passes: readonly PassEntry[];
-}
-
-/** The wire shape, as the route and the fixture spell it. */
-export interface PassesDoc {
-  readonly schema_version: 1;
-  readonly cell: string;
-  readonly point: { readonly lat: number; readonly lon: number };
-  readonly computed_for: string;
-  readonly window: { readonly from: string; readonly to: string };
-  readonly predicted: true;
-  readonly elements_provider: 'celestrak';
-  /** F17: what `cloud_forecast_pct` is; `null` when the server stored no cloud forecast. */
-  readonly cloud: PassesCloud | null;
-  readonly platforms: readonly PlatformPasses[];
-}
+export type { PassDaylight };
+export type PassEntry = PassWire;
+export type PlatformPasses = PlatformPassesWire;
+export type PassesDoc = PassesDocument;
 
 /** The server's grid step (`server/src/core/passes/pass-grid.ts`). */
 export const PASS_CELL_DEG = 0.5;
@@ -175,12 +143,12 @@ function parsePlatform(value: unknown, fromMs: number, toMs: number): PlatformPa
 }
 
 /**
- * A body → the document, or `null` for anything that is not exactly schema 1. Strict on
+ * A body → the document, or `null` for anything that is not exactly the schema this build reads. Strict on
  * purpose: a half-understood prediction would be shown as a fact about the sky.
  */
 export function parsePassesDocument(value: unknown): PassesDoc | null {
   if (!isRecord(value)) return null;
-  if (value['schema_version'] !== 1 || value['predicted'] !== true) return null;
+  if (value['schema_version'] !== PASSES_SCHEMA_VERSION || value['predicted'] !== true) return null;
   if (value['elements_provider'] !== 'celestrak') return null;
   const { cell, point, computed_for, window } = value;
   if (typeof cell !== 'string' || !isInstant(computed_for)) return null;
@@ -209,7 +177,7 @@ export function parsePassesDocument(value: unknown): PassesDoc | null {
     return null;
   }
   return {
-    schema_version: 1,
+    schema_version: PASSES_SCHEMA_VERSION,
     cell,
     point: { lat: point['lat'], lon: point['lon'] },
     computed_for,

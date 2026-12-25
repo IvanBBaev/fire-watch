@@ -15,7 +15,7 @@ import { useLocation } from 'preact-iso';
 import type { MapCamera } from '../core/geo/viewport.js';
 import { scopePredicate } from '../core/filter/event-filter.js';
 import { ageCutoffMs } from '../core/time/age-filter.js';
-import { LIVE_HISTORY_URL_TEMPLATE, servesFixtures } from '../core/config.js';
+import { LIVE_HISTORY_URL_TEMPLATE, servesFixtures, showsTool } from '../core/config.js';
 import type { EffisOverlayDraw, MapController } from '../core/types.js';
 import { mapCornerAttribution } from './logic/credits.js';
 import { eventPath } from './logic/event-resolution.js';
@@ -57,6 +57,8 @@ import { useNow } from './use-now.js';
 export function MapPane({ selectedId }: { readonly selectedId: string | null }) {
   const { store, clock, config, messages, serverNow } = useApp();
   const { route } = useLocation();
+  // R5-UX-6: a link or an old choice may still name the sites while they are hidden.
+  const showSites = showsTool(config, 'protected_sites');
   const containerRef = useRef<HTMLDivElement>(null);
   const controllerRef = useRef<MapController | null>(null);
   // route() identity may change per render; the controller callback lives long.
@@ -159,7 +161,7 @@ export function MapPane({ selectedId }: { readonly selectedId: string | null }) 
         controller.setEffisOverlays(effisDrawRef.current());
         controller.setWindOverlay(windOverlayPayload.peek());
         controller.setStaticSources(staticSourcesDraw.peek());
-        controller.setProtectedSites(protectedSitesDraw.peek());
+        controller.setProtectedSites(showSites ? protectedSitesDraw.peek() : null);
         controller.setPassSwaths(swathDrawRef.current);
         controller.setLightning(lightningDrawRef.current);
         controller.setFireOutlines(fireOutlineDrawRef.current);
@@ -269,7 +271,7 @@ export function MapPane({ selectedId }: { readonly selectedId: string | null }) 
   useEffect(
     () =>
       effect(() => {
-        const sites = protectedSitesDraw.value;
+        const sites = showSites ? protectedSitesDraw.value : null;
         controllerRef.current?.setProtectedSites(sites);
       }),
     [],

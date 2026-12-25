@@ -18,7 +18,18 @@
  * document whose window is over draws nothing rather than yesterday's sky.
  */
 
-import { PASS_PLATFORM_LABELS, type ElementsState, type PassPlatformId } from './pass-metadata.js';
+import {
+  SWATHS_SCHEMA_VERSION,
+  type SwathFeature,
+  type SwathGeometry,
+  type SwathKind,
+  type SwathPart,
+  type SwathPlatformWire,
+  type SwathsDocument,
+  type WirePosition as Position,
+} from '@fire-watch/contracts';
+
+import { PASS_PLATFORM_LABELS, type PassPlatformId } from './pass-metadata.js';
 
 /**
  * "Where they will look": a blue outline, no fill — nothing has been seen there yet. Here,
@@ -32,47 +43,15 @@ export const PASS_RECENT_COLOR = '#7c3aed';
 /** Mirrors the server's `SWATH_RECENT_MS`: "where they looked" reaches back six hours. */
 export const SWATH_RECENT_MS = 6 * 3_600_000;
 
-export type SwathKind = 'recent' | 'next';
-export type SwathPart = 'swath' | 'track' | 'label';
+export type { SwathFeature, SwathGeometry, SwathKind, SwathPart };
 
-type Position = readonly [number, number];
+/** What the web reads of a platform row. */
+export type SwathPlatform = Pick<SwathPlatformWire, 'id' | 'elements' | 'elements_epoch'>;
 
-export type SwathGeometry =
-  | { readonly type: 'Polygon'; readonly coordinates: readonly (readonly Position[])[] }
-  | { readonly type: 'LineString'; readonly coordinates: readonly Position[] }
-  | { readonly type: 'Point'; readonly coordinates: Position };
-
-export interface SwathFeature {
-  readonly type: 'Feature';
-  readonly properties: {
-    readonly platform: PassPlatformId;
-    readonly instrument: 'viirs' | 'slstr';
-    readonly kind: SwathKind;
-    readonly part: SwathPart;
-    readonly start: string;
-    readonly mid: string;
-    readonly end: string;
-  };
-  readonly geometry: SwathGeometry;
-}
-
-export interface SwathPlatform {
-  readonly id: PassPlatformId;
-  readonly elements: ElementsState;
-  readonly elements_epoch: string | null;
-}
-
-/** The wire shape, as the route and the fixture spell it (only what the web reads). */
-export interface PassSwathsDoc {
-  readonly type: 'FeatureCollection';
-  readonly schema_version: 1;
-  readonly computed_for: string;
-  readonly window: { readonly from: string; readonly to: string };
-  readonly predicted: true;
-  readonly elements_provider: 'celestrak';
+/** The served document, less the members the web does not read. */
+export type PassSwathsDoc = Omit<SwathsDocument, 'bbox' | 'platforms'> & {
   readonly platforms: readonly SwathPlatform[];
-  readonly features: readonly SwathFeature[];
-}
+};
 
 // ── Validation ──────────────────────────────────────────────────────────────
 
@@ -161,13 +140,13 @@ function parseAll<T>(value: unknown, parse: (entry: unknown) => T | null): T[] |
 }
 
 /**
- * A body → the document, or `null` for anything that is not exactly schema 1. Strict on
+ * A body → the document, or `null` for anything that is not exactly the schema this build reads. Strict on
  * purpose, like `parsePassesDocument`: a half-understood prediction would be drawn as a
  * fact about the sky.
  */
 export function parsePassSwaths(value: unknown): PassSwathsDoc | null {
   if (!isRecord(value) || value['type'] !== 'FeatureCollection') return null;
-  if (value['schema_version'] !== 1 || value['predicted'] !== true) return null;
+  if (value['schema_version'] !== SWATHS_SCHEMA_VERSION || value['predicted'] !== true) return null;
   if (value['elements_provider'] !== 'celestrak') return null;
   const { computed_for, window } = value;
   if (!isInstant(computed_for)) return null;
@@ -177,7 +156,7 @@ export function parsePassSwaths(value: unknown): PassSwathsDoc | null {
   if (platforms === null || features === null) return null;
   return {
     type: 'FeatureCollection',
-    schema_version: 1,
+    schema_version: SWATHS_SCHEMA_VERSION,
     computed_for,
     window: { from: window['from'], to: window['to'] },
     predicted: true,

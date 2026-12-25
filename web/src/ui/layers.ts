@@ -65,17 +65,18 @@ export const OVERLAY_REFETCH_AFTER_MS = 15 * 60 * 1000;
 
 /**
  * The FWI legend: EFFIS's own six danger classes for `mf010.fwi`, with the colours its
- * PNG paints them in (read off the live layer legend, 2026-09-28). The legend repeats the
- * provider's palette on purpose — a recoloured legend would describe a raster we do not
- * draw. `upper` is the class's exclusive FWI ceiling; `null` for the open top class.
+ * PNG paints them in (read off the live layer legend, 2026-09-28) after the map mutes them:
+ * the raster is drawn at `EFFIS_FWI_SATURATION` (`map/effis-overlays.ts`) so that "very high"
+ * and "extreme" leave the red band fire owns, and these are the same six colours put through
+ * the same step. `effis-overlays.test.ts` holds the two together. `upper` is the class's exclusive FWI ceiling; `null` for the open top class.
  */
 export const FWI_CLASSES = [
-  { color: '#9cffc0', upper: 11.2 },
-  { color: '#cde24e', upper: 21.3 },
-  { color: '#e6ac00', upper: 38.0 },
-  { color: '#d97010', upper: 50.0 },
-  { color: '#ad060e', upper: 70.0 },
-  { color: '#3a0015', upper: null },
+  { color: '#b9dcc6', upper: 11.2 },
+  { color: '#b6bd8a', upper: 21.3 },
+  { color: '#a89357', upper: 38.0 },
+  { color: '#977250', upper: 50.0 },
+  { color: '#662c2f', upper: 70.0 },
+  { color: '#251118', upper: null },
 ] as const;
 
 /**
@@ -111,7 +112,19 @@ export function expectedFwiDate(todayIso: string, day: FwiForecastDay): string |
 export function parseOverlayParam(raw: string | null): readonly OverlayId[] | null {
   if (raw === null) return null;
   const tokens = new Set(raw.split(',').map((token) => token.trim()));
-  return OVERLAY_IDS.filter((id) => tokens.has(id));
+  return OVERLAY_IDS.filter((id) => tokens.has(id) && !hiddenOverlays.has(id));
+}
+
+/** Overlays the launch list keeps off (R5-UX-6): never listed, drawn or taken from a link. */
+let hiddenOverlays: ReadonlySet<OverlayId> = new Set();
+
+/**
+ * Applied once at boot, before the map mounts. A choice remembered from a time the overlay
+ * was shown stays in storage until the reader next changes a layer, but is not on screen.
+ */
+export function hideOverlays(ids: readonly OverlayId[]): void {
+  hiddenOverlays = new Set(ids);
+  chosenOverlays.value = chosenOverlays.peek().filter((id) => !hiddenOverlays.has(id));
 }
 
 /** The canonical spelling of a choice; `''` for none. */
@@ -628,6 +641,7 @@ export function startOverlaySync(deps: OverlayLoaderDeps): () => void {
 export function resetOverlaysForTest(): void {
   for (const controller of activeReads.values()) controller.abort();
   activeReads.clear();
+  hiddenOverlays = new Set();
   chosenOverlays.value = [];
   overlayStatus.value = {
     fwi: IDLE,

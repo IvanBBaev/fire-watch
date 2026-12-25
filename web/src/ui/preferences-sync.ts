@@ -39,7 +39,7 @@ import { readFragmentMember } from '../core/url-fragment.js';
 import { ageWindow } from './age-window.js';
 import { authSession } from './auth.js';
 import type { OverlayId } from './layers.js';
-import { chosenOverlays, OVERLAY_IDS } from './layers.js';
+import { chosenOverlays, OVERLAY_IDS, parseOverlayParam } from './layers.js';
 import { newSignalSound } from './new-signals.js';
 import { protectedSitesChosen, setProtectedSitesChosen } from './protected-sites.js';
 import { setStaticSourcesChosen, staticSourcesChosen } from './static-sources.js';
@@ -154,8 +154,11 @@ function applyField(
   switch (field) {
     case 'overlays': {
       const ids = parseOverlays((next.overlays ?? []).join(',')) ?? [];
-      writeStorage(KEYS.overlays, ids.join(','));
-      if (!linkStated) chosenOverlays.value = ids;
+      // Storage keeps the account's whole list; the screen leaves out what the launch list
+      // hides, as it does for a link and a remembered choice (R5-UX-6).
+      const stored = ids.join(',');
+      writeStorage(KEYS.overlays, stored);
+      if (!linkStated) chosenOverlays.value = parseOverlayParam(stored) ?? [];
       return;
     }
     case 'static_sources': {

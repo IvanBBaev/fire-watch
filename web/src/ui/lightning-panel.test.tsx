@@ -67,7 +67,7 @@ function services(messages: Messages, serverNow = NOW): AppServices {
     } as unknown as FireEventStore,
     clock,
     serverNow: () => serverNow,
-    config: DEFAULT_CONFIG,
+    config: { ...DEFAULT_CONFIG, launchTools: ['lightning'] },
     geolocator: { locate: () => Promise.reject(new Error('not asked')) },
     locale: messages === bg ? 'bg' : 'en',
     messages,

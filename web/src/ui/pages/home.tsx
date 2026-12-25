@@ -33,6 +33,7 @@ export function HomePage() {
 
   return (
     <div class="home-list" aria-label={messages.nav.list} aria-live="polite">
+      <h1 class="visually-hidden">{messages.nav.homeHeading}</h1>
       <EventList inViewOnly={inViewOnly} onToggleInViewOnly={setInViewOnly} />
       {/* The standing answer to "which areas do you watch?" — stated where the list can
           be read as a complete picture of a region, because it is not one. */}

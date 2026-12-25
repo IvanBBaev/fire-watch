@@ -115,13 +115,7 @@ describe('BeforeAfter', () => {
   it('draws GIBS true-colour tiles of both days, sending no referrer', async () => {
     const urls = tileUrls(await render(CLOSED));
     expect(urls.length).toBeGreaterThan(0);
-    expect(
-      urls.every((url) =>
-        url.startsWith(
-          'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/',
-        ),
-      ),
-    ).toBe(true);
+    expect(urls.every((url) => url.startsWith('/overlays/gibs/true-color/'))).toBe(true);
     expect(urls.some((url) => url.includes('/2026-08-02/'))).toBe(true);
     expect(urls.some((url) => url.includes('/2026-08-07/'))).toBe(true);
     const html = await render(CLOSED);

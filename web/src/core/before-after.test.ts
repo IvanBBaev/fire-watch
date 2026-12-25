@@ -211,11 +211,9 @@ describe('comparisonTiles', () => {
 });
 
 describe('gibsTileUrl', () => {
-  it('builds the keyless WMTS REST URL: day, then z/row/col', () => {
-    expect(gibsTileUrl('2026-08-07', { z: 9, x: 292, y: 189 })).toBe(
-      'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/' +
-        'VIIRS_SNPP_CorrectedReflectance_TrueColor/default/2026-08-07/' +
-        'GoogleMapsCompatible_Level9/9/189/292.jpg',
+  it('names our own relay, never NASA: day, then row and column', () => {
+    expect(gibsTileUrl('2026-08-07', { x: 292, y: 189 })).toBe(
+      '/overlays/gibs/true-color/2026-08-07/189/292.jpg',
     );
   });
 });

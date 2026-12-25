@@ -11,7 +11,6 @@ import { resolveEvent } from '../../core/store/index.js';
 import { FreshnessChip, pickBanner } from '../status/index.js';
 import { EventDetails, EventIdentity } from '../event/event-details.js';
 import { detectionsUrl, useDetectionSummary } from '../event/use-detection-summary.js';
-import { DownloadMenu } from '../export/download-menu.js';
 import { eventPageState, eventPath, redirectTargetFor } from '../logic/event-resolution.js';
 import { lifecycleLine } from '../logic/lifecycle-line.js';
 import { placeName } from '../logic/place.js';
@@ -20,9 +19,11 @@ import { shareMetaFor } from '../share/share-meta.js';
 import { useApp } from '../context.js';
 import { useNow } from '../use-now.js';
 import { useStoreState } from '../use-store.js';
+import { useTool } from '../use-tool.js';
 
 export function EventPage() {
   const { store, serverNow, messages, locale, config } = useApp();
+  const download = useTool('export', () => import('../export/download-menu.js'));
   const state = useStoreState(store);
   const nowMs = useNow(serverNow);
   const { route } = useLocation();
@@ -81,6 +82,7 @@ export function EventPage() {
     const loading = pageState === 'loading';
     return (
       <article class="page event-page" data-state={pageState} aria-busy={loading}>
+        <h1 class="visually-hidden">{messages.nav.homeHeading}</h1>
         {/* A status region, so the switch from "loading" to the answer is announced. */}
         <p class="key-fact" role="status">
           {loading
@@ -179,14 +181,16 @@ export function EventPage() {
           {messages.shareCard.share}
         </button>
       </p>
-      <DownloadMenu
-        label={messages.dataExport.downloadDetections}
-        request={() => ({
-          kind: 'detections',
-          event,
-          url: detectionsUrl(config.detectionsUrlTemplate, event.id),
-        })}
-      />
+      {download && (
+        <download.DownloadMenu
+          label={messages.dataExport.downloadDetections}
+          request={() => ({
+            kind: 'detections',
+            event,
+            url: detectionsUrl(config.detectionsUrlTemplate, event.id),
+          })}
+        />
+      )}
       {/* The short disclaimer layer at the moment of reliance (07 §5.6.3, 09 §3.4), linked to
           the full layer on the privacy page (TASKS I5). */}
       <footer class="panel-footer">

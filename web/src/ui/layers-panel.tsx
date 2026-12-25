@@ -13,7 +13,7 @@
 import { signal } from '@preact/signals';
 import type { ComponentType } from 'preact';
 
-import { servesFixtures } from '../core/config.js';
+import { servesFixtures, showsTool } from '../core/config.js';
 
 import {
   formatDateSofia,
@@ -258,7 +258,7 @@ function ViirsQuietNote() {
 
 export function LayersPanel() {
   const { messages, locale, clock, serverNow, config } = useApp();
-  const showPasses = servesFixtures(config);
+  const showPasses = servesFixtures(config) && showsTool(config, 'passes');
   const open = layersPanelOpen.value;
   const chosen = chosenOverlays.value;
   const statuses = overlayStatus.value;
@@ -278,6 +278,7 @@ export function LayersPanel() {
         <legend class="layers-group-title">{messages.layers.overlaysTitle}</legend>
         {OVERLAY_IDS.map((id) => {
           if (id === 'swaths' && !showPasses) return null;
+          if (id === 'lightning' && !showsTool(config, 'lightning')) return null;
           const paused =
             playbackActive.value && (id === 'outlines' || id === 'lightning' || id === 'swaths');
           const on = !paused && chosen.includes(id);
@@ -316,7 +317,7 @@ export function LayersPanel() {
           );
         })}
         <StaticSourcesOption />
-        <ProtectedSitesOption />
+        {showsTool(config, 'protected_sites') ? <ProtectedSitesOption /> : null}
       </fieldset>
       {effisChosen.value ? <p class="layers-credit">{effisCreditText(clock, messages)}</p> : null}
       {/* V2-B1: a forecast day ahead is GWIS's raster, relayed — its credit while shown. */}

@@ -119,6 +119,9 @@ export const LAZY_ROLES: readonly { readonly role: LazyRole; readonly src: RegEx
   { role: 'page', src: /^src\/ui\/meteoalarm-view\.tsx$/ },
   // V2-D3: the measure panel and its maths, loaded when a reader first opens the tool.
   { role: 'page', src: /^src\/ui\/measure-panel\.tsx$/ },
+  // R5-UX-6: tools hidden at launch, fetched only when the server's client-config lists them.
+  { role: 'page', src: /^src\/ui\/measure-control\.tsx$/ },
+  { role: 'action', src: /^src\/ui\/export\/download-menu\.tsx$/ },
   // V2-D3: the measure drawing's map layers, fetched by the map chunk when the tool opens.
   { role: 'page', src: /^src\/map\/measure-layer\.ts$/ },
   // The opt-in overlays' map layers — satellite swaths (F15), lightning (F18) and estimated

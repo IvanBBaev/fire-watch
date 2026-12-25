@@ -18,46 +18,18 @@
  * basemap, so no casing is needed.
  */
 
-export interface FireOutlineProperties {
-  readonly event_id: string;
-  readonly area_ha: number;
-  readonly area_low_ha: number;
-  readonly area_high_ha: number;
-  readonly edge_uncertainty_km: number;
-  readonly footprints: number;
-  readonly last_detection_at: string;
-}
+import {
+  FIRE_OUTLINE_OVERLAY_SCHEMA_VERSION,
+  type FireOutlineFeature,
+  type FireOutlineOverlayDocument,
+  type FireOutlineProperties,
+  type WireAttribution,
+  type WirePosition,
+} from '@fire-watch/contracts';
 
-export type OutlinePosition = readonly [number, number];
-
-export interface FireOutlineFeature {
-  readonly type: 'Feature';
-  readonly id: string;
-  readonly geometry: {
-    readonly type: 'MultiPolygon';
-    readonly coordinates: readonly (readonly (readonly OutlinePosition[])[])[];
-  };
-  readonly properties: FireOutlineProperties;
-}
-
-export interface FireOutlineAttribution {
-  readonly id: string;
-  readonly source: string;
-  readonly text: string;
-  readonly href?: string;
-}
-
-/** The wire shape, as the route and the fixture spell it. */
-export interface FireOutlineOverlayBody {
-  readonly type: 'FeatureCollection';
-  readonly schema_version: 1;
-  readonly kind: 'estimated_outline';
-  readonly params_version: string;
-  readonly computed_at: string;
-  readonly truncated: boolean;
-  readonly features: readonly FireOutlineFeature[];
-  readonly attribution: readonly FireOutlineAttribution[];
-}
+export type { FireOutlineFeature, FireOutlineProperties };
+export type OutlinePosition = WirePosition;
+export type FireOutlineOverlayBody = FireOutlineOverlayDocument;
 
 /** The violet edge and its faint fill — outside the band fire owns (CI-14). */
 export const FIRE_OUTLINE_COLOR = '#a855f7';
@@ -136,7 +108,7 @@ function isFeature(value: unknown): value is FireOutlineFeature {
 }
 
 /** The map's credit is rendered from the contracts registry, so only the shape is checked. */
-function isAttribution(value: unknown): value is FireOutlineAttribution {
+function isAttribution(value: unknown): value is WireAttribution {
   return typeof (value as { id?: unknown } | null)?.id === 'string';
 }
 
@@ -149,7 +121,11 @@ export function parseFireOutlineOverlay(value: unknown): FireOutlineOverlayBody 
   if (typeof value !== 'object' || value === null) return null;
   const body = value as Record<string, unknown>;
   if (body['type'] !== 'FeatureCollection') return null;
-  if (body['schema_version'] !== 1 || body['kind'] !== 'estimated_outline') return null;
+  if (
+    body['schema_version'] !== FIRE_OUTLINE_OVERLAY_SCHEMA_VERSION ||
+    body['kind'] !== 'estimated_outline'
+  )
+    return null;
   if (typeof body['params_version'] !== 'string' || !isInstant(body['computed_at'])) return null;
   if (typeof body['truncated'] !== 'boolean') return null;
   const features = body['features'];

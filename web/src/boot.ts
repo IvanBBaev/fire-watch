@@ -22,6 +22,7 @@ import {
   readDataSource,
   readLocalTiles,
   withDataSource,
+  showsTool,
   withLocalTiles,
 } from './core/config.js';
 import {
@@ -39,6 +40,7 @@ import { readSnapshot, saveSnapshot } from './sw/snapshot.js';
 import { App } from './ui/app.js';
 import { deferredAuthClient, holdSignInToken, setAuthClient } from './ui/auth.js';
 import { setImageryHandles } from './ui/imagery.js';
+import { hideOverlays } from './ui/layers.js';
 import { newSignalSound, startNewSignals } from './ui/new-signals.js';
 import { readStorage } from './ui/storage.js';
 import { initTheme } from './ui/theme.js';
@@ -90,6 +92,10 @@ async function boot(): Promise<void> {
   ]);
 
   const { config } = bootConfig;
+  hideOverlays([
+    ...(showsTool(config, 'passes') ? [] : (['swaths'] as const)),
+    ...(showsTool(config, 'lightning') ? [] : (['lightning'] as const)),
+  ]);
   const store = createFireEventStore({ serverNow: serverTime.serverNow });
   const polling = createPollingFeed({
     config,

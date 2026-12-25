@@ -72,7 +72,7 @@ function services(messages: Messages, nowMs: number): AppServices {
     } as unknown as FireEventStore,
     clock: { epochNow: () => nowMs, monotonicNow: () => 0 },
     serverNow: () => nowMs,
-    config: DEFAULT_CONFIG,
+    config: { ...DEFAULT_CONFIG, launchTools: ['passes'] },
     geolocator: { locate: () => Promise.reject(new Error('not asked')) },
     locale: messages === bg ? 'bg' : 'en',
     messages,

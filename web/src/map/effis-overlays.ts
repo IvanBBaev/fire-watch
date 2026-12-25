@@ -64,6 +64,13 @@ export const EFFIS_FWI_CORNERS: readonly [
 
 /** Translucent enough that the basemap's roads and towns still read through it. */
 export const EFFIS_FWI_OPACITY = 0.55;
+/**
+ * How far the provider's palette is muted (R5-UX-8). EFFIS paints "very high" orange and
+ * "extreme" red, the colours this map keeps for fire (CI-14). At -0.65 every class falls
+ * under the gate's chroma floor while the pale-to-dark order stays readable. The legend's
+ * swatches (`FWI_CLASSES`, `ui/layers.ts`) carry the same step.
+ */
+export const EFFIS_FWI_SATURATION = -0.65;
 
 /** Violet, well outside fire's red–orange band (CI-14). */
 export const EFFIS_BA_FILL_COLOR = '#7b4bb3';
@@ -119,7 +126,11 @@ function applyFwi(host: LayerHost, url: string | null, fresh: boolean) {
       id: EFFIS_FWI_LAYER_ID,
       type: 'raster',
       source: EFFIS_FWI_SOURCE_ID,
-      paint: { 'raster-opacity': EFFIS_FWI_OPACITY, 'raster-fade-duration': 0 },
+      paint: {
+        'raster-opacity': EFFIS_FWI_OPACITY,
+        'raster-saturation': EFFIS_FWI_SATURATION,
+        'raster-fade-duration': 0,
+      },
     };
     host.addLayer(layer, below(host, EFFIS_FWI_LAYER_ID));
   }

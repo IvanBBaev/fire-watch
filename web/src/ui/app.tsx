@@ -125,6 +125,24 @@ function Shell({ services }: { readonly services: AppServices }) {
 
   return (
     <div class="shell">
+      {/* R5-UX-10: first stop. Focus moves by script because a real fragment would replace
+          the camera, filters and overlays the URL carries. */}
+      <a
+        class="skip-link"
+        href="#main"
+        onClick={(event) => {
+          event.preventDefault();
+          setPanelOpen(true);
+          const target =
+            document.querySelector<HTMLElement>('.event-list') ??
+            document.querySelector<HTMLElement>('.side-panel-body');
+          if (target === null) return;
+          target.tabIndex = -1;
+          target.focus();
+        }}
+      >
+        {messages.nav.skipToContent}
+      </a>
       <header class="shell-header">
         <a href="/" class="brand">
           {messages.appTitle}
@@ -144,7 +162,7 @@ function Shell({ services }: { readonly services: AppServices }) {
       {/* The one degraded-state slot — two simultaneous banners is a regression. */}
       <BannerSlot state={state} serverNowMs={nowMs} messages={messages} locale={locale} />
       {withMap && <PlaybackStrip snapshotAt={state.lastSnapshotAt} />}
-      <main class={`shell-main${withMap ? ' with-map' : ''}`}>
+      <main id="main" class={`shell-main${withMap ? ' with-map' : ''}`}>
         {withMap && (
           <div class="map-pane-wrap">
             <MapPane selectedId={selectedId} />

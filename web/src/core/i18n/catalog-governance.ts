@@ -190,6 +190,8 @@ export const CATALOG_GOVERNANCE = {
   'nav.settings': { governance: 'own-voice', reason: 'chrome' },
   'nav.about': { governance: 'own-voice', reason: 'chrome' },
   'nav.credits': { governance: 'own-voice', reason: 'chrome' },
+  'nav.skipToContent': { governance: 'own-voice', reason: 'chrome' },
+  'nav.homeHeading': { governance: 'own-voice', reason: 'chrome' },
 
   // The tier vocabulary (§1 Score buckets) is a name for a score band, not a claim about
   // the fire; the claim §2 does make lives in `unverifiedNote` directly below.

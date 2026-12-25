@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { DEFAULT_CONFIG } from '../config.js';
+import type { LaunchTool } from '@fire-watch/contracts';
+
+import { DEFAULT_CONFIG, showsTool } from '../config.js';
 import { applyClientConfig, fetchClientConfig, parseClientConfig } from './client-config.js';
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -55,6 +57,16 @@ describe('parseClientConfig', () => {
   it('accepts an explicit null static url (no T2 copy) and ignores an empty string', () => {
     expect(parseClientConfig({ static_snapshot_url: null })).toEqual({ staticSnapshotUrl: null });
     expect(parseClientConfig({ static_snapshot_url: '' })).toEqual({});
+  });
+
+  it('reads the tools to show, and shows none without a readable list (R5-UX-6)', () => {
+    const shown = (body: unknown, tool: LaunchTool) =>
+      showsTool(applyClientConfig(DEFAULT_CONFIG, parseClientConfig(body)), tool);
+    expect(shown({ launch_tools: ['measure', 'later'] }, 'measure')).toBe(true);
+    expect(shown({ launch_tools: ['measure', 'later'] }, 'export')).toBe(false);
+    for (const body of [{}, null, { launch_tools: 'measure' }, { launch_tools: null }]) {
+      expect(shown(body, 'measure')).toBe(false);
+    }
   });
 });
 

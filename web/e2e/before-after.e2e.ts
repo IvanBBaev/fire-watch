@@ -1,13 +1,14 @@
 /**
  * CI-7 for V2-E2: the before/after comparison on the event page of `fw-2026-q7f3d`. The page
- * loads with no request to NASA and no GIBS credit; opening the comparison draws the GIBS
+ * loads with no imagery request and no GIBS credit; opening the comparison draws the GIBS
  * tiles of the day before the first detection and of the newest available day (the event
  * is still active), shows the registry credit (CI-13), and the divider moves with the arrow
  * keys. Closing it removes the credit and hands focus back to the button that opened it.
  *
- * The network is never reached: every GIBS tile URL the panel can ask for in the scenario's
- * window is rewritten to a local stub that answers with a grey PNG, and any other NASA
- * request would be refused by the harness and recorded in `page.blocked`.
+ * The network is never reached: every relay URL the panel can ask for in the scenario's window
+ * is rewritten to a local stub that answers with a grey PNG. The browser itself never asks
+ * NASA for anything (R5-SEC-8): such a request would be refused by the harness and recorded
+ * in `page.blocked`, which each test checks.
  *
  * Scenario time is pinned to the fixture snapshot's `generated_at` (2026-08-09T09:58Z), for
  * the page and the origin alike, so the dates are fixed: before = 2026-08-06, and after =
@@ -23,7 +24,6 @@ import type { Browser } from 'puppeteer-core';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { addDays, comparisonTiles, gibsTileUrl } from '../src/core/before-after.js';
-import type { UtcDay } from '../src/core/before-after.js';
 import { formatDateSofia } from '../src/core/i18n/format.js';
 import { LOCALE_STORAGE_KEY } from '../src/core/i18n/locale.js';
 import EN from '../src/core/i18n/en.js';
@@ -113,20 +113,21 @@ afterEach(async () => {
 /** Every GIBS URL the panel can ask for around the event, mapped onto the stub. */
 function gibsRewrite(
   stub: TileStub,
+  appOrigin: string,
   lon: number,
   lat: number,
-): { rewrite: Record<string, string>; urlOf: (day: UtcDay) => string[] } {
+): Record<string, string> {
   // The view is at most 800 × 300 CSS px; a wider margin costs nothing.
   const tiles = comparisonTiles(lon, lat, 600, 300);
   const rewrite: Record<string, string> = {};
   for (let i = 0; i < STUB_DAYS; i += 1) {
     const day = addDays(FIRST_STUB_DAY, i);
     for (const tile of tiles) {
-      rewrite[gibsTileUrl(day, tile)] =
+      rewrite[`${appOrigin}${gibsTileUrl(day, tile)}`] =
         `${stub.baseUrl}/tile/${day}/${String(tile.z)}/${String(tile.y)}/${String(tile.x)}.png`;
     }
   }
-  return { rewrite, urlOf: (day) => tiles.map((tile) => gibsTileUrl(day, tile)) };
+  return rewrite;
 }
 
 async function openEventPage(
@@ -153,7 +154,7 @@ async function openEventPage(
     warpClock: true,
     initialClockOffsetMs: offsetMs,
     extraOrigins: [stub.baseUrl],
-    rewrite: gibsRewrite(stub, lon, lat).rewrite,
+    rewrite: gibsRewrite(stub, origin.baseUrl, lon, lat),
   });
   cleanups.push(() => page.close());
   await page.page.goto(`${origin.baseUrl}/event/${EVENT_ID}`, { waitUntil: 'load' });
@@ -166,6 +167,7 @@ function expectQuietPage(page: InstrumentedPage): void {
     page.consoleErrors.filter((text) => !EXPECTED_CONSOLE_ERRORS.some((re) => re.test(text))),
   ).toEqual([]);
   expect(page.pageErrors).toEqual([]);
+  expect(page.blocked.filter((url) => url.includes('nasa.gov'))).toEqual([]);
 }
 
 const day = (utcDay: string): string => formatDateSofia(`${utcDay}T12:00:00Z`, 'en');
@@ -249,7 +251,7 @@ describe('CI-7 before/after comparison (V2-E2)', () => {
         ),
       { timeoutMs: 10_000, what: 'both days of tiles requested' },
     );
-    expect(page.blocked.filter((url) => url.includes('gibs.earthdata.nasa.gov'))).toEqual([]);
+    expect(page.blocked.filter((url) => url.includes('nasa.gov'))).toEqual([]);
     expect(await tab.$$('.before-after [role="status"]')).toHaveLength(0);
 
     // The divider: a native range input, so the arrow keys move it.

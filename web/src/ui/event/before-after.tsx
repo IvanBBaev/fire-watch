@@ -9,8 +9,8 @@
  * daily mosaic is often under cloud or smoke, so either date can be stepped a day at a
  * time (`core/before-after.ts`), and the note says nothing checks for cloud.
  *
- * The tiles come straight from NASA (keyless, no referrer), so opening the panel is what
- * makes the reader's browser contact GIBS — never the page load. The credit line is drawn
+ * The tiles come from our own API, which relays them from NASA, and only once the panel is
+ * open — never on page load. The credit line is drawn
  * from the registry for the `imagery-compare` surface and exists only while the panel does
  * (CI-13).
  *

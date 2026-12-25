@@ -38,6 +38,10 @@ export interface Messages extends FragmentMessages {
     readonly settings: string;
     readonly about: string;
     readonly credits: string;
+    /** First focus stop on every page (R5-UX-10). */
+    readonly skipToContent: string;
+    /** The home page's visually hidden `<h1>`. */
+    readonly homeHeading: string;
   };
 
   /** "SATELLITE-DETECTED" prefix shown with the tier label on event surfaces. */

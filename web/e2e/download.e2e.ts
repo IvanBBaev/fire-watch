@@ -19,6 +19,7 @@ it('re-enables download formats after a stalled response and saves only the retr
     distDir: fileURLToPath(new URL('../dist/', import.meta.url)),
     fixture: await loadFixtureSnapshot(),
     advertiseStaticCopy: false,
+    launchTools: ['export'],
     staleByMs: 0,
   });
   onTestFinished(() => origin.close());

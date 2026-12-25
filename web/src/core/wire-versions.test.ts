@@ -1,0 +1,38 @@
+import {
+  CEMS_OVERLAY_SCHEMA_VERSION,
+  EVENT_DETECTIONS_SCHEMA_VERSION,
+  EVENT_LIGHTNING_CONTEXT_SCHEMA_VERSION,
+  FIRE_OUTLINE_OVERLAY_SCHEMA_VERSION,
+  FWI_FORECAST_SCHEMA_VERSION,
+  HISTORY_SCHEMA_VERSION,
+  LIGHTNING_OVERLAY_SCHEMA_VERSION,
+  METEOALARM_OVERLAY_SCHEMA_VERSION,
+  OUTLINE_SERIES_SCHEMA_VERSION,
+  PASSES_SCHEMA_VERSION,
+  SNAPSHOT_SCHEMA_VERSION,
+  SWATHS_SCHEMA_VERSION,
+  WIND_OVERLAY_SCHEMA_VERSION,
+} from '@fire-watch/contracts';
+import { describe, expect, it } from 'vitest';
+
+import { PARSED_WIRE_VERSIONS } from './wire-versions.js';
+
+describe('wire versions', () => {
+  it('are the ones the parsers were written for', () => {
+    expect({
+      cemsOverlay: CEMS_OVERLAY_SCHEMA_VERSION,
+      eventDetections: EVENT_DETECTIONS_SCHEMA_VERSION,
+      eventLightningContext: EVENT_LIGHTNING_CONTEXT_SCHEMA_VERSION,
+      fireOutlineOverlay: FIRE_OUTLINE_OVERLAY_SCHEMA_VERSION,
+      fwiForecast: FWI_FORECAST_SCHEMA_VERSION,
+      history: HISTORY_SCHEMA_VERSION,
+      lightningOverlay: LIGHTNING_OVERLAY_SCHEMA_VERSION,
+      meteoalarmOverlay: METEOALARM_OVERLAY_SCHEMA_VERSION,
+      outlineSeries: OUTLINE_SERIES_SCHEMA_VERSION,
+      passes: PASSES_SCHEMA_VERSION,
+      snapshot: SNAPSHOT_SCHEMA_VERSION,
+      swaths: SWATHS_SCHEMA_VERSION,
+      windOverlay: WIND_OVERLAY_SCHEMA_VERSION,
+    }).toEqual(PARSED_WIRE_VERSIONS);
+  });
+});

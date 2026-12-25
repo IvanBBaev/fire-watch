@@ -3,7 +3,8 @@ import type { StyleSpecification } from '@maplibre/maplibre-gl-style-spec';
 import type { AddLayerObject, SourceSpecification } from 'maplibre-gl';
 import { describe, expect, it } from 'vitest';
 
-import { parseColor, toOklch } from '../core/color/color.js';
+import { formatHex, parseColor, toOklch } from '../core/color/color.js';
+import { FWI_CLASSES } from '../ui/layers.js';
 import {
   EFFIS_BA_FILL_COLOR,
   EFFIS_BA_FILL_LAYER_ID,
@@ -11,12 +12,14 @@ import {
   EFFIS_BA_LINE_LAYER_ID,
   EFFIS_BA_SOURCE_ID,
   EFFIS_FWI_LAYER_ID,
+  EFFIS_FWI_SATURATION,
   EFFIS_FWI_SOURCE_ID,
   EFFIS_OVERLAY_LAYER_IDS,
   type EffisOverlayState,
   NO_EFFIS_OVERLAYS,
   applyEffisOverlays,
 } from './effis-overlays.js';
+import { parseHexColor } from './hatch.js';
 import { IMAGERY_LAYER_ID, type ImageryLayerHost, applyImageryLayer } from './imagery-layer.js';
 import { FIRE_LAYER_IDS } from './layer-registry.js';
 import { isFireHue } from './style-colors.js';
@@ -179,6 +182,26 @@ describe('applyEffisOverlays', () => {
       layers: host.layers.map((id) => host.specs.get(id)),
     } as unknown as StyleSpecification;
     expect(validateStyleMin(style)).toEqual([]);
+  });
+
+  it('keeps the FWI legend equal to the muted raster, and out of the band fire owns (R5-UX-8)', () => {
+    // EFFIS's own six colours for `mf010.fwi`, read off the live legend 2026-09-28.
+    const provider = ['#9cffc0', '#cde24e', '#e6ac00', '#d97010', '#ad060e', '#3a0015'];
+    // MapLibre's raster shader: each channel moves toward the mean of the three.
+    const muted = provider.map((hex) => {
+      const [r, g, b] = parseHexColor(hex);
+      const mean = (r + g + b) / 3;
+      const mix = (channel: number) =>
+        Math.floor(channel - (mean - channel) * EFFIS_FWI_SATURATION + 0.5);
+      return `#${[r, g, b].map((c) => mix(c).toString(16).padStart(2, '0')).join('')}`;
+    });
+    expect(FWI_CLASSES.map(({ color }) => color)).toEqual(muted);
+    for (const { color } of FWI_CLASSES) {
+      const parsed = parseColor(color);
+      expect(isFireHue(parsed), formatHex(parsed)).toBe(false);
+    }
+    const lightness = FWI_CLASSES.map(({ color }) => toOklch(parseColor(color)).l);
+    expect(lightness).toEqual([...lightness].sort((a, b) => b - a));
   });
 
   it('paints the burnt areas outside the band fire owns (CI-14)', () => {

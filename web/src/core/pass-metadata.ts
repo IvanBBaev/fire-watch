@@ -1,8 +1,11 @@
 /** Platform labels and cloud attribution shared by the map, credits and satellite panel. */
 
-export type PassPlatformId = 'snpp' | 'noaa20' | 'noaa21' | 's3a' | 's3b';
+import type { ElementsState, PassesCloudWire, PassPlatformId } from '@fire-watch/contracts';
 
-export type ElementsState = 'current' | 'stale' | 'missing';
+export type { ElementsState, PassPlatformId };
+
+/** The document-level description of what `cloud_forecast_pct` is. */
+export type PassesCloud = PassesCloudWire;
 
 /**
  * Platform and instrument names are proper nouns, not catalog copy: they read the same in
@@ -15,19 +18,6 @@ export const PASS_PLATFORM_LABELS: Readonly<Record<PassPlatformId, string>> = {
   s3a: 'Sentinel-3A · SLSTR',
   s3b: 'Sentinel-3B · SLSTR',
 };
-
-/** The document-level description of what `cloud_forecast_pct` is. */
-export interface PassesCloud {
-  readonly kind: 'forecast';
-  readonly provider: 'ecmwf-open-data';
-  readonly model: 'ifs';
-  readonly param: 'tcc';
-  readonly at: 'culmination';
-  readonly method: 'linear_in_time';
-  readonly runs: readonly string[];
-  readonly available_at: string;
-  readonly cloud_cover_version: string;
-}
 
 /**
  * Whether the document shows any forecast cloud: a block that names at least one run. A

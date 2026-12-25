@@ -24,10 +24,11 @@ import { useApp } from './context.js';
 import { LayersPanelHost, LayersToggle } from './layers-toggle.js';
 import { HOME_CAMERA } from './map-camera.js';
 import { PlaybackPanel, PlaybackToggle } from './playback-panel.js';
-import { MeasurePanelHost, MeasureToggle } from './measure-control.js';
+import { useTool } from './use-tool.js';
 
 export function MapControls({ onMove }: { readonly onMove: (camera: MapCamera) => void }) {
   const { messages, geolocator } = useApp();
+  const measure = useTool('measure', () => import('./measure-control.js'));
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -127,12 +128,12 @@ export function MapControls({ onMove }: { readonly onMove: (camera: MapCamera) =
         <LayersToggle />
         {/* Fourth: the replay (V2-A1) comes after every existing control. */}
         <PlaybackToggle />
-        {/* Fifth: the measure tool (V2-D3), after the replay. */}
-        <MeasureToggle />
+        {/* Fifth, and hidden at launch (R5-UX-6): the measure tool (V2-D3). */}
+        {measure && <measure.MeasureToggle />}
       </div>
       <LayersPanelHost />
       <PlaybackPanel />
-      <MeasurePanelHost />
+      {measure && <measure.MeasurePanelHost />}
       {/* Always rendered so a screen reader announces into an existing region. */}
       <p class="map-controls-status" role="status" aria-live="polite">
         {status}

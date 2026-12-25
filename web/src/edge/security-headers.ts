@@ -14,9 +14,10 @@
  *     has no inline script or style, and the app never sets a `style` attribute or evaluates
  *     a string.
  *   * `img-src 'self' data: blob: …` — `blob:` for the images the client decodes itself
- *     (`URL.createObjectURL`); the basemap and GIBS hosts for tiles and satellite imagery.
+ *     (`URL.createObjectURL`); the basemap host for tiles. Satellite imagery is relayed by
+ *     the API and so same-origin (R5-SEC-8).
  *   * `connect-src 'self' …` — the API is same-origin; the basemap host serves the style,
- *     tiles, glyphs and sprites MapLibre fetches; GIBS the before/after imagery.
+ *     tiles, glyphs and sprites MapLibre fetches.
  *   * `worker-src 'self'` — the MapLibre worker is served from this origin
  *     (`maplibreSharedModule`), never from a `blob:` URL.
  *   * `frame-ancestors 'self'`, `base-uri 'none'`, `form-action 'self'`, `object-src 'none'`
@@ -37,13 +38,11 @@
 
 /** Where the basemap style, tiles, glyphs and sprites live (`DEFAULT_CONFIG.basemapStyleUrl`). */
 const BASEMAP_ORIGIN = 'https://tiles.openfreemap.org';
-/** NASA GIBS, the before/after satellite imagery (`core/before-after.ts`). */
-const GIBS_ORIGIN = 'https://gibs.earthdata.nasa.gov';
 
 export const WEB_CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  `img-src 'self' data: blob: ${BASEMAP_ORIGIN} ${GIBS_ORIGIN}`,
-  `connect-src 'self' ${BASEMAP_ORIGIN} ${GIBS_ORIGIN}`,
+  `img-src 'self' data: blob: ${BASEMAP_ORIGIN}`,
+  `connect-src 'self' ${BASEMAP_ORIGIN}`,
   "worker-src 'self'",
   "style-src 'self'",
   "frame-ancestors 'self'",

@@ -29,9 +29,9 @@
  * age classes do not rest on hue alone.
  */
 
-/** The ranges a reader can ask for, shortest first; the server's list, mirrored. */
-export const HISTORY_RANGES = ['24h', '3d', '7d'] as const;
-export type HistoryRange = (typeof HISTORY_RANGES)[number];
+import { HISTORY_RANGES, type HistoryDocument, type HistoryRange } from '@fire-watch/contracts';
+
+export { HISTORY_RANGES, type HistoryRange };
 
 const MINUTE_MS = 60_000;
 
@@ -48,40 +48,7 @@ export const HISTORY_RANGE_MINUTES: Readonly<Record<HistoryRange, number>> = {
  */
 export type PlaybackSpeed = 1 | 2 | 4;
 
-/* ----------------------------------------------------------------------------------- */
-/* The wire document                                                                    */
-/* ----------------------------------------------------------------------------------- */
-
-export interface HistoryAttribution {
-  readonly id: string;
-  readonly source: string;
-  readonly text: string;
-  readonly href?: string;
-}
-
-export interface HistoryColumns {
-  readonly t: readonly number[];
-  readonly lon: readonly number[];
-  readonly lat: readonly number[];
-  readonly frp: readonly (number | null)[];
-  readonly s: readonly number[];
-  readonly e: readonly number[];
-}
-
-/** The wire shape, as the route and the fixtures spell it. */
-export interface HistoryBody {
-  readonly schema_version: 1;
-  readonly range: HistoryRange;
-  readonly window_from: string;
-  readonly window_to: string;
-  readonly generated_at: string;
-  readonly truncated: boolean;
-  readonly count: number;
-  readonly sources: readonly string[];
-  readonly events: readonly string[];
-  readonly detections: HistoryColumns;
-  readonly attribution: readonly HistoryAttribution[];
-}
+export type HistoryBody = HistoryDocument;
 
 /* ----------------------------------------------------------------------------------- */
 /* The cursor                                                                           */

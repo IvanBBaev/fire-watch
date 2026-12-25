@@ -84,6 +84,7 @@ describe('CI-7 satellite passes and official warnings (F15, V2-B3)', () => {
       distDir: DIST_DIR,
       fixture,
       advertiseStaticCopy: false,
+      launchTools: ['passes'],
       staleByMs: 0,
     });
     cleanups.push(() => origin.close());

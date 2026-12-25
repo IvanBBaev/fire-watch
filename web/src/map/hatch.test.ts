@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { createHatchImage, parseHexColor } from './hatch.js';
+import { type HatchWeave, createHatchImage, parseHexColor } from './hatch.js';
+import { MIN_PATTERN_DIFFERENCE, opaqueMask } from './style-colors.js';
 
 const TILE = 8;
 
@@ -75,6 +76,20 @@ describe('createHatchImage', () => {
     let on = 0;
     for (let i = 3; i < image.data.length; i += 4) if (image.data[i] === 255) on += 1;
     expect(on).toBe((TILE * TILE) / 2);
+  });
+
+  it('draws every weave as a clearly different texture (R5-UX-8)', () => {
+    const weaves: readonly HatchWeave[] = ['diagonal', 'cross', 'dots', 'level'];
+    const masks = weaves.map((weave) => opaqueMask(createHatchImage('#f16913', weave).data));
+    masks.forEach((a, i) => {
+      expect(a).toContain(true);
+      masks.slice(i + 1).forEach((b, j) => {
+        const share = a.filter((on, k) => on !== b[k]).length / a.length;
+        expect(share, `${weaves[i] ?? ''} vs ${weaves[i + 1 + j] ?? ''}`).toBeGreaterThanOrEqual(
+          MIN_PATTERN_DIFFERENCE,
+        );
+      });
+    });
   });
 
   it('gives every colour its own buffer', () => {

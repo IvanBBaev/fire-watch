@@ -21,10 +21,10 @@
 /** `YYYY-MM-DD`, a UTC calendar day — the WMTS `Time` dimension of a daily GIBS layer. */
 export type UtcDay = string;
 
-/** The VIIRS (Suomi NPP) corrected-reflectance true-colour layer: ~375 m, daily. */
-export const GIBS_LAYER = 'VIIRS_SNPP_CorrectedReflectance_TrueColor';
-export const GIBS_MATRIX_SET = 'GoogleMapsCompatible_Level9';
-/** The layer's deepest level; deeper zoom is a CSS scale, not more detail. */
+/**
+ * The deepest level of the VIIRS (Suomi NPP, ~375 m) true-colour layer, and the only one the
+ * relay serves; deeper zoom is a CSS scale, not more detail.
+ */
 export const GIBS_ZOOM = 9;
 export const GIBS_TILE_PX = 256;
 /** Each tile is drawn at twice its size (512 CSS px). */
@@ -223,10 +223,11 @@ export function comparisonTiles(
   return tiles;
 }
 
-/** The GIBS WMTS REST URL of one tile of the true-colour mosaic of `day`. */
-export function gibsTileUrl(day: UtcDay, tile: Pick<ComparisonTile, 'z' | 'x' | 'y'>): string {
-  return (
-    `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${GIBS_LAYER}/default/${day}/` +
-    `${GIBS_MATRIX_SET}/${String(tile.z)}/${String(tile.y)}/${String(tile.x)}.jpg`
-  );
+/**
+ * One tile of the true-colour mosaic of `day`, from our own origin: the API relays it
+ * (`server/src/adapters/http/gibs-route.ts`), so NASA never sees who is reading about which
+ * fire (R5-SEC-8).
+ */
+export function gibsTileUrl(day: UtcDay, tile: Pick<ComparisonTile, 'x' | 'y'>): string {
+  return `/overlays/gibs/true-color/${day}/${String(tile.y)}/${String(tile.x)}.jpg`;
 }

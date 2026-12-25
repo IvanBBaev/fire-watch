@@ -44,6 +44,11 @@ export const MIN_CVD_DELTA_E00 = 15;
  * choice, roughly the smallest radius step that reads without side-by-side comparison.
  */
 export const MIN_SIZE_RATIO = 1.2;
+/**
+ * The share of a pattern tile's pixels that must differ, painted against clear, before two
+ * weaves count as two shapes. A quarter is a visibly different texture; one moved pixel is not.
+ */
+export const MIN_PATTERN_DIFFERENCE = 0.25;
 
 /**
  * 06 §5.4: "thresholds and a documented exemption list (expected: none)". Keys are
@@ -85,6 +90,25 @@ export interface StyleLayerLike {
 
 /** Colours per registered image id — every opaque pixel colour in the tile. */
 export type ImageColors = ReadonlyMap<string, readonly Rgba[]>;
+
+/** Which pixels of a registered tile are painted — its texture, without its colour. */
+export type ImageMasks = ReadonlyMap<string, readonly boolean[]>;
+
+/** The painted-pixel mask of an RGBA buffer. */
+export function opaqueMask(data: Uint8Array): boolean[] {
+  return Array.from({ length: data.length / 4 }, (_, i) => (data[i * 4 + 3] ?? 0) !== 0);
+}
+
+function patternsDiffer(
+  masks: ImageMasks,
+  first: string | undefined,
+  second: string | undefined,
+): boolean {
+  const a = masks.get(first ?? '');
+  const b = masks.get(second ?? '');
+  if (a === undefined || b === undefined || a.length !== b.length) return false;
+  return a.filter((on, i) => on !== b[i]).length / a.length >= MIN_PATTERN_DIFFERENCE;
+}
 
 /** A property that paints a colour (`fill-color`, `circle-stroke-color`, `heatmap-color`, …). */
 export function isColorProperty(property: string): boolean {
@@ -380,12 +404,15 @@ export function simulatedDeltaE(kind: CvdKind, first: Rgba, second: Rgba): numbe
  * For every data-driven colour or pattern property of every layer, every pair of classes
  * the style paints in *different* colours — i.e. a distinction the style means to draw —
  * that collapses below {@link MIN_CVD_DELTA_E00} under some simulation and is not rescued
- * by a size difference of at least {@link MIN_SIZE_RATIO}. One entry per colour pair.
+ * by a second channel: a size difference of at least {@link MIN_SIZE_RATIO}, a different
+ * weave, or a circle ring whose own colours stay apart under every simulation. One entry
+ * per colour pair.
  */
 export function cvdCollapses(
   layers: readonly StyleLayerLike[],
   classes: readonly FireClass[],
   images: ImageColors,
+  masks: ImageMasks = new Map(),
 ): CvdCollapse[] {
   const out = new Map<string, CvdCollapse>();
   for (const layer of layers) {
@@ -395,6 +422,8 @@ export function cvdCollapses(
       sizeProperty === undefined
         ? undefined
         : (layer.paint?.[sizeProperty] ?? layer.layout?.[sizeProperty]);
+    // A ring can only vouch for the fill it surrounds, never for itself.
+    const ringValue = layer.type === 'circle' ? layer.paint?.['circle-stroke-color'] : undefined;
     for (const [property, value] of paintEntries(layer)) {
       const pattern = isPatternProperty(property);
       if (!(isColorProperty(property) || pattern) || !isDataDriven(value)) continue;
@@ -418,7 +447,18 @@ export function cvdCollapses(
         }
         const size =
           sizeValue === undefined ? undefined : num(evaluate(sizeValue, context, where), where);
-        return { name: fireClass.name, color, hex: formatHex({ ...color, a: 1 }), size };
+        const ring =
+          property === 'circle-color' && isDataDriven(ringValue)
+            ? colorLeaf(evaluate(ringValue, context, where), where)
+            : undefined;
+        return {
+          name: fireClass.name,
+          color,
+          hex: formatHex({ ...color, a: 1 }),
+          size,
+          ring,
+          image: pattern ? String(raw) : undefined,
+        };
       });
       for (let i = 0; i < painted.length; i += 1) {
         for (let j = i + 1; j < painted.length; j += 1) {
@@ -428,6 +468,15 @@ export function cvdCollapses(
           if (first.size !== undefined && second.size !== undefined) {
             const ratio = Math.max(first.size, second.size) / Math.min(first.size, second.size);
             if (ratio >= MIN_SIZE_RATIO) continue;
+          }
+          if (patternsDiffer(masks, first.image, second.image)) continue;
+          const [ringA, ringB] = [first.ring, second.ring];
+          if (
+            ringA !== undefined &&
+            ringB !== undefined &&
+            CVD_KINDS.every((kind) => simulatedDeltaE(kind, ringA, ringB) >= MIN_CVD_DELTA_E00)
+          ) {
+            continue;
           }
           const [a, b] = first.hex < second.hex ? [first, second] : [second, first];
           const key = `${layer.id} ${property} ${a.hex} ${b.hex}`;

@@ -9,59 +9,31 @@
  * `generated_at` — never the fetch time.
  */
 
-export type WarningKind = 'forest-fire' | 'high-temperature';
+import {
+  METEOALARM_OVERLAY_SCHEMA_VERSION,
+  type MeteoalarmCountryState as CountryStateWire,
+  type MeteoalarmOverlayDocument,
+  type MeteoalarmWarning as WarningWire,
+  type WarningKind,
+  type WarningLevel,
+  type WireAttribution,
+} from '@fire-watch/contracts';
 
-/** MeteoAlarm's awareness levels kept: 2 yellow, 3 orange, 4 red (1 green is dropped). */
-export type WarningLevel = 2 | 3 | 4;
+export type { WarningKind, WarningLevel };
 
 /** The countries the server polls (TR's feed is not served by MeteoAlarm). */
 export type WarningCountry = 'BG' | 'GR' | 'MK' | 'RS' | 'RO';
 
 export const WARNING_COUNTRIES: readonly WarningCountry[] = ['BG', 'GR', 'MK', 'RS', 'RO'];
 
-export interface MeteoalarmCountryState {
-  readonly country: WarningCountry;
-  /** The last time this country's feed was read successfully; `null` = never yet. */
-  readonly checked_at: string | null;
-  /** Whether the last attempt at this country's feed succeeded. */
-  readonly ok: boolean;
-}
-
-export interface MeteoalarmWarning {
-  readonly id: string;
-  readonly country: WarningCountry;
-  readonly region: string;
-  readonly emma_id: string | null;
-  readonly kind: WarningKind;
-  readonly level: WarningLevel;
-  /** The issuer's own event name and headline, relayed verbatim (often English). */
-  readonly event: string | null;
-  readonly headline: string | null;
-  readonly onset: string | null;
-  readonly expires: string;
-  readonly sent: string | null;
-  /** MeteoAlarm's page for the region — the official source link. */
-  readonly source_url: string | null;
-  /** The issuing national service's page. */
-  readonly issuer_url: string | null;
-  readonly cap_confirmed: boolean;
-}
-
-export interface MeteoalarmAttribution {
-  readonly id: string;
-  readonly source: string;
-  readonly text: string;
-  readonly href?: string;
-}
-
-/** The wire shape, as the route and the fixture spell it. */
-export interface MeteoalarmDoc {
-  readonly schema_version: 1;
-  readonly generated_at: string;
+// The served shapes, with the country narrowed to the ones this build can name.
+export type MeteoalarmCountryState = CountryStateWire & { readonly country: WarningCountry };
+export type MeteoalarmWarning = WarningWire & { readonly country: WarningCountry };
+export type MeteoalarmAttribution = WireAttribution;
+export type MeteoalarmDoc = Omit<MeteoalarmOverlayDocument, 'countries' | 'warnings'> & {
   readonly countries: readonly MeteoalarmCountryState[];
   readonly warnings: readonly MeteoalarmWarning[];
-  readonly attribution: readonly MeteoalarmAttribution[];
-}
+};
 
 // ── Validation ──────────────────────────────────────────────────────────────
 
@@ -166,14 +138,18 @@ function parseAll<T>(value: unknown, parse: (item: unknown) => T | null): readon
  */
 export function parseMeteoalarmDocument(value: unknown): MeteoalarmDoc | null {
   if (!isRecord(value)) return null;
-  if (value['schema_version'] !== 1 || !isInstant(value['generated_at'])) return null;
+  if (
+    value['schema_version'] !== METEOALARM_OVERLAY_SCHEMA_VERSION ||
+    !isInstant(value['generated_at'])
+  )
+    return null;
   const countries = parseAll(value['countries'], parseCountry);
   const warnings = parseAll(value['warnings'], parseWarning);
   const attribution =
     value['attribution'] === undefined ? [] : parseAll(value['attribution'], parseAttribution);
   if (countries === null || warnings === null || attribution === null) return null;
   return {
-    schema_version: 1,
+    schema_version: METEOALARM_OVERLAY_SCHEMA_VERSION,
     generated_at: value['generated_at'],
     countries,
     warnings,

@@ -9,16 +9,19 @@
  * (`map/playback-layer.ts`), so none of it is charged to the entry or the map (CI-12).
  */
 
-import { utcDayStartMs } from '@fire-watch/contracts';
+import {
+  HISTORY_SCHEMA_VERSION,
+  utcDayStartMs,
+  type HistoryColumns,
+  type WireAttribution,
+} from '@fire-watch/contracts';
 
 import {
   HISTORY_RANGES,
   HISTORY_RANGE_MINUTES,
   clampCursor,
   type HistoryRange,
-  type HistoryAttribution,
   type HistoryBody,
-  type HistoryColumns,
   type PlaybackCollection,
   type PlaybackFeature,
   type PlaybackSpeed,
@@ -127,7 +130,7 @@ function isStringArray(value: unknown): value is readonly string[] {
   return Array.isArray(value) && value.every((entry) => typeof entry === 'string');
 }
 
-function isAttribution(value: unknown): value is HistoryAttribution {
+function isAttribution(value: unknown): value is WireAttribution {
   if (typeof value !== 'object' || value === null) return false;
   const entry = value as Record<string, unknown>;
   return (
@@ -183,7 +186,7 @@ function columnsValid(
 export function parseHistoryBody(value: unknown): HistoryBody | null {
   if (typeof value !== 'object' || value === null) return null;
   const body = value as Record<string, unknown>;
-  if (body['schema_version'] !== 1) return null;
+  if (body['schema_version'] !== HISTORY_SCHEMA_VERSION) return null;
   const range = body['range'];
   if (!isHistoryRange(range)) return null;
   const from = historyInstantMs(body['window_from']);

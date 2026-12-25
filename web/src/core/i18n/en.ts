@@ -27,6 +27,8 @@ const messages: Messages = {
     settings: 'Settings',
     about: 'About',
     credits: 'Credits',
+    skipToContent: 'Skip to content',
+    homeHeading: 'Satellite fire detections',
   },
 
   satelliteDetected: 'SATELLITE-DETECTED',
@@ -284,7 +286,7 @@ const messages: Messages = {
     overlaysTitle: 'Context layers',
     fwi: 'Fire danger (weather index)',
     fwiNote:
-      "EFFIS Fire Weather Index, ~8 km grid: how favourable today's weather is for fire. Not a forecast of where fires will start.",
+      "EFFIS Fire Weather Index, ~8 km grid: how favourable today's weather is for fire. Not a forecast of where fires will start. Colours are muted so that fires stand out.",
     fwiLegendTitle: 'Danger level',
     fwiClasses: ['Low', 'Moderate', 'High', 'Very high', 'Extreme', 'Very extreme'],
     fwiValidFor: (date) => `For ${date}`,
@@ -488,6 +490,7 @@ const messages: Messages = {
         'Using the map needs no account, and we do not ask for your name, email address or phone number.',
         'Technical data: when your browser loads Fire Watch, our hosting and our content delivery network receive your IP address, the time, the address requested and your browser type. This is kept in server logs used to deliver the site, limit abusive traffic and keep it secure.',
         'Map viewing: map data is requested for the area you look at, so the services that deliver it can see which area you view.',
+        'The before and after satellite pictures on an event page come through our own server, so NASA, which publishes them, does not see your IP address.',
         'Stored only in your browser: your language, your theme and whether you have seen the first-launch cards. These are not sent to us. If you use "My location", your position is used in your browser to move the map and is not sent to us.',
         'Accounts, watch zones and alerts are not available yet. This notice will describe the data they need before they launch.',
       ],
@@ -527,6 +530,8 @@ const messages: Messages = {
       title: 'How long we keep it',
       paragraphs: [
         'The retention period for server logs has not been set yet. It will be stated here before public launch.',
+        "Once accounts and alerts launch, we will delete automatically: expired sign-in links and ended sessions after 30 days, the emptied record of a deleted account after 30 days, webhook delivery records after 30 days, daily summary records after 90 days, and the log of alert decisions after 400 days, so that we can still explain last season's alerts.",
+        'We also keep a record that a deletion was carried out. How long we keep it has not been decided and will be stated here before public launch.',
       ],
     },
     rights: {

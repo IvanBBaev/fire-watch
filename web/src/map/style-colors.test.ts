@@ -159,6 +159,47 @@ describe('cvdCollapses', () => {
     expect(cvdCollapses(layers, classes, new Map())).toStrictEqual([]);
   });
 
+  it('accepts the same pair when a ring tells the classes apart, not when the rings match', () => {
+    const ringed = (confirmed: string): StyleLayerLike[] => [
+      {
+        id: 'fire-x',
+        type: 'circle',
+        paint: {
+          'circle-color': color,
+          'circle-stroke-color': ['match', ['get', 'b'], 'confirmed', confirmed, '#ffffff'],
+        },
+      },
+    ];
+    expect(cvdCollapses(ringed('#4a0d06'), classes, new Map())).toStrictEqual([]);
+    expect(
+      cvdCollapses(ringed('#fdfdfd'), classes, new Map()).map(({ property }) => property),
+    ).toContain('circle-color');
+  });
+
+  it('accepts two patterns that differ in weave, not two in one weave', () => {
+    const layers: StyleLayerLike[] = [
+      {
+        id: 'fire-x',
+        type: 'fill',
+        paint: { 'fill-pattern': ['match', ['get', 'b'], 'confirmed', 'a', 'b'] },
+      },
+    ];
+    const images = new Map([
+      ['a', [parseColor('#d7301f')]],
+      ['b', [parseColor('#f16913')]],
+    ]);
+    const stripes = [true, false, true, false];
+    const masks = (b: boolean[]) =>
+      new Map([
+        ['a', stripes],
+        ['b', b],
+      ]);
+    expect(cvdCollapses(layers, classes, images, masks([true, true, false, false]))).toStrictEqual(
+      [],
+    );
+    expect(cvdCollapses(layers, classes, images, masks(stripes))).toHaveLength(1);
+  });
+
   it('accepts a pair that stays apart under every simulation', () => {
     const apart = ['match', ['get', 'b'], 'confirmed', '#d7301f', '#1a5276'];
     const layers: StyleLayerLike[] = [

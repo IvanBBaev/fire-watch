@@ -12,6 +12,7 @@
  * configured: the absence of the note is not a claim about lightning.
  */
 
+import { EVENT_LIGHTNING_CONTEXT_SCHEMA_VERSION } from '@fire-watch/contracts';
 import { useEffect, useState } from 'preact/hooks';
 
 import type { Messages } from '../../core/i18n/messages.js';
@@ -37,7 +38,11 @@ const isPositive = (value: unknown): value is number =>
 export function parseLightningContext(body: unknown, eventId: string): LightningContext | null {
   if (typeof body !== 'object' || body === null) return null;
   const record = body as Record<string, unknown>;
-  if (record['schema_version'] !== 1 || record['event_id'] !== eventId) return null;
+  if (
+    record['schema_version'] !== EVENT_LIGHTNING_CONTEXT_SCHEMA_VERSION ||
+    record['event_id'] !== eventId
+  )
+    return null;
   const status = record['status'];
   if (status === 'pending' || status === 'no_data') return { status };
   if (status !== 'complete') return null;

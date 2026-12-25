@@ -15,22 +15,16 @@
  * indigo → violet ramp, light to dark, so the strongest wind is the darkest arrow.
  */
 
-import { isWindGrid, matchesWindStep, windRunMs, type WindGrid } from '@fire-watch/contracts';
+import {
+  WIND_OVERLAY_SCHEMA_VERSION,
+  isWindGrid,
+  matchesWindStep,
+  windRunMs,
+  type WindOverlayDocument,
+} from '@fire-watch/contracts';
 
-/** The wire shape, as the route and the fixture spell it. */
-export interface WindOverlayBody {
-  readonly schema_version: 1;
-  readonly provider: 'ecmwf-open-data';
-  readonly model: 'ifs';
-  readonly run_at: string;
-  readonly step_hours: number;
-  readonly valid_at: string;
-  readonly available_at: string;
-  readonly grid: WindGrid;
-  readonly speed_ms: readonly number[];
-  readonly direction_from_deg: readonly number[];
-  readonly wind_overlay_version: string;
-}
+/** What the layer reads; the credit is rendered from the registry, not from the body. */
+export type WindOverlayBody = Omit<WindOverlayDocument, 'attribution'>;
 
 /**
  * Speed classes, m/s, lowest first. `upper` is the exclusive ceiling; `null` for the open
@@ -72,7 +66,7 @@ function isFiniteNumber(value: unknown): value is number {
 export function parseWindOverlay(value: unknown): WindOverlayBody | null {
   if (typeof value !== 'object' || value === null) return null;
   const body = value as Record<string, unknown>;
-  if (body['schema_version'] !== 1) return null;
+  if (body['schema_version'] !== WIND_OVERLAY_SCHEMA_VERSION) return null;
   if (body['provider'] !== 'ecmwf-open-data' || body['model'] !== 'ifs') return null;
   const runMs = windRunMs(body['run_at'], body['available_at']);
   if (runMs === null || !matchesWindStep(runMs, body['step_hours'], body['valid_at'])) return null;

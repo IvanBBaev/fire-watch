@@ -115,6 +115,7 @@ async function bootAt(
     distDir: DIST_DIR,
     fixture,
     advertiseStaticCopy: false,
+    launchTools: ['lightning'],
     staleByMs: 0,
     clock: () => Date.now() + offsetMs,
   });

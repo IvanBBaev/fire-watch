@@ -37,6 +37,7 @@ import {
   formatOverlayParam,
   loadOverlay,
   overlayStatus,
+  hideOverlays,
   parseOverlayParam,
   parseProtectedSitesParam,
   parseStaticSourcesParam,
@@ -440,6 +441,19 @@ describe('LayersPanel', () => {
       index === 1 ? { ...row, lastObservedAt: ago(3) } : row,
     );
     expect(await renderPanel(en, oneReporting)).not.toContain('VIIRS: last detection');
+  });
+
+  it('drops a hidden overlay from the panel, a link and a remembered choice (R5-UX-6)', async () => {
+    setLayersPanelOpen(true);
+    setOverlays(['fwi', 'lightning', 'swaths']);
+    hideOverlays(['swaths', 'lightning']);
+    expect(chosenOverlays.value).toEqual(['fwi']);
+    expect(parseOverlayParam('fwi,lightning,swaths,wind')).toEqual(['fwi', 'wind']);
+    const html = await renderPanel();
+    expect(html).toContain('Fire danger (weather index)');
+    for (const hidden of [en.layers.lightning, en.layers.swaths]) {
+      expect(html).not.toContain(hidden);
+    }
   });
 
   it('is a closed disclosure by default, its panel present but hidden', async () => {

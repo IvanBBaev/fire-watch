@@ -87,6 +87,7 @@ describe('CI-7 cloud at each satellite pass (F17)', () => {
       distDir: DIST_DIR,
       fixture,
       advertiseStaticCopy: false,
+      launchTools: ['passes'],
       staleByMs: 0,
       clock: () => Date.now() + offsetMs,
     });

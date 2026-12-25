@@ -323,6 +323,16 @@ describe('MapControls — location only on a press (07-product-ux §5.9.1)', () 
   const statusLine = (): string =>
     container.findAll(hasClass('map-controls-status'))[0]?.textContent ?? '';
 
+  it('shows only the launch list of controls by default (R5-UX-6)', async () => {
+    await mount(() => Promise.resolve<GeoFixOutcome>({ kind: 'denied' }));
+    expect(container.findAll(hasClass('map-control')).map((node) => node.textContent)).toEqual([
+      en.mapControls.home,
+      en.mapControls.locate,
+      en.layers.toggle,
+      en.playback.toggle,
+    ]);
+  });
+
   it('asks for no location on mount, with no link camera and no remembered frame', async () => {
     const locate = vi.fn(() => Promise.resolve<GeoFixOutcome>({ kind: 'denied' }));
     await mount(locate);

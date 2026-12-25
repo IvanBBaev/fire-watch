@@ -9,6 +9,8 @@
 
 import { OUTLINE_SERIES_URL_TEMPLATE } from '@fire-watch/contracts'; // V3-P3
 
+import type { LaunchTool } from '@fire-watch/contracts';
+
 import type { DataSource } from './data-source.js';
 import type { OutdoorBasemapConfig, ThemeName } from './types.js';
 
@@ -110,6 +112,11 @@ export interface ClientConfig {
    * (`deployDataProblem`, enforced in `web/vite.config.ts`).
    */
   readonly dataSource?: DataSource;
+  /**
+   * Hidden tools to show (R5-UX-6). Empty is the launch list; the server's client-config
+   * document adds to it (`launch_tools`). Absent reads as empty.
+   */
+  readonly launchTools?: readonly LaunchTool[];
 }
 
 export const DEFAULT_CONFIG: ClientConfig = {
@@ -168,6 +175,11 @@ export type { DataSource } from './data-source.js';
 /** Whether `config` serves the committed fixtures — absent counts, since fixtures are the default. */
 export function servesFixtures(config: Pick<ClientConfig, 'dataSource'>): boolean {
   return config.dataSource !== 'live';
+}
+
+/** Whether a tool hidden at launch is switched on (R5-UX-6). */
+export function showsTool(config: Pick<ClientConfig, 'launchTools'>, tool: LaunchTool): boolean {
+  return config.launchTools?.includes(tool) ?? false;
 }
 
 /** Only a loopback page may point the basemap at its own dev server. */

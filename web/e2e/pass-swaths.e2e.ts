@@ -126,6 +126,7 @@ async function bootAt(
     distDir: DIST_DIR,
     fixture,
     advertiseStaticCopy: false,
+    launchTools: ['passes'],
     staleByMs: 0,
     clock: () => Date.now() + offsetMs,
   });

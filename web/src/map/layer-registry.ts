@@ -11,7 +11,9 @@
  * the basemap is muted so fire data is the loudest thing on the map. Confidence tier is
  * never conveyed by hue alone: `unverified` keeps the tier hue but drops to ~60 %
  * opacity and a smaller radius, and the event label/glyph carries the tier textually
- * (rendered elsewhere).
+ * (rendered elsewhere). `confirmed` has a dark ring where `likely` has a white one, and
+ * `no_longer_detected` a grey ring where an official status has a white one; the cells
+ * repeat the same four states as four weaves (R5-UX-8).
  *
  * Everything here is plain data + pure functions against the structural
  * {@link LayerHost} seam — `maplibre-gl` appears only as types, so node tests exercise
@@ -58,7 +60,7 @@ export const FIRE_DOT_LAYER_ID = 'fire-dot';
 export const FIRE_HULL_LAYER_ID = 'fire-hull';
 export const FIRE_CELL_LAYER_ID = 'fire-cell';
 export const FIRE_CELL_OUTLINE_LAYER_ID = 'fire-cell-outline';
-export const DETECTION_DOT_LAYER_ID = 'detection-dot';
+export const DETECTION_DOT_LAYER_ID = 'fire-detection-dot';
 export const SELECTED_RING_LAYER_ID = 'selected-ring';
 
 /** Bottom-to-top paint order. */
@@ -94,7 +96,7 @@ export const INTERACTIVE_FIRE_LAYER_IDS = [
 /**
  * The zoom ladder (review 08 §5.3.3), with one rule above all the others: **the event dot
  * is never hidden by zoom.** The earlier ladder capped `fire-dot` at zoom 11 and handed
- * over to `detection-dot`, but detections only load for a *selected* event and hull
+ * over to `fire-detection-dot`, but detections only load for a *selected* event and hull
  * polygons do not exist yet — so zooming into a fire made it vanish, which reads as "the
  * fire is gone" exactly when the user is trying to find out where it is.
  *
@@ -133,6 +135,9 @@ export const COLOR_NO_LONGER_DETECTED = '#8b9198';
 export const COLOR_OFFICIAL = '#7d93ab';
 /** Raw detections at slope zoom — fire-owned red-orange. */
 export const COLOR_DETECTION = '#e8590c';
+/** The dark rings: light against dark survives every kind of colour blindness. */
+export const COLOR_CONFIRMED_RING = '#4a0d06';
+export const COLOR_NO_LONGER_DETECTED_RING = '#3f454b';
 
 /**
  * Color by decided state, never computed locally (ADR-002 D6): terminal statuses win,
@@ -199,6 +204,31 @@ const HATCH_PATTERN: ExpressionSpecification = [
     HATCH_IMAGE_IDS.likely,
     HATCH_IMAGE_IDS.quiet,
   ],
+];
+
+/**
+ * The dot's ring, which carries the state without hue. White is the default; the two
+ * states whose fill collapses into a neighbour's under CVD get a dark ring instead.
+ */
+const FIRE_RING: ExpressionSpecification = [
+  'match',
+  ['get', 'status'],
+  'no_longer_detected',
+  COLOR_NO_LONGER_DETECTED_RING,
+  ['officially_contained', 'officially_extinguished'],
+  '#ffffff',
+  ['match', ['get', 'score_bucket'], 'confirmed', COLOR_CONFIRMED_RING, '#ffffff'],
+];
+
+/** The cell edge says the same thing by weight: heavy for confirmed and for official. */
+const CELL_EDGE_WIDTH: ExpressionSpecification = [
+  'match',
+  ['get', 'status'],
+  'no_longer_detected',
+  1,
+  ['officially_contained', 'officially_extinguished'],
+  2,
+  ['match', ['get', 'score_bucket'], 'confirmed', 2, 1],
 ];
 
 /** ~60 % opacity is one of the two non-hue channels that mark `unverified`. */
@@ -348,9 +378,9 @@ function fireLayers(): readonly LayerSpecification[] {
       minzoom: HULL_MIN_ZOOM,
       filter: ['==', ['geometry-type'], 'Polygon'],
       paint: {
-        'fill-color': FIRE_COLOR,
+        // The cells' weaves, so a hull never says its state by colour alone.
+        'fill-pattern': HATCH_PATTERN,
         'fill-opacity': 0.25,
-        'fill-outline-color': FIRE_COLOR,
       },
     },
     {
@@ -381,7 +411,7 @@ function fireLayers(): readonly LayerSpecification[] {
       minzoom: FOOTPRINT_MIN_ZOOM,
       paint: {
         'line-color': FIRE_COLOR,
-        'line-width': 1,
+        'line-width': CELL_EDGE_WIDTH,
         'line-opacity': 0.55,
       },
     },
@@ -396,9 +426,9 @@ function fireLayers(): readonly LayerSpecification[] {
         'circle-color': FIRE_COLOR,
         'circle-opacity': FIRE_OPACITY,
         'circle-radius': FIRE_DOT_RADIUS,
-        // The white outline is what separates a dot from the heat glow underneath it and
-        // from the basemap in either theme; it thickens with zoom along with the dot.
-        'circle-stroke-color': '#ffffff',
+        // The ring separates a dot from the heat glow underneath it and from the basemap in
+        // either theme, and is the state's second channel; it thickens with zoom.
+        'circle-stroke-color': FIRE_RING,
         'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 4, 1.25, 11, 2],
         'circle-stroke-opacity': 0.9,
       },
@@ -470,10 +500,10 @@ export interface ImageHost {
 /** The hatch tile each image id carries, built from the same hues the dots use. */
 function hatchImages(): ReadonlyArray<readonly [string, PatternImage]> {
   return [
-    [HATCH_IMAGE_IDS.confirmed, createHatchImage(COLOR_CONFIRMED)],
+    [HATCH_IMAGE_IDS.confirmed, createHatchImage(COLOR_CONFIRMED, 'cross')],
     [HATCH_IMAGE_IDS.likely, createHatchImage(COLOR_LIKELY)],
-    [HATCH_IMAGE_IDS.quiet, createHatchImage(COLOR_NO_LONGER_DETECTED)],
-    [HATCH_IMAGE_IDS.official, createHatchImage(COLOR_OFFICIAL)],
+    [HATCH_IMAGE_IDS.quiet, createHatchImage(COLOR_NO_LONGER_DETECTED, 'dots')],
+    [HATCH_IMAGE_IDS.official, createHatchImage(COLOR_OFFICIAL, 'level')],
   ];
 }
 

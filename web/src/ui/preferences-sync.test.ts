@@ -138,3 +138,47 @@ describe('delayed preference sync startup', () => {
     noteSession('signed-out');
   });
 });
+
+describe('an account that remembers a hidden overlay (R5-UX-6)', () => {
+  it('keeps it in storage and off the screen', async () => {
+    const stored = new Map<string, string>();
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (key: string) => stored.get(key) ?? null,
+        setItem: (key: string, value: string) => stored.set(key, value),
+        removeItem: (key: string) => stored.delete(key),
+      },
+    });
+    vi.stubGlobal('document', { documentElement: {} });
+    vi.stubGlobal(
+      'MutationObserver',
+      class {
+        observe = vi.fn();
+        disconnect = vi.fn();
+      },
+    );
+    const { ACCOUNT_PREFERENCES_SCHEMA } = await import('@fire-watch/contracts');
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve(
+        Response.json({
+          revision: 1,
+          document: {
+            schema: ACCOUNT_PREFERENCES_SCHEMA,
+            preferences: { overlays: ['fwi', 'swaths', 'lightning'] },
+          },
+        }),
+      ),
+    );
+    const { noteSession } = await import('./auth.js');
+    const { chosenOverlays, hideOverlays, LAYERS_STORAGE_KEY } = await import('./layers.js');
+    hideOverlays(['swaths', 'lightning']);
+    noteSession('signed-in');
+    const { startPreferencesSync } = await load();
+    startPreferencesSync('');
+    await vi.waitFor(() => {
+      expect(stored.get(LAYERS_STORAGE_KEY)).toBe('fwi,swaths,lightning');
+    });
+    expect(chosenOverlays.value).toEqual(['fwi']);
+    noteSession('signed-out');
+  });
+});

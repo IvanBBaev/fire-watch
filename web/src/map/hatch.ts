@@ -13,6 +13,10 @@
  * moment one of them is repinned. Generating the tile from the same hex string keeps the
  * hatch and the dot the same red by construction.
  *
+ * **Why four weaves.** Confirmed red and likely orange, and the two terminal greys, look
+ * alike to readers with colour-vision deficiency (07 §5.8.1). The weave says the state
+ * again without colour; CI-14 checks that the tiles really differ.
+ *
  * **Why the alpha is only ever 0 or 255.** MapLibre uploads pattern images into the sprite
  * atlas, and whether it premultiplies alpha on the way in has changed across versions.
  * Partially transparent pixels are where that difference shows up, as dark fringing around
@@ -38,6 +42,22 @@ const TILE_SIZE = 8;
 const STRIPE_PERIOD = 4;
 const STRIPE_WIDTH = 2;
 
+/** Whether the pixel at `(x, y)` is painted, per weave. */
+const WEAVES = {
+  /** North-west to south-east stripes. */
+  diagonal: (x: number, y: number) => (x + y) % STRIPE_PERIOD < STRIPE_WIDTH,
+  /** Both diagonals at twice the period, so the crossing stays open instead of filling in. */
+  cross: (x: number, y: number) =>
+    (x + y) % TILE_SIZE < STRIPE_WIDTH || (x - y + TILE_SIZE) % TILE_SIZE < STRIPE_WIDTH,
+  /** Separate dots: the lightest mark, for a place the satellites no longer see. */
+  dots: (x: number, y: number) =>
+    x % STRIPE_PERIOD < STRIPE_WIDTH && y % STRIPE_PERIOD < STRIPE_WIDTH,
+  /** Level lines, for a state an authority declared. */
+  level: (_x: number, y: number) => y % STRIPE_PERIOD < STRIPE_WIDTH,
+} as const;
+
+export type HatchWeave = keyof typeof WEAVES;
+
 /** `#rgb` / `#rrggbb` → channel triple. Throws: a bad colour is a bug, not user input. */
 export function parseHexColor(hex: string): readonly [number, number, number] {
   const body = hex.startsWith('#') ? hex.slice(1) : hex;
@@ -52,18 +72,18 @@ export function parseHexColor(hex: string): readonly [number, number, number] {
 }
 
 /**
- * A tileable diagonal-stripe tile in the given colour.
+ * A tileable tile in the given colour and weave.
  *
- * The stripes run north-west to south-east (`x + y` constant), which is the direction that
+ * The default stripes run north-west to south-east (`x + y` constant), which is the direction that
  * reads as a qualifier rather than as data: no satellite swath, road or ridge in this
  * region runs that way often enough for the hatch to be mistaken for one.
  */
-export function createHatchImage(hex: string): PatternImage {
+export function createHatchImage(hex: string, weave: HatchWeave = 'diagonal'): PatternImage {
   const [r, g, b] = parseHexColor(hex);
   const data = new Uint8Array(TILE_SIZE * TILE_SIZE * 4);
   for (let y = 0; y < TILE_SIZE; y += 1) {
     for (let x = 0; x < TILE_SIZE; x += 1) {
-      if ((x + y) % STRIPE_PERIOD >= STRIPE_WIDTH) continue; // gap: left zeroed
+      if (!WEAVES[weave](x, y)) continue; // gap: left zeroed
       const offset = (y * TILE_SIZE + x) * 4;
       data[offset] = r;
       data[offset + 1] = g;

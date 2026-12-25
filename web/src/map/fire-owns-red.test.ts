@@ -25,8 +25,8 @@
  *
  * **What fails.** A non-fire colour in the reserved hue band (OKLCH h ∈ [20°, 55°] ∪
  * [350°, 360°], C > 0.09); two fire classes the style paints in different colours that fall
- * below ΔE00 15 under Machado 2009 protanopia, deuteranopia or tritanopia with no size
- * difference to tell them apart; and any colour, expression, or stylesheet the walk cannot
+ * below ΔE00 15 under Machado 2009 protanopia, deuteranopia or tritanopia with no size,
+ * weave or ring difference to tell them apart; and any colour, expression, or stylesheet the walk cannot
  * read. The first two are compared as an exact register below, so a new violation and a
  * silently fixed one both go red; the third throws.
  */
@@ -61,6 +61,7 @@ import {
   isFireHue,
   isFireOwnedImageId,
   opaqueColors,
+  opaqueMask,
   paintedColors,
 } from './style-colors.js';
 
@@ -139,9 +140,13 @@ applyFireLayers({
   addLayer: (layer) => registryLayers.push(layer),
 });
 const images = new Map<string, readonly Rgba[]>();
+const imageMasks = new Map<string, readonly boolean[]>();
 applyFireImages({
   hasImage: () => false,
-  addImage: (id: string, image: PatternImage) => images.set(id, opaqueColors(image.data)),
+  addImage: (id: string, image: PatternImage) => {
+    images.set(id, opaqueColors(image.data));
+    imageMasks.set(id, opaqueMask(image.data));
+  },
 });
 const imageColors: ImageColors = images;
 
@@ -244,7 +249,7 @@ function findings(): Finding[] {
   }
 
   // 5. CVD over the fire registry — the fire palette (06 §5.4, 07 §5.8.1).
-  for (const collapse of cvdCollapses(registryLayers, FIRE_CLASSES, imageColors)) {
+  for (const collapse of cvdCollapses(registryLayers, FIRE_CLASSES, imageColors, imageMasks)) {
     const failures = collapse.failures
       .map(([kind, deltaE]) => `${kind}=${deltaE.toFixed(1)}`)
       .join(' ');
@@ -263,40 +268,12 @@ function findings(): Finding[] {
  * The violations on record, exactly. Recording is not accepting: each is a founder or
  * design decision (recolour, rename, or add a redundant channel), and until one is taken
  * the gate pins the current set so it can neither grow nor shrink unnoticed.
+ *
+ * Empty since R5-UX-8 (docs/decisions/founder-2026-12-24/web.md): the detection dot took the
+ * `fire-` prefix, the states that collapse under CVD gained a ring, a weave and an edge
+ * weight, and the FWI raster and its legend are drawn muted, outside the reserved band.
  */
-const KNOWN_FINDINGS: readonly string[] = [
-  // 1. Hue. `detection-dot` paints COLOR_DETECTION (red-orange, h≈42°, C≈0.19) under an id
-  //    without the reserved prefix. The registry treats it as fire; 06 §5.4 classifies by
-  //    prefix. Either the id moves under `fire-` or the colour leaves the band.
-  'style detection-dot circle-color #e8590c',
-
-  // 2. CVD, confirmed vs likely/unverified. Red and orange collapse for deuteranopes and
-  //    tritanopes (protanopia clears at ≈15.8). On the dot, `unverified` is rescued by its
-  //    0.75× radius but `likely` is not; fills and outlines have no size channel at all.
-  'cvd fire-cell fill-pattern #d7301f~#f16913 deuteranopia=11.3 tritanopia=10.0',
-  'cvd fire-cell-outline line-color #d7301f~#f16913 deuteranopia=11.3 tritanopia=10.0',
-  'cvd fire-dot circle-color #d7301f~#f16913 deuteranopia=11.3 tritanopia=10.0',
-  'cvd fire-hull fill-color #d7301f~#f16913 deuteranopia=11.3 tritanopia=10.0',
-  'cvd fire-hull fill-outline-color #d7301f~#f16913 deuteranopia=11.3 tritanopia=10.0',
-
-  // 3. CVD, no longer detected vs officially contained/extinguished. The gray and the
-  //    gray-blue are ΔE00 ≈7.5 apart even for normal vision, and closer under every
-  //    simulation; nothing but the label separates them.
-  'cvd fire-cell fill-pattern #7d93ab~#8b9198 protanopia=7.2 deuteranopia=7.9 tritanopia=9.2',
-  'cvd fire-cell-outline line-color #7d93ab~#8b9198 protanopia=7.2 deuteranopia=7.9 tritanopia=9.2',
-  'cvd fire-dot circle-color #7d93ab~#8b9198 protanopia=7.2 deuteranopia=7.9 tritanopia=9.2',
-  'cvd fire-hull fill-color #7d93ab~#8b9198 protanopia=7.2 deuteranopia=7.9 tritanopia=9.2',
-  'cvd fire-hull fill-outline-color #7d93ab~#8b9198 protanopia=7.2 deuteranopia=7.9 tritanopia=9.2',
-
-  // 4. Hue, the FWI legend (TASKS G4). The Layers panel's legend swatches repeat EFFIS's
-  //    own palette for `mf010.fwi` — "very high" (#d97010) and "extreme" (#ad060e) sit in
-  //    the reserved band. They are panel chrome, not map layers; the raster they describe is
-  //    EFFIS's PNG, drawn beneath every fire layer at partial opacity. A recoloured legend
-  //    would describe a raster we do not draw, so the choice is recolour-the-raster (not
-  //    possible — it is the provider's image) or keep and record.
-  'literal web/src/ui/layers.ts #ad060e',
-  'literal web/src/ui/layers.ts #d97010',
-];
+const KNOWN_FINDINGS: readonly string[] = [];
 
 describe('CI-14 — fire owns red, and survives CVD', () => {
   it('finds exactly the violations on record', () => {
