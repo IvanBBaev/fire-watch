@@ -45,9 +45,8 @@ export default defineConfig({
         test: {
           name: 'unit',
           include: [
-            'scripts/dark-code-ledger.test.mjs',
-            'scripts/release-backlog.test.mjs',
-            'scripts/release-progress.test.mjs',
+            // A pattern, not names: the 2026-12-25 CI drill added a failing test that never ran.
+            'scripts/**/*.test.mjs',
             '{packages/*,server,web}/src/**/*.test.{ts,tsx}',
             // CI-12's classifier, on synthetic manifests: no build needed, so it runs here.
             'web/budgets/**/*.test.ts',
