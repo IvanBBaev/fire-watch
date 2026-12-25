@@ -262,7 +262,9 @@ main() {
   compose run --rm --no-deps migrate || rollback "migrations failed"
   compose up -d --no-deps --force-recreate worker || rollback "worker did not start"
   compose up -d --no-deps --force-recreate api || rollback "api did not start"
-  compose up -d --no-deps --remove-orphans proxy alloy || rollback "proxy/alloy did not start"
+  # Compose compares definitions, not mounted files: without a recreate, a new nginx.conf,
+  # certificate or token stays outside the running container.
+  compose up -d --no-deps --force-recreate --remove-orphans proxy alloy || rollback "proxy/alloy did not start"
 
   smoke || rollback "smoke test failed"
   if on_production_host; then

@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
 interface Service {
+  volumes?: string[];
+  secrets?: string[];
   mem_limit: string;
   command?: string[];
   environment?: Record<string, string>;
@@ -51,6 +53,17 @@ describe('OPERATIONS §9.2 host capacity', () => {
       '0.0.0.0:80:8080',
       '0.0.0.0:443:8443',
     ]);
+  });
+  it('recreates every service that reads a file a deploy can replace', () => {
+    const deploy = readFileSync(new URL('../deploy.sh', import.meta.url), 'utf8');
+    const recreated = [...deploy.matchAll(/^ *compose up .*--force-recreate (.*?) \|\|/gmu)]
+      .flatMap(([, rest = '']) => rest.split(' '))
+      .filter((word) => !word.startsWith('--'));
+    const readers = Object.entries(services)
+      .filter(([, s]) => s.secrets?.length || s.volumes?.some((v) => v.startsWith('./')))
+      .map(([name]) => name);
+    // Postgres reads its password only when the database is first created.
+    expect(recreated.sort()).toEqual(readers.filter((name) => name !== 'postgres').sort());
   });
   it.each([
     ['api', 384, 224],
