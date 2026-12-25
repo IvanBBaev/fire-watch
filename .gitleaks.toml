@@ -1,0 +1,34 @@
+# Secret scan of the full history (TASKS R5-SEC-1). Run by the `Supply chain` job in ci.yml.
+#
+# Exceptions name exact fake values, never files: a real key pasted into one of these tests
+# must still fail. Every value below was checked by hand on 2026-12-24.
+
+[extend]
+useDefault = true
+
+# The FIRMS key travels as a path segment, so the default rules can miss it.
+[[rules]]
+id = "firms-map-key-url"
+description = "NASA FIRMS MAP_KEY in a URL"
+regex = '''firms\.modaps\.eosdis\.nasa\.gov/api/[a-z_/]+/([0-9a-f]{20,})'''
+keywords = ["firms.modaps.eosdis.nasa.gov"]
+
+[[allowlists]]
+description = "Invented test values and published documentation examples"
+regexTarget = "secret"
+regexes = [
+  # MAP_KEY shapes: counting hex digits, and a value that is not hex at all.
+  '''^0123456789abcdef0123456789abcdef$''',
+  '''^Q7w9Zk3Lm5Xv8Rt2Bn4Hj6Pd1Fs0Gy7C$''',
+  # Base64 of "foobarbazqux" and repeated "secret". The scanner also reports it decoded.
+  '''^foobarbazquxsecretsecretsecret12$''',
+  '''^Zm9vYmFyYmF6cXV4c2VjcmV0c2VjcmV0c2VjcmV0MTI=?$''',
+  # Base64 of "for-e2e-only-not-a-real-token".
+  '''^Zm9yLWUyZS1vbmx5LW5vdC1hLXJlYWwtdG9rZW4tX0$''',
+  # Unsigned JWT whose subject is "not-a-real-token".
+  '''^eyJhbGciOiJub25lIn0\.eyJzdWIiOiJub3QtYS1yZWFsLXRva2VuIn0\.?$''',
+  # The SNS confirmation token printed in the AWS documentation.
+  '''^2336412f37fb687f5d51e6e2425f004aed$''',
+  # Prose in docs/reviews/32: "public-API groundwork, staff/municipal planes".
+  '''^staff/municipal$''',
+]

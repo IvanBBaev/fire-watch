@@ -1,0 +1,53 @@
+# Failure route for the scheduled CI run (TASKS R5-SRE-2).
+#
+# A separate workflow because opening an issue needs `issues: write`: deploy.yml reuses
+# ci.yml under `contents: read`, and GitHub refuses a reused workflow whose job asks for
+# more than its caller grants. `workflow_run` always runs this file from `main`, and it
+# checks out no code.
+name: Nightly CI failure
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions: {}
+
+# Two failures finishing together must not both find no open issue.
+concurrency:
+  group: nightly-ci-failure
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: Report a failed scheduled run
+    # Anything but success: a timed-out or never-started run is not green either.
+    if: >-
+      github.event.workflow_run.event == 'schedule' &&
+      github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      # One open issue at a time: a repeated failure comments on it. Closing it re-arms the
+      # route. The repository owner is assigned so GitHub notifies them.
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          title='Nightly CI is not green'
+          body="Scheduled CI ended with \`${CONCLUSION}\` at ${HEAD_SHA}: ${RUN_URL}"
+          number="$(gh issue list --state open --author 'app/github-actions' --limit 100 \
+            --json number,title --jq "[.[] | select(.title == \"${title}\")][0].number // empty")"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body" --assignee "$OWNER"
+          fi

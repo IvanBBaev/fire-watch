@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Daily, so a new advisory or a changed runner image surfaces without a push. A run that
+  # is not green opens an issue (nightly-failure.yml).
+  schedule:
+    - cron: '0 5 * * *'
   # deploy.yml (TASKS J4) reuses these jobs rather than duplicating them (review 21 E2).
   workflow_call:
 
@@ -14,17 +18,21 @@ on:
 permissions:
   contents: read
 
+# The event is part of the group so the nightly run cannot cancel the run of a push to main.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
   COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
 
+# Gate steps carry `!cancelled()` plus the outcome of what they need, rather than the default
+# "everything before me passed", so one red run lists every broken gate (R5-QA-3). A failed
+# step still fails its job.
 jobs:
   verify:
     name: Typecheck, lint, boundaries, tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,23 +51,34 @@ jobs:
       # than the one that was reviewed. --ignore-scripts is belt-and-braces on top of
       # the empty onlyBuiltDependencies list in pnpm-workspace.yaml.
       - name: Install
+        id: install
         run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Typecheck
+        id: typecheck
         run: pnpm run typecheck
 
       - name: Lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm run lint
 
       - name: Format
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm run format
+
+      # R5-PROD-5: the generated summary in docs/TASKS.md matches the ledger. Offline.
+      - name: Release summary
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm run progress
 
       # CI-9: the architectural boundaries of ADR-004 (only the gateway sends) and
       # ADR-005 (framework-free core) are enforced here, not in review.
       - name: Boundaries
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm run boundaries
 
       - name: Tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm run test
 
       # CI-1 and CI-2 in one step, because they need the same two runs.
@@ -77,6 +96,7 @@ jobs:
       # The gate's own output goes to stderr, so it never enters the diff.
       # `tsc --build` in the Typecheck step above already emitted server/dist.
       - name: Golden replay + determinism double-run
+        if: ${{ !cancelled() && steps.typecheck.outcome == 'success' }}
         run: |
           set -euo pipefail
           TZ=UTC LC_ALL=C \
@@ -99,7 +119,7 @@ jobs:
   e2e:
     name: End-to-end (polling only) + accessibility floors
     needs: verify
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -202,7 +222,7 @@ jobs:
   timing:
     name: Map-ready timing budgets (CI-12)
     needs: verify
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     # Two profiles × 5 runs, each at most a few seconds over its budget; the slack is for
     # skipped calibrations on a noisy runner (up to 12 attempts per profile).
     timeout-minutes: 30
@@ -274,7 +294,7 @@ jobs:
 
   integration:
     name: Migrations against PostGIS
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     services:
       # For the drift gate below. Same pinned image as the testcontainers suite; the
@@ -305,6 +325,7 @@ jobs:
           cache: pnpm
 
       - name: Install
+        id: install
         run: pnpm install --frozen-lockfile --ignore-scripts
 
       # This job is the only thing that ever executes the migration SQL — no contributor
@@ -335,6 +356,7 @@ jobs:
       # on any difference — a migration that changes the schema must land together with
       # the regenerated types.
       - name: Generated DB types drift gate
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           set -euo pipefail
           pnpm --filter @fire-watch/server run db:migrate
@@ -346,12 +368,14 @@ jobs:
 
   supply-chain:
     name: Supply chain
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The secret scan reads every commit: a key removed later is still leaked.
+          fetch-depth: 0
 
       - name: Enable corepack
         run: corepack enable
@@ -372,6 +396,7 @@ jobs:
       # project-specific leaks — the FIRMS MAP_KEY, which travels as a URL path segment,
       # and a committed .env — fail the build rather than wait for a scanner.
       - name: Secret shapes
+        if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           if git ls-files --error-unmatch .env >/dev/null 2>&1; then
@@ -391,3 +416,20 @@ jobs:
             echo "::error::private key or AWS access key id found in the tree"
             exit 1
           fi
+
+      # The full history against the default rules plus the FIRMS one (R5-SEC-1). It is a
+      # step here, not a job of its own, so the five required checks stay five. The binary
+      # is pinned by checksum; to upgrade, change both values from the release page.
+      - name: Secret scan of the full history
+        if: ${{ !cancelled() }}
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl -fsSL --retry 3 -o "$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  ${archive}" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --config .gitleaks.toml --redact=100 --no-banner --verbose .

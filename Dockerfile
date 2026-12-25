@@ -41,7 +41,7 @@ COPY --from=build /src/server/db /app/server/db
 COPY web/src/assets/geodata/static-sources.json /app/web/src/assets/geodata/static-sources.json
 COPY infra/compose.yaml infra/deploy.sh infra/install-host.sh /app/stack/
 COPY infra/host/ /app/stack/host/
-COPY infra/backup/fire-watch-backup.service infra/backup/fire-watch-backup.timer /app/stack/backup/
+COPY infra/backup/*.service infra/backup/*.timer /app/stack/backup/
 COPY infra/proxy/nginx.conf /app/stack/proxy/nginx.conf
 COPY infra/metrics/config.alloy /app/stack/metrics/config.alloy
 # uid 10001: no overlap with any host account; FIRE_WATCH_STATE_DIR is a named volume

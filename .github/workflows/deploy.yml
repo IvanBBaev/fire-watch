@@ -104,7 +104,7 @@ jobs:
   deploy-gate:
     name: Deploy gate (L-12)
     needs: ci
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - name: Only main deploys
@@ -187,7 +187,7 @@ jobs:
   image:
     name: Release image
     needs: deploy-gate
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
       contents: read
@@ -212,7 +212,7 @@ jobs:
   host:
     name: Deploy to the host
     needs: image
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     environment: production
     steps:
@@ -277,7 +277,7 @@ jobs:
   web:
     name: Publish the web client
     needs: host
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     environment: production
     steps:
