@@ -196,10 +196,10 @@ Gaps:
      hold personal data.
 - **M4 — Compromise suspected** (review 04 RB-3). Rotate the DB password and every
   tier-1 secret in OPERATIONS §8.1, then rebuild as in M2.
-  - `NOT YET BUILT (OPERATIONS §8.2 rule 6)`: the one-line rotation procedure per
-    secret.
-  - `NOT YET BUILT (WP7/I-track)`: if personal data may have been accessed, the
-    breach runbook with the КЗЛД 72-hour notification. That is a separate document.
+  - The steps for each secret are in [07](07-credential-rotation.md).
+  - If personal data may have been accessed, start the
+    [breach runbook](../legal/breach-runbook.md): the 72 hours to notify КЗЛД run from
+    awareness.
 
 ## 4. Communication
 

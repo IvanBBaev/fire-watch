@@ -75,8 +75,8 @@ updates this section with the screen or route that calls each operation.
    `already_offboarded`.
 3. Rotate what the person could reach outside the app (OPERATIONS §8.2 rule 7):
    provider-account seats (GitHub, Cloudflare, Hetzner, AWS, …), any shared secret in
-   §8.1 they could read, the fw-alerts Telegram chat membership. Each §8.1 row's
-   one-line rotation procedure is still owed (OPERATIONS §8.2 rule 6).
+   §8.1 they could read, the fw-alerts Telegram chat membership. The steps
+   are in [07](07-credential-rotation.md).
 4. If they were one of only two people able to approve broadcasts (A3), say so to the
    founder the same day: two-person approval needs two live members with
    `notification.approve`.
@@ -127,7 +127,7 @@ the offline bootstrap ceremony. The web endpoint cannot authorize itself.
    revision N+1). A notification already sent cannot be recalled; follow
    [03](03-alert-dispatch-misfire.md) for a public correction.
 4. Rotate secrets as in §3.1 step 3, and treat it as a personal-data incident if the
-   account could read personal data (`NOT YET BUILT (I-track)`: the breach runbook).
+   account could read personal data ([breach runbook](../legal/breach-runbook.md)).
 
 ## 4. Known gaps
 

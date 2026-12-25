@@ -2520,6 +2520,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   *2026-09-25 — seed-pass logging done: `createWatchZone` writes one `alert_decision_log` row per seed candidate (seed/suppress, reason, rule version, `fire_event_id`, seq, `pass='zone_creation'`) in the zone-creation transaction; nothing is logged if the upsert fails; entries carry no coordinate or distance.*
   *2026-10-30 — ship, not descope; shape ruled (data-policy H7). The route is FD-1.*
   *2026-12-21 — FD-1 serves the latest logged decision for a live zone owned by the session. The live event page now offers a signed-in checker. Zone choices contain only IDs and names. English draft copy covers all logged codes and missing decisions. Bulgarian localization, copy approval and direct notification links remain open.*
+  *2026-12-25 — The explanation panel is in Bulgarian and English ([record](decisions/founder-2026-12-24/web.md), H7-copy). Open: links from a notification to its explanation.*
 - [~] **H8 — Shadow-diff machinery as code.** Spec: A8. Needs: H1–H4.
   `events_shadow`/`alerts_shadow`, nightly diff report, fixture-refresh policy,
   "what you would have received" beta UI hook. **Done when:** one nightly report
@@ -2574,6 +2575,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   *2026-12-21 — Verified radius zones through the production HTTP wiring against disposable PostGIS. The 1,999 m request fails and 2,000 m succeeds. With default coarsening the persisted ciphertext opens to the snapped centre, the legacy area stays null, and creation, listing and export omit the original coordinates. The other account sees an empty list. Polygon editing and the L-10 gate remain open.*
   *2026-12-21 — Local-only radius editor in Settings. Run `FIRE_WATCH_ZONE_PREVIEW=1 pnpm test:e2e` with the simulated account API to exercise settlement search, save, existing event links and confirmed removal. The editor requires a loopback origin and an explicit local build flag. Use synthetic data only. Coordinates snap before transmission. Map pin and circle, channel setup, translation, production enablement and L-10 remain open.*
   *2026-12-21 — The loopback editor now draws the snapped pin and radius on a north-up settlement map using the existing GeoNames asset. Pointer moves, grid steps and reset all update the same draft. No remote tiles are requested for this preview. Channel setup, localization and L-10 remain open.*
+  *2026-12-25 — The loopback editor is in Bulgarian and English. Open: channel setup and L-10.*
 - [~] **I3 — Double opt-in + Telegram minimization.** Spec: ADR-004 D8. Needs: I1.
   *2026-09-24 — landed, uncommitted, not ticked. Migration 012:
   `channel_subscriptions.confirmed_at`, the Telegram endpoint CHECKed to a bare chat id, and
@@ -2595,6 +2597,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   *2026-12-21 — The I3 landing page removes the confirmation fragment synchronously, rejects mixed links and requires an explicit click before the sessionless POST. English draft only. Delivery stays disabled pending localization, copy approval and sender provisioning.*
   *2026-12-21 — Browser channel endpoints set a no-store policy. The production routing test covers disabled issuance without writes, sessionless single-use confirmation and owner-only unlink against PostGIS with in-memory delivery.*
   *2026-12-21 — Signed-in loopback zone preview now includes an English test form for requesting a confirmation link. The normal build excludes this form. Delivery remains disabled on the server; browser coverage uses a simulated response.*
+  *2026-12-25 — The confirmation page and mail are in Bulgarian and English ([record](decisions/founder-2026-12-24/web.md), I3-copy). Delivery stays off until a sender exists.*
 - [~] **I4 — Erasure pipeline.** Spec: ADR-004 D8 + A16 (14 M3). Needs: I1, H1.
   ≤30 d incl. backups; deletion cancels pending outbox in-transaction.
   **Done when:** the erasure drill (I7) passes incl. the outbox case.
@@ -2971,17 +2974,17 @@ of this list until their blocker clears.
    - ~~FD-5: demo-data banner, production refuses fixtures.~~ Done 2026-11-07.
    - ~~R5-SRE-5: no `Dockerfile`, `infra/compose.yaml`, `infra/deploy.sh`, `infra/proxy/`.~~
      Done 2026-11-08 (rehearsed on a local Debian 12 VM, `infra/rehearsal/README.md`).
-   - R5-SEC-8: no `gibs-route.ts`.
-   - R5-UX-10: skip link and `<h1>`.
-   - R5-ARCH-2: owner decisions on freeze and removal dates remain open.
+   - ~~R5-SEC-8: no `gibs-route.ts`.~~ ~~R5-UX-10: skip link and `<h1>`.~~
+     ~~R5-ARCH-2: freeze and removal dates.~~ Done 2026-12-25 (see the rows).
    - ENG-1 below.
-3. **Founder rulings awaiting translation and review:** FD-6 (English draft implemented).
+3. ~~**Founder rulings awaiting translation and review:** FD-6.~~ Written in both languages
+   2026-12-24. The owner arms phone alerts.
 4. **Security and quality:**
-   - R5-SEC-5, 6.
-   - R5-QA-3, 4, 5, 6.
-   - R5-ARCH-7.
-   - R5-SRE-8.
-   - R5-UX-8.
+   - R5-SEC-5 (needs an approval surface). ~~R5-SEC-6.~~
+   - R5-QA-3. ~~R5-QA-4, 5, 6.~~
+   - R5-ARCH-7 (needs a first release tag).
+   - R5-SRE-8 (needs a host).
+   - ~~R5-UX-8.~~
 
 - [x] **ENG-1 — Register or ledger the staff and curation routes.** 2026-12-20 — [Registration conditions](DARK-CODE.md#staff-access) recorded for all three adapters. The public API integration suite checks isolation with account sign-in both off and on. Staff activation remains under I1 and L15.
 

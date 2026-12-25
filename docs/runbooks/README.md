@@ -27,6 +27,7 @@ quantities; it points at them.
 | 04 | [Upstream overlay, quota or licence failure](04-upstream-overlay-quota-licence.md) | EFFIS/GIBS outage or a bad image, a CDSE/ArcGIS quota cliff, or a licence or attribution change | RISKS watchlist (GIBS/EFFIS no SLA, CDSE quota, ArcGIS cliff, NC-licence traps) + R5; review 14 minors; OPERATIONS §1.1(6), §11 |
 | 05 | [Traffic surge](05-traffic-surge.md) | A viral fire brings 100–1000× traffic; transport demotes to T1/T2 | review 04 RB-4 (§5.2.4 checklist); RISKS R1; OPERATIONS §7 ordering rule, §9.3 rule 4 |
 | 06 | [Staff off-boarding and a compromised staff account](06-staff-offboarding.md) | A staff member leaves, changes duties, loses a device, or their account is suspected compromised | 05 C3, §5.4.3; A3; OPERATIONS §8.2 rule 7; migrations 026, 029, 030 (TASKS I1) |
+| 07 | [Credential rotation](07-credential-rotation.md) | Not an incident class of its own: how to replace each secret, planned or after a leak | OPERATIONS §8.1, §8.2 rules 6–7 |
 
 The five classes are not invented. Review 04 seeds four runbooks (RB-1 pipeline
 stale, RB-2 VM loss, RB-3 DB restore, RB-4 spike). RB-2 and RB-3 share one recovery
@@ -40,11 +41,8 @@ blocks* (planned time off), not runbooks. The mapping for runbooks is: RB-1 → 
 RB-2 and RB-3 → 02; RB-4 → 05.
 
 **Out of scope here.**
-- The personal-data breach runbook (WP7, with the КЗЛД 72-hour notification
-  templates) belongs to the I-track legal work and will be a separate document.
-- Credential rotation is not a class of its own. OPERATIONS §8.2 rule 6 asks for a
-  one-line rotation procedure per secret; those lines are still owed. Runbooks 01 and
-  03 cover the few rotations they need.
+- The personal-data breach runbook, with the КЗЛД 72-hour notification templates, is a
+  legal document: [breach-runbook.md](../legal/breach-runbook.md).
 
 ## Shared facts every runbook assumes
 

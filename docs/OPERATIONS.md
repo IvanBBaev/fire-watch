@@ -641,7 +641,8 @@ operated service survives on a small surface.
 5. **Tier-0 offline rule:** the VAPID private key and the zone-encryption key are the
    only two secrets whose loss is unrecoverable — each has an offline copy outside every
    provider account, and its presence is verified in the pre-season drill.
-6. Every row in §8.1 has a **one-line rotation procedure** in the runbook and a named
+6. Every row in §8.1 has a **rotation procedure** in
+   [runbook 07](runbooks/07-credential-rotation.md) and a named
    owner for its quota/expiry alarm (`EXTERNAL-ACCOUNTS.md` standing rule).
 7. **Rotation triggers:** suspected exposure, lost or stolen device, contributor
    offboarding, provider breach notice, and the annual pre-season review. Staff-plane

@@ -141,7 +141,7 @@ one cannot be unsent (R4, "fail closed").
 - **M8 — Channel provider outage or a revoked credential** (Telegram
   `FIRE_WATCH_TELEGRAM_BOT_TOKEN`, email `FIRE_WATCH_SES_*`, push `FIRE_WATCH_VAPID_*`).
   `NOT YET BUILT (H5)`: the channel adapters and their token buckets. Rotation
-  procedures: `NOT YET BUILT (OPERATIONS §8.2 rule 6)`. VAPID cannot be rotated
+  steps: [07](07-credential-rotation.md). VAPID cannot be rotated
   without user-visible harm (§8.2 rule 8).
 
 ## 4. Communication

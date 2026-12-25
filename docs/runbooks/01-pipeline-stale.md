@@ -101,9 +101,8 @@ or the push only.
   3 failures in 30 min the unit enters `failed` and `fw-notify-failure` fires. If it
   exits with `2`, fix the env var the log names, then restart again.
 - **M2 — The FIRMS key is rejected or over quota.** Put a new MAP_KEY in
-  `FIRMS_MAP_KEY` (an env change, see the [README](README.md#shared-facts-every-runbook-assumes)). `NOT YET BUILT (C8 /
-  OPERATIONS §8.2 rule 6)`: the written one-line rotation procedure for this secret.
-  The key is requested from NASA FIRMS; lead time is in `docs/EXTERNAL-ACCOUNTS.md`.
+  `FIRMS_MAP_KEY` (an env change, see the [README](README.md#shared-facts-every-runbook-assumes)).
+  Steps: [07](07-credential-rotation.md). The key is requested from NASA FIRMS; lead time is in `docs/EXTERNAL-ACCOUNTS.md`.
 - **M3 — The upstream is down (NASA outage).** There is nothing to fix locally. The
   worker keeps polling at `FIRE_WATCH_POLL_INTERVAL_MS` (default 10 min) and catches
   up by itself, because the poll window is `FIRMS_DAY_RANGE` days. After it recovers,
