@@ -616,6 +616,7 @@ operated service survives on a small surface.
 | Telegram **operator-alert** bot token (`FIRE_WATCH_OPERATOR_TELEGRAM_BOT_TOKEN`) | same | worker (delivery canary), alerting integrations | Pager can be spoofed or silenced | Separate bot from the user one (§3 rule 3) |
 | SES/SMTP credentials | same | notification gateway | Spam from our domain ⇒ deliverability loss | IAM scoped to `ses:SendEmail`; rotate annually |
 | R2 token — backups | same | backup job, WAL upload | Backup tampering/deletion | **Write-only** token; rotate annually |
+| R2 token — restore (`FIRE_WATCH_RESTORE_R2_*`) | password manager | the operator's shell during a restore; **never the VM** | Reads every backup; useless without the age identity | **Read-only** token for the backup bucket; rotate annually and after any restore on a borrowed machine |
 | R2 token — snapshot push | same | worker | Snapshot tampering (T2 poisoning) | Read-write, separate token; rotate annually |
 | Cloudflare API token | password manager | deploy/ops scripts only | DNS and cache control | Scoped to zone edit + cache purge; rotate annually |
 | Deploy SSH key / GHCR token | GitHub Environments | CI runner | Code execution on the VM | Deploy-only user; environment-scoped; rotate on contributor change |
@@ -685,8 +686,9 @@ the approver to `staff_audit_log`.
   security key the creator did not use, and was not admitted by the creator. Both were
   admitted at least 7 days ago; re-admission after off-boarding starts the count again. So
   admit the second person at least a week before the season.
-  The key check compares credential ids, which cannot reveal one physical key enrolled on two
-  accounts; see [Staff access](DARK-CODE.md#staff-access) for what must close that first.
+  The key check compares credential ids. Registration asks the browser to turn away a key that
+  any staff account already holds. An altered client can ignore that request, so the check
+  stops a mistake, not a determined operator; the admission rules are what stop one.
 - **One person** (`decideSoloRelease`, ADR-004 A1.4), only while no eligible second person
   exists. Wait 15 minutes from the last held row, re-read the preview, type the event id. One
   release per event, two per 24 hours. It releases one event's held rows and nothing else. It
@@ -741,7 +743,7 @@ GP-1). `cloud-init.yaml` keeps only what must exist before the first deploy can 
 users, SSH hardening, the firewall (with `fw-cloudflare-ips`), Docker, unattended
 upgrades and the deploy user. The first boot ends with the bootstrap marker in
 `/var/lib/fire-watch/bootstrap-complete`. The release supplies `fw-provision`
-(host tools), `fw-restore-drill` (stub), `fw-diskguard`, `fw-notify-failure`, stack
+(host tools), `fw-diskguard`, `fw-notify-failure`, stack
 and support units and the non-secret backup defaults from `infra/host/`.
 The production backup CLI and its timer keep their separate post-smoke installation
 (§6.2). Before installing stack files, deploy checks the release manifest and compares

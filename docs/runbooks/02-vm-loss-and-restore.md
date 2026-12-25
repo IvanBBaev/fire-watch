@@ -140,8 +140,18 @@ Gaps:
     systemctl restart fire-watch.service
     ```
 
-  - `infra/provision.sh --restore-from` and `/usr/local/sbin/fw-restore-drill` in
-    `infra/host/` are still stubs that exit `64`. Use the CLI above.
+  - **From the operator's machine, prefer the wrapper.** It runs the same CLI there and sends
+    only `psql` and `pg_restore` to the box over SSH, so the read credential and the age
+    identity never reach the VM. Export the `FIRE_WATCH_RESTORE_*` values above, build
+    `server/`, then, once the stack runs:
+
+    ```sh
+    HCLOUD_TOKEN=<token> infra/provision.sh --restore-from newest --restore-database fw_restore_0924
+    ```
+
+    `--restore-from fw-main/…` picks a night, `--main-only` leaves out the companion, and
+    `--ip <addr>` works without the Hetzner token. Exit codes are the CLI's. It never promotes.
+    Tested against stand-ins only; it has not run on a real host.
   - After any restore, compare row counts against the gauges recorded at dump time
     (OPERATIONS §6.3). Record the migration version.
   - Detections lost inside the RPO window can be fetched again from FIRMS for

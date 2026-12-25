@@ -228,11 +228,23 @@ automatic rollback, `fire-watch.service` restart: [`rehearsal/`](rehearsal/READM
 - **R2 bucket lifecycle** — bucket creation and per-prefix retention rules live
   in Cloudflare, applied out-of-band (§6.2 rules 1 and 9). The bucket name comes from
   `FIRE_WATCH_BACKUP_R2_BUCKET` in `secrets.env`.
-- **Restore from backup** — `--restore-from <r2-path>` exists so the hook is
-  visible on the §5 RTO path, but it **exits 64** ("not implemented") until
-  TASKS C6 lands: the R2 backup token is write-only by design (§6.2 rule 2),
-  so the restore-side credential and the tested procedure (runbook RB-2, §6.3)
-  do not exist yet.
+- **Promoting a restored database** — see below; swapping it in is a manual step of
+  [runbook 02](../docs/runbooks/02-vm-loss-and-restore.md) (M3).
+
+## Restore from backup
+
+`--restore-from newest` (or one `fw-main/…` key) works on a server that already runs a
+deploy. It restores into a new scratch database, verifies it and stops. Production data is
+not touched.
+
+The restore CLI runs on the operator's machine and sends only `psql` and `pg_restore` to the
+box, over SSH. The read credential and the age identity therefore never reach the VM, whose
+own backup token is write-only (§6.2 rule 2). The decrypted dump passes through the
+operator's machine without being written there. A slow uplink makes the restore slower:
+time it in the drill.
+
+`user-data/restore-from.test.ts` runs the script against a stand-in for `ssh` and `docker`.
+It has not run against a real host or R2.
 
 ## Honest status
 
@@ -263,6 +275,5 @@ Repo convention (see the root `README.md`):
 | Code | Meaning |
 | --- | --- |
 | `0` | Success (or: provisioned and honestly awaiting the first deploy). |
-| `1` | Runtime failure (API/SSH/cloud-init/verify). |
+| `1` | Runtime failure (API/SSH/cloud-init/verify), or a restore that ended with findings. |
 | `2` | Misconfiguration — **every** problem named at once, then exit. |
-| `64` | Not-implemented stub (`--restore-from`; same code as `fw-restore-drill`). |

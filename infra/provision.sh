@@ -38,8 +38,8 @@
 #   * compose.yaml / deploy.sh: delivered by the deploy pipeline (§9.1/§9.3).
 #   * DNS / Cloudflare / R2 lifecycle rules: out-of-band ops (§10; §11 rule 5;
 #     §6.2 rule 9).
-#   * restore from backup: --restore-from is a STUB until TASKS C6 — see the
-#     handler below for the two documented blockers (§6.2 rule 2, §6.3).
+#   * promoting a restored database: --restore-from stops at a verified scratch
+#     database. Swapping it in is a deliberate step of runbook 02 (M3).
 #
 # SIZE: the Hetzner Cloud API caps user_data at 32,768 bytes ("Length must be
 # between 0 and 32768"). The raw contract exceeds this limit.
@@ -53,8 +53,7 @@
 # Exit codes (repo convention — README "Exit codes" and server/src/app/config.ts:
 # misconfiguration names every missing thing at once):
 #   0  success                2  misconfiguration — ALL problems named at once
-#   1  runtime failure       64  not-implemented stub (--restore-from; the same
-#                                code infra/host/fw-restore-drill uses)
+#   1  runtime failure; for --restore-from also "restored, with findings"
 # =============================================================================
 set -euo pipefail
 
@@ -111,6 +110,7 @@ Fire Watch VM provisioning (TASKS B9) — drives Hetzner + infra/cloud-init.yaml
 Usage:
   HCLOUD_TOKEN=<token> infra/provision.sh --deploy-key <path.pub> [options]
   HCLOUD_TOKEN=<token> infra/provision.sh --verify-only [--ip <addr>] [options]
+  HCLOUD_TOKEN=<token> infra/provision.sh --restore-from newest [--ip <addr>] [options]
 
 Required for a create run:
   HCLOUD_TOKEN           Hetzner Cloud API token — environment only, never a
@@ -130,10 +130,15 @@ Options:
                          DESTRUCTIVE — interactive confirmation required.
   --verify-only          Skip create/wait; only check schema_migrations on the
                          existing server (the post-deploy half of this script).
-  --ip <addr>            With --verify-only: reach the box directly instead of
-                         asking the Hetzner API for the address.
-  --restore-from <path>  Restore-from-backup stub — exits 64; real
-                         implementation is TASKS C6 (OPERATIONS §5, §6.3).
+  --ip <addr>            With --verify-only or --restore-from: reach the box
+                         directly instead of asking the Hetzner API.
+  --restore-from <what>  'newest', or one fw-main/… key. Restores that backup into
+                         a NEW scratch database on an existing, deployed server
+                         and verifies it. Needs FIRE_WATCH_RESTORE_* in this shell
+                         (runbook 02 M3), age, node and a built server/. The read
+                         credential and the age identity stay on this machine.
+  --restore-database <n> Scratch database name (default: fw_restore_<UTC time>).
+  --main-only            With --restore-from: leave the personal companion out.
   --dry-run              Print every action without executing anything remote.
   --emit-user-data <path>
                          Also write the rendered user_data to <path> (for
@@ -142,7 +147,7 @@ Options:
   -h, --help            This text.
 
 Exit codes: 0 ok; 1 runtime failure; 2 misconfiguration (all problems named
-at once); 64 not-implemented stub.
+at once).
 EOF
 }
 
@@ -165,6 +170,8 @@ FORCE_NEW=0
 VERIFY_ONLY=0
 IP_OVERRIDE=''
 RESTORE_FROM=''
+RESTORE_DATABASE=''
+MAIN_ONLY=0
 DRY_RUN=0
 EMIT_USER_DATA=''
 
@@ -182,6 +189,8 @@ while [[ $# -gt 0 ]]; do
     --identity)     need_value "$@"; IDENTITY="$2"; shift 2 ;;
     --ip)           need_value "$@"; IP_OVERRIDE="$2"; shift 2 ;;
     --restore-from) need_value "$@"; RESTORE_FROM="$2"; shift 2 ;;
+    --restore-database) need_value "$@"; RESTORE_DATABASE="$2"; shift 2 ;;
+    --main-only)    MAIN_ONLY=1; shift ;;
     --emit-user-data) need_value "$@"; EMIT_USER_DATA="$2"; shift 2 ;;
     --force-new)    FORCE_NEW=1; shift ;;
     --verify-only)  VERIFY_ONLY=1; shift ;;
@@ -191,29 +200,10 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-# --- Restore stub — before anything else -------------------------------------
-# OPERATIONS §5 puts restore-from-backup on the RTO path of a VM loss, so the
-# hook must exist here rather than be silently ignored. It is a stub for the
-# same two reasons infra/host/fw-restore-drill is one:
-#   1. No read credential exists: §8.1 lists exactly one R2 backup token and
-#      §6.2 rule 2 makes it WRITE-ONLY, precisely so a compromised VM cannot
-#      destroy history. The restore-side credential is owed to the §8.1
-#      inventory (holder: the operator's workstation, never the VM).
-#   2. The restore procedure itself is TASKS C6 ("restore script tested once")
-#      and runbook RB-2 (§5); implementing it here before C6 would create an
-#      untested restore path, which §6.3 calls a rumor.
-if [[ -n "$RESTORE_FROM" ]]; then
-  cat >&2 <<EOF
-provision: --restore-from is not implemented until TASKS C6.
-  Requested artifact: ${RESTORE_FROM}
-  Why: the R2 backup token is write-only (OPERATIONS §6.2 rule 2), so no
-  credential that can READ a backup may exist on or near the production VM;
-  the restore-side credential and procedure are owed to OPERATIONS §8.1 and
-  runbook RB-2 (§5), and land with TASKS C6. Until then a fresh VM starts
-  empty and the migrate one-shot applies migrations to an empty database (§9.3 rule 3).
-EOF
-  exit 64   # same "stub" code as infra/host/fw-restore-drill
-fi
+# Two modes work on a server that already exists: they create nothing, so they need
+# neither the deploy public key nor a user_data that fits.
+EXISTING=0
+if [[ "$VERIFY_ONLY" -eq 1 || -n "$RESTORE_FROM" ]]; then EXISTING=1; fi
 
 # --- Preflight — every problem named at once (exit 2) ------------------------
 # Repo convention (README "Exit codes", server/src/app/config.ts): a
@@ -228,7 +218,7 @@ note()    { WARNINGS+=("$1"); }
 # Tooling. ssh is needed by every mode; hcloud only when we talk to the API.
 command -v ssh >/dev/null 2>&1 || problem 'ssh: not found in PATH'
 if ! command -v hcloud >/dev/null 2>&1; then
-  if [[ "$VERIFY_ONLY" -eq 1 && -n "$IP_OVERRIDE" ]]; then
+  if [[ "$EXISTING" -eq 1 && -n "$IP_OVERRIDE" ]]; then
     : # verify with --ip needs no Hetzner API at all
   else
     problem 'hcloud: CLI not found in PATH (https://github.com/hetznercloud/cli)'
@@ -239,7 +229,7 @@ fi
 # this script: hcloud reads it from the environment natively, so it never
 # appears in argv, logs, or dry-run output.
 if [[ -z "${HCLOUD_TOKEN:-}" ]]; then
-  if [[ "$VERIFY_ONLY" -eq 1 && -n "$IP_OVERRIDE" ]]; then
+  if [[ "$EXISTING" -eq 1 && -n "$IP_OVERRIDE" ]]; then
     : # no API call in this mode
   else
     problem 'HCLOUD_TOKEN: unset (environment variable; never passed as a flag)'
@@ -247,11 +237,32 @@ if [[ -z "${HCLOUD_TOKEN:-}" ]]; then
 fi
 
 # Flag combinations.
-if [[ -n "$IP_OVERRIDE" && "$VERIFY_ONLY" -ne 1 ]]; then
-  problem '--ip: only meaningful together with --verify-only'
+if [[ -n "$IP_OVERRIDE" && "$EXISTING" -ne 1 ]]; then
+  problem '--ip: only meaningful together with --verify-only or --restore-from'
 fi
-if [[ "$FORCE_NEW" -eq 1 && "$VERIFY_ONLY" -eq 1 ]]; then
-  problem '--force-new: conflicts with --verify-only'
+if [[ "$FORCE_NEW" -eq 1 && "$EXISTING" -eq 1 ]]; then
+  problem '--force-new: conflicts with --verify-only and --restore-from'
+fi
+if [[ "$VERIFY_ONLY" -eq 1 && -n "$RESTORE_FROM" ]]; then
+  problem '--restore-from: conflicts with --verify-only (run them one after the other)'
+fi
+if [[ -z "$RESTORE_FROM" ]]; then
+  [[ -z "$RESTORE_DATABASE" ]] || problem '--restore-database: only meaningful together with --restore-from'
+  [[ "$MAIN_ONLY" -eq 0 ]] || problem '--main-only: only meaningful together with --restore-from'
+fi
+
+# Restore. The CLI validates its own FIRE_WATCH_RESTORE_* and the database name (exit 2);
+# only what it cannot say from inside is checked here.
+RESTORE_CLI="${REPO_ROOT}/server/dist/app/restore-cli.js"
+if [[ -n "$RESTORE_FROM" ]]; then
+  if [[ "$RESTORE_FROM" != newest && "$RESTORE_FROM" != fw-main/* ]]; then
+    problem "--restore-from: '${RESTORE_FROM}' is neither 'newest' nor an fw-main/… key"
+  fi
+  for tool in node age; do
+    command -v "$tool" >/dev/null 2>&1 || problem "${tool}: not found in PATH"
+  done
+  [[ -r "$RESTORE_CLI" ]] || problem 'server/dist/app/restore-cli.js: not built (pnpm --filter server run build)'
+  [[ -n "$RESTORE_DATABASE" ]] || RESTORE_DATABASE="fw_restore_$(date -u +%Y%m%d%H%M)"
 fi
 
 # Server name: Hetzner requires a valid hostname-shaped name.
@@ -280,7 +291,7 @@ esac
 # The deploy PUBLIC key — required for any create run: cloud-init.yaml itself
 # warns that a VM booted with the placeholder has no way in.
 PUBKEY_LINE=''
-if [[ "$VERIFY_ONLY" -ne 1 ]]; then
+if [[ "$EXISTING" -ne 1 ]]; then
   if [[ -z "$DEPLOY_KEY" ]]; then
     problem '--deploy-key: required (public half of the deploy keypair, OPERATIONS §8.1)'
   elif [[ ! -r "$DEPLOY_KEY" ]]; then
@@ -453,9 +464,9 @@ if [[ -r "$CLOUD_INIT" ]]; then
   # The hard gate. This is a fact about the transport, not a policy choice:
   # the API rejects the create call outright, so failing preflight here is
   # strictly more honest than letting hcloud fail with the same number.
-  if [[ "$VERIFY_ONLY" -ne 1 && "$MARGIN" -lt 0 ]]; then
+  if [[ "$EXISTING" -ne 1 && "$MARGIN" -lt 0 ]]; then
     problem "user_data: rendered cloud-init is ${RENDERED_SIZE} bytes, $((-MARGIN)) over Hetzner's ${USER_DATA_CAP}-byte cap after gzip+base64 (raw file ${RAW_SIZE}, comment-stripped ${MINIFIED_SIZE}). See infra/README.md 'user_data size'"
-  elif [[ "$VERIFY_ONLY" -ne 1 && "$MARGIN" -lt "$USER_DATA_MARGIN_WARN" ]]; then
+  elif [[ "$EXISTING" -ne 1 && "$MARGIN" -lt "$USER_DATA_MARGIN_WARN" ]]; then
     note "user_data: only ${MARGIN} bytes below Hetzner's ${USER_DATA_CAP}-byte cap — see infra/README.md 'user_data size' before the contract grows further"
   fi
 
@@ -466,7 +477,7 @@ fi
 
 # The size line is printed on every run that renders, not only on dry-run:
 # the margin is the number that says how far the contract may still grow.
-if [[ -r "$CLOUD_INIT" && "$VERIFY_ONLY" -ne 1 ]]; then
+if [[ -r "$CLOUD_INIT" && "$EXISTING" -ne 1 ]]; then
   say "user_data: ${RENDERED_SIZE} bytes of ${USER_DATA_CAP} (margin ${MARGIN} bytes, $((MARGIN * 100 / USER_DATA_CAP))%) — raw ${RAW_SIZE}, comment-stripped ${MINIFIED_SIZE}, sent as one gzip+base64 line"
 fi
 
@@ -727,11 +738,63 @@ verify_migrations() {
   fi
 }
 
+# --- Phase: restore — the C6 CLI, against this server's Postgres ----------------
+# The CLI runs HERE, not on the box. §6.2 rule 2 gives the VM a write-only backup
+# token so that whoever takes the VM cannot read the history; a restore run on the
+# box would bring it the read credential and the age identity. Instead the artifact
+# is downloaded, checked and decrypted on this machine, and only the Postgres client
+# commands travel: the CLI prefixes them with the wrapper written below.
+#
+# The wrapper exists because ssh joins its arguments with spaces and the remote shell
+# splits them again. Each argument is single-quoted so it arrives as one word.
+
+restore_backup() {
+  local ip="$1" exec_wrapper="${WORKDIR}/pg-exec"
+  local container="fire-watch-${PG_SERVICE}-1"
+  local cli=(node "$RESTORE_CLI" "--database=${RESTORE_DATABASE}")
+  [[ "$RESTORE_FROM" == newest ]] || cli+=("--key=${RESTORE_FROM}")
+  [[ "$MAIN_ONLY" -eq 0 ]] || cli+=(--main-only)
+
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    plan "ssh deploy@<ip> docker exec ${container} pg_isready -U ${PG_USER}"
+    plan "${cli[*]}   # here; psql and pg_restore run in ${container} over ssh"
+    return 0
+  fi
+
+  ssh_deploy "$ip" "docker exec ${container} pg_isready -U ${PG_USER}" >/dev/null \
+    || die "Postgres does not answer in ${container} — deploy first (OPERATIONS §9.3); a restore needs a running stack"
+
+  {
+    printf '#!/usr/bin/env bash\nset -euo pipefail\nssh_command=(ssh'
+    printf ' %q' "${SSH_OPTS[@]}" "deploy@${ip}"
+    printf ')\nremote=%q\n' "docker exec -i ${container}"
+    cat <<'EOF'
+single="'"
+escaped="'\\''"
+for arg in "$@"; do remote+=" '${arg//$single/$escaped}'"; done
+exec "${ssh_command[@]}" "$remote"
+EOF
+  } >"$exec_wrapper"
+  chmod 0700 "$exec_wrapper"
+
+  say "restoring ${RESTORE_FROM} into ${RESTORE_DATABASE} on ${ip}"
+  local rc=0
+  FIRE_WATCH_BACKUP_PG_EXEC="$exec_wrapper" PGUSER="$PG_USER" \
+    FIRE_WATCH_RESTORE_WORKDIR="${FIRE_WATCH_RESTORE_WORKDIR:-${WORKDIR}/restore}" \
+    "${cli[@]}" || rc=$?
+  if [[ "$rc" -ne 0 ]]; then
+    warn "the restore ended with exit ${rc}; do not promote ${RESTORE_DATABASE}. Its last lines above say why"
+    exit "$rc"
+  fi
+  say "RESTORED AND VERIFIED into ${RESTORE_DATABASE}. ${PG_DB} is unchanged."
+  say 'To put it into service: runbook 02 M3, "Promote the verified scratch database".'
+}
+
 # --- Main ----------------------------------------------------------------------
 
 SERVER_IP="$IP_OVERRIDE"
 
-if [[ "$VERIFY_ONLY" -eq 1 ]]; then
+if [[ "$EXISTING" -eq 1 ]]; then
   if [[ -z "$SERVER_IP" ]]; then
     if [[ "$DRY_RUN" -eq 1 ]]; then
       plan "hcloud server ip ${NAME}"
@@ -740,7 +803,11 @@ if [[ "$VERIFY_ONLY" -eq 1 ]]; then
       SERVER_IP="$(hcloud server ip "$NAME")" || die "cannot resolve '${NAME}' — pass --ip or check the name"
     fi
   fi
-  verify_migrations "$SERVER_IP"
+  if [[ -n "$RESTORE_FROM" ]]; then
+    restore_backup "$SERVER_IP"
+  else
+    verify_migrations "$SERVER_IP"
+  fi
   exit 0
 fi
 

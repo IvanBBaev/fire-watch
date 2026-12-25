@@ -55,7 +55,7 @@ describe('release-managed host payload', { timeout: INSTALL_TIMEOUT }, () => {
     ]) {
       mkdirSync(join(root, dir), { recursive: true });
     }
-  });
+  }, INSTALL_TIMEOUT);
   afterEach(() => rmSync(root, { recursive: true, force: true }));
   it('covers every shipped file and parses each shell script without running it', () => {
     expect(readFileSync(join(payload, 'SHA256SUMS'), 'utf8')).toBe(inventory(payload));
@@ -84,7 +84,7 @@ describe('release-managed host payload', { timeout: INSTALL_TIMEOUT }, () => {
     expect(readFileSync(installed(), 'utf8')).toBe(original);
   });
   it('refuses damaged or incomplete releases before writing the first file', () => {
-    writeFileSync(join(release, 'fw-restore-drill'), 'changed');
+    writeFileSync(join(release, 'fw-provision'), 'changed');
     expect(deploy().status).toBe(1);
     writeFileSync(join(release, 'SHA256SUMS'), '');
     expect(deploy().status).toBe(1);

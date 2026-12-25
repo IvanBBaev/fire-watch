@@ -48,6 +48,7 @@ GitHub the same day, or the next deploy reverts it.
 | Operator Telegram bot | `FIRE_WATCH_OPERATOR_TELEGRAM_BOT_TOKEN` in `app.env` | As above, without the kill switch. Set the same token wherever the alerting tools use this bot | The hourly canary arrives |
 | SES | `FIRE_WATCH_SES_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` in `app.env` | IAM: add a second key to the same user, standard, deactivate the old key, delete it a day later | A sign-in mail arrives |
 | R2, snapshot | `FIRE_WATCH_R2_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` in `app.env` | New read-write token for the snapshot bucket only, then standard | An `r2_mirror_push` line follows, not `r2_mirror_push_failed` |
+| R2, restore | password manager only; exported as `FIRE_WATCH_RESTORE_R2_*` during a restore | New **read-only** token for the backup bucket, then replace the password-manager entry. Nothing on the VM changes | `infra/provision.sh --restore-from newest` ends with `RESTORED AND VERIFIED`; drop the scratch database |
 | R2, backups | `FIRE_WATCH_BACKUP_R2_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` in `secrets.env` | New **write-only** token for the backup bucket, then standard | `sudo systemctl start fire-watch-backup.service` succeeds; with archiving on, the WAL lag falls |
 | Backup encryption | `BACKUP_AGE_RECIPIENT` in `secrets.env` | §4.3 | A restore drill opens a new backup |
 | Database password | `DATABASE_URL` in `app.env`, `POSTGRES_PASSWORD` | §4.1 | `/readyz` answers 200 |

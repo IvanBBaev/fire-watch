@@ -6,7 +6,7 @@ source_dir="${1:?missing release host directory}"
 root="${2:?missing host root}"
 stamp="$root/etc/fire-watch/host.sha256"
 files=(backup.conf fire-watch-diskguard.service fire-watch-diskguard.timer fire-watch.service
-       fw-diskguard fw-notify-failure fw-notify-failure@.service fw-provision fw-restore-drill)
+       fw-diskguard fw-notify-failure fw-notify-failure@.service fw-provision)
 
 destination() {
   case "$1" in
