@@ -29,6 +29,7 @@ import type {
 } from '../../core/auth/sign-in.js';
 import { confirmEmail, type ConfirmationResult } from '../../core/auth/confirm-email.js';
 import { SIGN_IN_PATH } from '../../core/auth/entry.js';
+import { CONFIRM_EMAIL_COPY } from '../../core/i18n/confirm-email-copy.js';
 import type { Messages } from '../../core/i18n/messages.js';
 import { authClient, consumeSignInToken, noteSession, refreshSession } from '../auth.js';
 import { useApp } from '../context.js';
@@ -255,19 +256,8 @@ function refusalLine(messages: Messages, reason: LinkRefusal): string {
 
 type ContinueState = { readonly kind: 'ready' } | { readonly kind: 'working' } | ContinueOutcome;
 
-const confirmationCopy: Record<ConfirmationResult | 'working', string> = {
-  working: 'Confirming…',
-  confirmed: 'Email alerts confirmed. This does not sign you in.',
-  expired: 'This link has expired. Request a new confirmation email.',
-  used: 'This link was already used.',
-  replaced: 'Use the newest confirmation email.',
-  removed: 'This alert channel was removed.',
-  invalid: 'This confirmation link is invalid.',
-  unavailable: 'Email confirmation is unavailable here.',
-  failed: 'Could not verify the result. Check your alert settings before trying again.',
-};
-
 function EmailConfirmation({ token }: { token: string | null }) {
+  const copy = CONFIRM_EMAIL_COPY[useApp().locale];
   const [result, setResult] = useState<ConfirmationResult | 'working' | null>(
     token === null ? 'invalid' : null,
   );
@@ -293,20 +283,17 @@ function EmailConfirmation({ token }: { token: string | null }) {
     });
   };
   return (
-    <article lang="en" class="page auth-page email-confirmation" data-ready="">
-      <h1>Confirm email alerts</h1>
+    <article class="page auth-page email-confirmation" data-ready="">
+      <h1>{copy.title}</h1>
       {result === null ? (
         <>
-          <p>
-            Only confirm if you asked Fire Watch to send alerts to this email address. Otherwise
-            close this page.
-          </p>
+          <p>{copy.intro}</p>
           <button type="button" class="button-primary" onClick={submit}>
-            Confirm
+            {copy.confirm}
           </button>
         </>
       ) : (
-        <p role="status">{confirmationCopy[result]}</p>
+        <p role="status">{copy.results[result]}</p>
       )}
     </article>
   );

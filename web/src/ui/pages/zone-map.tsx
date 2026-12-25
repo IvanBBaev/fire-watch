@@ -2,8 +2,10 @@ import { useMemo } from 'preact/hooks';
 
 import type { LatLon } from '../../core/search/coordinates.js';
 import type { Place } from '../../core/search/gazetteer.js';
+import { ZONE_PREVIEW_COPY } from '../../core/i18n/zone-preview-copy.js';
 import { zoneCentre } from '../../core/watch-zones.js';
 import { pinAt, zoneMap } from '../../core/zone-map.js';
+import { useApp } from '../context.js';
 import { gazetteer } from '../place-search-data.js';
 
 interface Props {
@@ -15,13 +17,17 @@ interface Props {
 }
 
 const directions = [
-  ['West', -1, 0],
-  ['North', 0, -1],
-  ['South', 0, 1],
-  ['East', 1, 0],
+  ['west', -1, 0],
+  ['north', 0, -1],
+  ['south', 0, 1],
+  ['east', 1, 0],
 ] as const;
 
 export function ZoneMap({ origin, centre, radiusKm, move, busy }: Props) {
+  const { locale, messages } = useApp();
+  const copy = ZONE_PREVIEW_COPY[locale].map;
+  const { compass } = messages.eventDetail;
+  const placeName = (place: Place) => (locale === 'bg' ? place.name : place.latin);
   const index = gazetteer.value;
   const places = useMemo(() => index?.places ?? [], [index]);
   const { half, points } = useMemo(
@@ -32,18 +38,18 @@ export function ZoneMap({ origin, centre, radiusKm, move, busy }: Props) {
   const east = Math.round((centre.lon - start.lon) * 100);
   const north = Math.round((centre.lat - start.lat) * 100);
   const offset = [
-    east && Math.abs(east) + ' ' + (east > 0 ? 'east' : 'west'),
-    north && Math.abs(north) + ' ' + (north > 0 ? 'north' : 'south'),
+    east && Math.abs(east) + ' ' + (east > 0 ? compass.E : compass.W),
+    north && Math.abs(north) + ' ' + (north > 0 ? compass.N : compass.S),
   ]
     .filter(Boolean)
     .join(', ');
   const nearest = points[0];
   const here =
     nearest === undefined
-      ? 'No settlement in view.'
+      ? copy.noSettlement
       : nearest.distance < 1
-        ? 'Near ' + nearest.place.latin + '.'
-        : nearest.place.latin + ' lies ' + nearest.direction + ' of the pin.';
+        ? copy.near(placeName(nearest.place))
+        : copy.lies(placeName(nearest.place), compass[nearest.direction]);
   const unit = half / 100;
   const labels: typeof points = [];
   for (const point of points) {
@@ -58,13 +64,10 @@ export function ZoneMap({ origin, centre, radiusKm, move, busy }: Props) {
   }
   return (
     <div class="zone-map">
-      <p>
-        North is up. Tap to move the pin or use the buttons to step one grid cell. The circle shows
-        the preview radius.
-      </p>
+      <p>{copy.intro}</p>
       <svg
         role="img"
-        aria-label={'Watch zone around the pin, radius ' + radiusKm + ' km. ' + here}
+        aria-label={copy.label(radiusKm, here)}
         viewBox={[-half, -half, 2 * half, 2 * half].join(' ')}
         width="100%"
         style={{ display: 'block', maxWidth: '24rem', cursor: 'crosshair' }}
@@ -104,7 +107,7 @@ export function ZoneMap({ origin, centre, radiusKm, move, busy }: Props) {
         />
         {points.map(({ x, y, place }, i) => (
           <circle key={i} cx={x} cy={y} r={unit * 1.8} fill="currentColor">
-            <title>{place.latin}</title>
+            <title>{placeName(place)}</title>
           </circle>
         ))}
         {labels.map(({ x, y }, i) => (
@@ -131,12 +134,12 @@ export function ZoneMap({ origin, centre, radiusKm, move, busy }: Props) {
         <circle cy={-12 * unit} r={unit * 2.6} fill="var(--color-bg)" />
       </svg>
       <p role="status">
-        {offset ? 'Grid steps from ' + origin.latin + ' · ' + offset + '. ' : ''}
-        {here} View width {2 * half} km.
+        {offset ? copy.offset(placeName(origin), offset) + ' ' : ''}
+        {here} {copy.viewWidth(2 * half)}
       </p>
       <div
         role="group"
-        aria-label="Move pin"
+        aria-label={copy.movePin}
         style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem' }}
       >
         {directions.map(([label, dx, dy]) => (
@@ -148,21 +151,21 @@ export function ZoneMap({ origin, centre, radiusKm, move, busy }: Props) {
               move(zoneCentre({ lat: centre.lat - dy / 100, lon: centre.lon + dx / 100 }))
             }
           >
-            {label}
+            {copy[label]}
           </button>
         ))}
         <button type="button" class="button-secondary" onClick={() => move(start)}>
-          Reset to {origin.latin}
+          {copy.reset(placeName(origin))}
         </button>
       </div>
       <ol>
         {labels.map(({ place, direction }, i) => (
           <li key={i}>
-            {place.latin} ({direction})
+            {placeName(place)} ({compass[direction]})
           </li>
         ))}
       </ol>
-      <a href="/credits">Settlement data · GeoNames</a>
+      <a href="/credits">{copy.source}</a>
     </div>
   );
 }

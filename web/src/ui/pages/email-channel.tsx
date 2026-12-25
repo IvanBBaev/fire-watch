@@ -1,19 +1,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { requestChannel, type ChannelRequestResult } from '../../core/auth/request-channel.js';
+import { ZONE_PREVIEW_COPY } from '../../core/i18n/zone-preview-copy.js';
 import { noteSession } from '../auth.js';
+import { useApp } from '../context.js';
 
 type ChannelStatus = Exclude<ChannelRequestResult, 'signed-out'> | 'working';
-const messages: Record<ChannelStatus, string> = {
-  working: 'Requesting confirmation…',
-  pending: 'Check your test inbox. This address remains inactive until you confirm the link.',
-  confirmed: 'This address is already confirmed.',
-  disabled: 'Email delivery is disabled on this server.',
-  invalid: 'Enter a valid test email address.',
-  limited: 'Too many requests. Wait before requesting another link.',
-  failed: 'Could not verify the request. Check your test inbox before trying again.',
-};
-
 export function EmailChannel() {
+  const copy = ZONE_PREVIEW_COPY[useApp().locale].email;
   const [result, setResult] = useState<ChannelStatus | null>(null);
   const current = useRef<AbortController | null>(null);
   useEffect(
@@ -49,7 +42,7 @@ export function EmailChannel() {
       }}
     >
       <label>
-        Test email for alerts
+        {copy.label}
         <input
           type="email"
           required
@@ -58,14 +51,11 @@ export function EmailChannel() {
           onInput={() => setResult(null)}
         />
       </label>
-      <p>
-        Use an address you control. A new request replaces any earlier pending link for this
-        address.
-      </p>
+      <p>{copy.note}</p>
       <button class="button-secondary" type="submit" disabled={result === 'working'}>
-        Request confirmation
+        {copy.request}
       </button>
-      <p role="status">{result && messages[result]}</p>
+      <p role="status">{result && copy.results[result]}</p>
     </form>
   );
 }

@@ -2,16 +2,21 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { ZoneSessionExpired, zoneChoices, type ZoneChoice } from '../../core/alert-explanation.js';
 import { oblastName } from '../../core/filter/oblasts.js';
+import { ZONE_PREVIEW_COPY } from '../../core/i18n/zone-preview-copy.js';
 import { EmailChannel } from './email-channel.js';
 import { ZoneMap } from './zone-map.js';
 import type { LatLon } from '../../core/search/coordinates.js';
 import type { Place } from '../../core/search/gazetteer.js';
 import { removeZone, saveZone, zoneCentre, type ZoneDraft } from '../../core/watch-zones.js';
 import { noteSession } from '../auth.js';
+import { useApp } from '../context.js';
 import { eventPath } from '../logic/event-resolution.js';
 import { gazetteer, gazetteerState, loadGazetteer } from '../place-search-data.js';
 
 function ZoneEditor() {
+  const { locale } = useApp();
+  const copy = ZONE_PREVIEW_COPY[locale];
+  const placeName = (item: Place) => (locale === 'bg' ? item.name : item.latin);
   const [zones, setZones] = useState<ZoneChoice[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -71,18 +76,18 @@ function ZoneEditor() {
   if (failed)
     return (
       <p role="status">
-        Could not confirm the zone list. Check it before making another change.{' '}
+        {copy.listFailed}{' '}
         <button class="button-secondary" type="button" onClick={reload}>
-          Reload zones
+          {copy.reload}
         </button>
       </p>
     );
-  if (!zones) return <p role="status">Loading zones…</p>;
+  if (!zones) return <p role="status">{copy.loading}</p>;
   const matches = gazetteer.value?.search(query.trim(), 5) ?? [];
   return (
     <fieldset disabled={busy} class="auth-form settings-group">
-      <legend>Local test zones</legend>
-      <p>Use a test account only. Saving a zone does not enable notifications.</p>
+      <legend>{copy.legend}</legend>
+      <p>{copy.intro}</p>
       <ul>
         {zones.map((zone) => (
           <li key={zone.id}>
@@ -91,12 +96,7 @@ function ZoneEditor() {
               type="button"
               class="button-secondary"
               onClick={() => {
-                if (
-                  !window.confirm(
-                    'Remove the watch zone “' + zone.name + '” and cancel its pending alerts?',
-                  )
-                )
-                  return;
+                if (!window.confirm(copy.removeConfirm(zone.name))) return;
                 void run(async (signal) => {
                   await removeZone(zone.id, signal);
                   return () => {
@@ -106,13 +106,13 @@ function ZoneEditor() {
                 });
               }}
             >
-              Remove
+              {copy.remove}
             </button>
           </li>
         ))}
       </ul>
       <label>
-        Find a settlement
+        {copy.find}
         <input
           type="search"
           autoComplete="off"
@@ -131,10 +131,10 @@ function ZoneEditor() {
           {matches.length === 0 && (
             <p role="status">
               {gazetteerState.value === 'failed'
-                ? 'Search unavailable. Focus the field to retry.'
+                ? copy.searchFailed
                 : gazetteerState.value === 'ready'
-                  ? 'No matches.'
-                  : 'Searching…'}
+                  ? copy.noMatches
+                  : copy.searching}
             </p>
           )}
           {matches.map((item) => (
@@ -144,13 +144,13 @@ function ZoneEditor() {
               onClick={() => {
                 select(item);
                 move(zoneCentre(item));
-                search(item.latin);
-                rename(item.latin);
+                search(placeName(item));
+                rename(placeName(item));
                 setEvents(null);
               }}
             >
-              {item.latin}
-              {item.oblast === null ? '' : ', ' + oblastName(item.oblast, 'en')}
+              {placeName(item)}
+              {item.oblast === null ? '' : ', ' + oblastName(item.oblast, locale)}
             </button>
           ))}
         </div>
@@ -158,7 +158,7 @@ function ZoneEditor() {
       {place && pin && (
         <>
           <label>
-            Zone name
+            {copy.name}
             <input
               maxLength={100}
               autoComplete="off"
@@ -166,12 +166,9 @@ function ZoneEditor() {
               onInput={(event) => rename(event.currentTarget.value)}
             />
           </label>
-          <p>
-            The centre is rounded to a grid of about 1 km before saving. Zones start at 2 km to
-            allow for this.
-          </p>
+          <p>{copy.rounding}</p>
           <label>
-            Radius ({radiusKm} km)
+            {copy.radius(radiusKm)}
             <input
               type="range"
               min={2}
@@ -183,15 +180,15 @@ function ZoneEditor() {
           </label>
           <ZoneMap origin={place} centre={pin} radiusKm={radiusKm} move={move} busy={busy} />
           <label>
-            Sensitivity
+            {copy.sensitivity}
             <select
               value={sensitivity}
               onChange={(event) =>
                 setSensitivity(event.currentTarget.value === 'likely' ? 'likely' : 'confirmed')
               }
             >
-              <option value="confirmed">Confirmed fires</option>
-              <option value="likely">Confirmed and likely fires</option>
+              <option value="confirmed">{copy.confirmedOnly}</option>
+              <option value="likely">{copy.confirmedAndLikely}</option>
             </select>
           </label>
           <button
@@ -212,20 +209,17 @@ function ZoneEditor() {
               })
             }
           >
-            Save zone
+            {copy.save}
           </button>
         </>
       )}
       <div role="status">
         {busy
-          ? 'Updating…'
+          ? copy.updating
           : events !== null && (
               <>
                 <p>
-                  Zone saved.{' '}
-                  {events.length
-                    ? 'Already active events will not trigger a new-fire alert.'
-                    : 'No existing events were listed.'}
+                  {copy.saved} {events.length ? copy.existingEvents : copy.noExistingEvents}
                 </p>
                 {events.map((id) => (
                   <p key={id}>
@@ -240,14 +234,11 @@ function ZoneEditor() {
 }
 
 export function WatchZones() {
+  const copy = ZONE_PREVIEW_COPY[useApp().locale];
   const [open, setOpen] = useState(false);
   return (
-    <details
-      class="filter-advanced"
-      lang="en"
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-    >
-      <summary>Watch zones · local preview</summary>
+    <details class="filter-advanced" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>{copy.summary}</summary>
       {open && (
         <>
           <ZoneEditor />

@@ -136,6 +136,7 @@ Generated. A module reached through several switches carries the latest of their
 | `server/src/core/auth/sign-in-mail-copy.ts` | `FIRE_WATCH_AUTH_ENABLED` | I1, I3, I4 | 2027-06-01 |
 | `server/src/core/auth/sign-in.ts` | `FIRE_WATCH_AUTH_ENABLED`, `FIRE_WATCH_ZONE_KEY`, `FIRE_WATCH_WEBHOOK_KEY` | I1, I3, I4, I2, H9, V2-G2 | 2027-10-31 |
 | `server/src/core/channels/channel-opt-in.ts` | `FIRE_WATCH_AUTH_ENABLED` | I1, I3, I4 | 2027-06-01 |
+| `server/src/core/channels/confirmation-mail-copy.ts` | `FIRE_WATCH_AUTH_ENABLED` | I1, I3, I4 | 2027-06-01 |
 | `server/src/core/channels/opt-in-policy.ts` | `FIRE_WATCH_AUTH_ENABLED` | I1, I3, I4 | 2027-06-01 |
 | `server/src/core/channels/telegram-start.ts` | `FIRE_WATCH_AUTH_ENABLED` | I1, I3, I4 | 2027-06-01 |
 | `server/src/core/erasure/erase-account.ts` | `FIRE_WATCH_AUTH_ENABLED` | I1, I3, I4 | 2027-06-01 |

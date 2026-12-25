@@ -27,10 +27,10 @@
  * landing page reads it and POSTs it on "Continue" (auth-route.ts).
  */
 
-import { lintAlertText, NeverSendError } from '@fire-watch/contracts';
 import type { ChannelConfirmationMailer } from '../../core/ports/channel-opt-in-store.js';
 import { AUTH_POLICY } from '../../core/auth/auth-policy.js';
 import { renderSignInMail } from '../../core/auth/sign-in-mail-copy.js';
+import { renderConfirmationMail } from '../../core/channels/confirmation-mail-copy.js';
 import type { AuthMailer } from '../../core/ports/auth-stores.js';
 import { providerRequest, type FetchLike } from '../alerts/channels/provider-http.js';
 import { signRequest } from '../alerts/channels/email/sigv4.js';
@@ -73,7 +73,7 @@ export function createSesAuthMailer(options: SesAuthMailerOptions): AuthMailer {
   };
 }
 
-/** I3 draft, pending localization, copy approval and a confirmation landing page.
+/** I3. Delivery stays off until a sender exists.
  * GP-19 assigns the auth sender to both flows. Channel links use a distinct fragment
  * so the sign-in consumer can never submit a channel token as a login. */
 export function createSesChannelMailer(options: SesAuthMailerOptions): ChannelConfirmationMailer {
@@ -87,20 +87,8 @@ export function createSesChannelMailer(options: SesAuthMailerOptions): ChannelCo
       const expiry = new Date(expiresAtIso);
       if (!Number.isFinite(expiry.getTime()) || expiry.getTime() <= options.now())
         throw new Error('Invalid confirmation expiry');
-      const subject = 'Fire Watch: confirm email alerts';
-      const template = [
-        'Someone requested Fire Watch alerts at this address.',
-        'If this was you, open the link and choose Confirm to enable email alerts.',
-        'If you did not request alerts, ignore this message.',
-        'This single-use link expires at ' + expiry.toISOString() + '.',
-      ].join('\n\n');
-      const violations = [
-        ...lintAlertText(subject, { voice: 'own' }),
-        ...lintAlertText(template, { voice: 'own' }),
-      ];
-      if (violations.length) throw new NeverSendError(violations);
       const link = landing.href + '#confirm-email=' + token;
-      await deliver(to, token, link, { subject, text: template + '\n\n' + link });
+      await deliver(to, token, link, renderConfirmationMail({ link, expiresAt: expiry }));
     },
   };
 }

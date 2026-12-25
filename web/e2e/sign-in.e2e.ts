@@ -628,7 +628,7 @@ describe('I1 sign-in — the signed-in indicator', SCENARIO, () => {
       const tab = page.page;
       await tab.evaluate(() => localStorage.setItem('fw:account-hint', '1'));
       await tab.goto(proxy.baseUrl + '/event/fw-2026-q7f3d', { ...wait, waitUntil: 'load' });
-      const panel = 'details.event-section[lang="en"]';
+      const panel = 'details.alert-decision';
       await tab.waitForSelector(panel + ' summary', wait);
       await tab.click(panel + ' summary');
       await tab.waitForSelector(panel + ' select', wait);

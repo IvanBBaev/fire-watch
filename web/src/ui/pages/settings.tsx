@@ -12,6 +12,10 @@ import { downloadBlob } from '../share/share-image.js';
 import { zonePreviewEnabled } from '../../core/watch-zones.js';
 import { lazy } from 'preact-iso';
 import { SIGN_IN_PATH } from '../../core/auth/entry.js';
+import {
+  ACCOUNT_DOWNLOAD_COPY,
+  type AccountDownloadCopy,
+} from '../../core/i18n/account-download-copy.js';
 import type { Locale } from '../../core/types.js';
 import type { ThemePreference } from '../logic/theme.js';
 import { setThemePreference, themePreference } from '../theme.js';
@@ -25,17 +29,11 @@ const WatchZones =
     ? lazy(() => import('./watch-zones.js').then((m) => m.WatchZones))
     : null;
 
-const exportStatus = {
-  idle: '',
-  waiting: 'Preparing your download…',
-  requested: 'Download requested. Check your browser’s downloads.',
-  unavailable: 'Account downloads are unavailable here.',
-  'rate-limited': 'Too many download requests. Try again later.',
-  failed: 'Could not download your data. Try again later.',
-};
+type ExportStatus = keyof AccountDownloadCopy['status'];
 
 function AccountDownload() {
-  const [status, setStatus] = useState<keyof typeof exportStatus>('idle');
+  const copy = ACCOUNT_DOWNLOAD_COPY[useApp().locale];
+  const [status, setStatus] = useState<ExportStatus>('idle');
   const current = useRef<AbortController | null>(null);
   useLayoutEffect(
     () => () => {
@@ -68,11 +66,8 @@ function AccountDownload() {
     }
   };
   return (
-    <div lang="en" class="account-download">
-      <p id="export-privacy">
-        The JSON file can include private details such as your saved locations. Keep it on a trusted
-        device.
-      </p>
+    <div class="account-download">
+      <p id="export-privacy">{copy.privacy}</p>
       <button
         type="button"
         class="button-secondary"
@@ -80,10 +75,10 @@ function AccountDownload() {
         disabled={status === 'waiting'}
         onClick={() => void download()}
       >
-        Download my account data
+        {copy.button}
       </button>
       <p class="auth-status" role="status">
-        {exportStatus[status]}
+        {copy.status[status]}
       </p>
     </div>
   );

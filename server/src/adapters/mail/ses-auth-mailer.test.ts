@@ -141,7 +141,9 @@ describe('channel confirmation over the auth sender', () => {
     expect(text).toContain(landingUrl + '#confirm-email=' + confirmation.token);
     expect(text.split(confirmation.token)).toHaveLength(2);
     expect(text).toContain('choose Confirm');
-    expect(text).toContain(confirmation.expiresAtIso);
+    expect(text).toContain('изберете „Потвърди“');
+    const expires = confirmation.expiresAtIso.slice(0, 16).replace('T', ' ') + ' UTC';
+    expect(text.split(expires)).toHaveLength(3);
     expect(text).not.toContain('#token=');
     expect(text).not.toContain(TO);
   });
