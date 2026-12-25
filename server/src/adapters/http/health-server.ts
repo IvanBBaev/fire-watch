@@ -84,7 +84,7 @@ import {
   registerClientConfigRoute,
   type ClientConfigRouteDeps,
 } from './client-config-route.js';
-import { clientKey } from './client-key.js';
+import { clientKey, trustedPeers } from './client-key.js';
 import {
   EFFIS_OVERLAY_PATH,
   registerEffisOverlayRoute,
@@ -110,6 +110,7 @@ import {
   registerFwiForecastRoute,
   type FwiForecastRouteDeps,
 } from './fwi-forecast-route.js';
+import { GIBS_TILE_PATH, registerGibsRoute, type GibsRouteDeps } from './gibs-route.js';
 import {
   LIGHTNING_OVERLAY_PATH,
   registerLightningOverlayRoute,
@@ -210,7 +211,8 @@ export interface HealthServerDeps {
    * uppercased name here would simply never match. The rate limiter keys on it when
    * present and falls back to the socket address when not.
    *
-   * Safe only because the deployment's firewall lets nothing but that edge reach the port.
+   * Believed only from {@link clientIpTrustedPeers}; the firewall that lets nothing but the
+   * edge reach the port is the other half, not the only one.
    * Fastify's `trustProxy` is deliberately not used at all: boolean `true` trusts every
    * hop, which makes `request.ip` the leftmost — client-written — `X-Forwarded-For` entry.
    *
@@ -219,6 +221,13 @@ export interface HealthServerDeps {
    * means the same thing as an absent key here: no edge, key on the socket.
    */
   readonly clientIpHeader?: string | undefined;
+  /**
+   * CIDR ranges of the peers that header is believed from (R5-SEC-7). From any other peer the
+   * header is removed before a route sees it, so a caller who reaches the port around the
+   * edge is keyed on its own socket address. Absent means every peer is believed; config
+   * refuses to leave it out when it names a header.
+   */
+  readonly clientIpTrustedPeers?: readonly string[] | undefined;
   /**
    * The T1 read path, when this process serves it (ADR-003). Absent on a box that only
    * probes. The route sets its own cache headers and answers no per-IP limiter, so the
@@ -285,6 +294,8 @@ export interface HealthServerDeps {
    * Edge-cached, with its own per-IP limit, so the hook exempts it from the probe limiter.
    */
   readonly cemsOverlay?: CemsOverlayRouteDeps | undefined;
+  /** R5-SEC-8: NASA imagery tiles for the before/after comparison. Its own per-IP limit. */
+  readonly gibs?: GibsRouteDeps | undefined;
   /** V3-P3 outline series, with a database. Edge-cached, with its own per-IP limit. */
   readonly outlineSeries?: OutlineSeriesRouteDeps | undefined;
 }
@@ -342,6 +353,17 @@ export function createHealthServer(deps: HealthServerDeps): FastifyInstance {
    */
   let dbInFlight = 0;
 
+  // First of all hooks, and on the root instance, so it runs before every limiter and cap,
+  // those of the routes registered later (sign-in) included.
+  const { clientIpHeader, clientIpTrustedPeers } = deps;
+  if (clientIpHeader !== undefined && clientIpTrustedPeers !== undefined) {
+    const isTrusted = trustedPeers(clientIpTrustedPeers);
+    app.addHook('onRequest', (request, _reply, done) => {
+      if (!isTrusted(request.socket.remoteAddress)) delete request.headers[clientIpHeader];
+      done();
+    });
+  }
+
   app.addHook('onRequest', (request, reply, done) => {
     // The read-path routes are not probes: they own their cache headers and A1.3 forbids
     // a per-IP throttle on them (the stream has its own per-client cap). The comparison
@@ -364,6 +386,7 @@ export function createHealthServer(deps: HealthServerDeps): FastifyInstance {
       matched === FWI_FORECAST_PATH ||
       matched === METEOALARM_OVERLAY_PATH ||
       matched === CEMS_OVERLAY_PATH ||
+      matched === GIBS_TILE_PATH ||
       matched === OUTLINE_SERIES_PATH // V3-P3
     ) {
       done();
@@ -539,6 +562,12 @@ export function createHealthServer(deps: HealthServerDeps): FastifyInstance {
     registerCemsOverlayRoute(app, {
       ...deps.cemsOverlay,
       clientIpHeader: deps.cemsOverlay.clientIpHeader ?? deps.clientIpHeader,
+    });
+  }
+  if (deps.gibs !== undefined) {
+    registerGibsRoute(app, {
+      ...deps.gibs,
+      clientIpHeader: deps.gibs.clientIpHeader ?? deps.clientIpHeader,
     });
   }
   // V3-P3

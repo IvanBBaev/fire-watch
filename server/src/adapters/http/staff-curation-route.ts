@@ -45,6 +45,7 @@ import {
 import type { StaffPrincipal } from '../../core/staff/staff-policy.js';
 import { authenticateStaffSession, type StaffSessionDeps } from '../../core/staff/staff-session.js';
 import { INVALID_BODY, refuseForeignOrigin } from './auth-route.js';
+import { clientAddress } from './client-key.js';
 import {
   createProblemHandler,
   ProblemError,
@@ -137,6 +138,8 @@ export interface StaffCurationRouteDeps {
   readonly allowedOrigins: readonly string[];
   readonly clock: Clock;
   readonly onProblem?: ProblemObserver | undefined;
+  /** The edge-owned client-IP header; see `HealthServerDeps.clientIpHeader`. */
+  readonly clientIpHeader?: string | undefined;
 }
 
 /**
@@ -180,7 +183,7 @@ export function registerStaffCurationRoutes(
         curation,
         principal,
         statement,
-        context(principal, request, at),
+        context(principal, request, at, deps.clientIpHeader),
       );
       return send(reply, 201, principal, result);
     });
@@ -200,7 +203,7 @@ export function registerStaffCurationRoutes(
         entryIdOf(request),
         expectedOf(body),
         statementOf(body['statement']),
-        context(principal, request, at),
+        context(principal, request, at, deps.clientIpHeader),
       );
       return send(reply, 200, principal, result);
     });
@@ -211,7 +214,7 @@ export function registerStaffCurationRoutes(
         curation,
         principal,
         entryIdOf(request),
-        context(principal, request, at),
+        context(principal, request, at, deps.clientIpHeader),
       );
       return send(reply, 200, principal, result);
     });
@@ -227,7 +230,7 @@ export function registerStaffCurationRoutes(
         entryIdOf(request),
         expectedOf(body),
         verdict,
-        context(principal, request, at),
+        context(principal, request, at, deps.clientIpHeader),
       );
       return send(reply, 200, principal, result);
     });
@@ -239,7 +242,7 @@ export function registerStaffCurationRoutes(
         principal,
         entryIdOf(request),
         statementOf(request.body),
-        context(principal, request, at),
+        context(principal, request, at, deps.clientIpHeader),
       );
       return send(reply, 201, principal, result);
     });
@@ -250,7 +253,7 @@ export function registerStaffCurationRoutes(
 
 async function requireStaff(
   request: FastifyRequest,
-  deps: Pick<StaffCurationRouteDeps, 'authenticate' | 'clock'>,
+  deps: Pick<StaffCurationRouteDeps, 'authenticate' | 'clock' | 'clientIpHeader'>,
 ): Promise<{ readonly principal: StaffPrincipal; readonly at: EpochMs }> {
   const at = deps.clock.now();
   const principal = await deps.authenticate(request.headers.cookie, at);
@@ -258,8 +261,13 @@ async function requireStaff(
   return { principal, at };
 }
 
-function context(principal: StaffPrincipal, request: FastifyRequest, at: EpochMs) {
-  return { actorId: principal.staffId, ip: request.ip, at };
+function context(
+  principal: StaffPrincipal,
+  request: FastifyRequest,
+  at: EpochMs,
+  clientIpHeader: string | undefined,
+) {
+  return { actorId: principal.staffId, ip: clientAddress(request, clientIpHeader), at };
 }
 
 function entryIdOf(request: IdRequest): string {

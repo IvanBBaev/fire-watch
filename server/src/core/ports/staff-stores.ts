@@ -35,6 +35,10 @@ export interface StaffMember {
   readonly displayName: string;
   readonly roles: readonly StaffRole[];
   readonly disabled: boolean;
+  /** When this membership began: creation, or the latest re-admission. */
+  readonly admittedAt: EpochMs;
+  /** Who let them in; themselves for the host bootstrap, null when unrecorded. */
+  readonly admittedBy: string | null;
 }
 
 /** Sealed outside the database; `keyId` names the key, never holds it. */

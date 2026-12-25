@@ -27,7 +27,7 @@
  */
 
 import type { ZoneKeyring } from '../adapters/crypto/aes-gcm-zone-cipher.js';
-import type { Environment } from './config.js';
+import { ConfigError, type Environment } from './config.js';
 import { readKeyringEnv } from './keyring-env.js';
 
 export function loadZonesConfig(env: Environment): ZoneKeyring | null {
@@ -36,6 +36,17 @@ export function loadZonesConfig(env: Environment): ZoneKeyring | null {
     key: 'FIRE_WATCH_ZONE_KEY',
     retired: 'FIRE_WATCH_ZONE_KEYS_RETIRED',
   });
+}
+
+/**
+ * A stored zone cannot be fetched again from anywhere, so production may not store one while
+ * the 15-minute recovery point is off (OPERATIONS §5, OPS-3). Only the API calls this: it is
+ * the process that accepts zones.
+ */
+export function assertZonesRecoverable(env: Environment, keyring: ZoneKeyring | null): void {
+  const production = env['FIRE_WATCH_ENVIRONMENT']?.trim().toLowerCase() === 'production';
+  if (keyring === null || !production || env['FIRE_WATCH_WAL_ARCHIVE']?.trim() === 'on') return;
+  throw new ConfigError('FIRE_WATCH_ZONE_KEY in production requires FIRE_WATCH_WAL_ARCHIVE=on');
 }
 
 /** Safe to print: key ids are labels; the keys themselves never leave the keyring. */

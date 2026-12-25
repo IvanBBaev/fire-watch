@@ -22,6 +22,8 @@ const UNARMED: PurgeRetention = {
   alert_decision_log: null,
   alert_digest_log: null,
   webhook_deliveries: null,
+  staff_audit_ips: null,
+  staff_audit_log: null,
 };
 
 function recordingExecutor(answer: (target: PurgeTarget) => number = () => 0) {
@@ -29,14 +31,14 @@ function recordingExecutor(answer: (target: PurgeTarget) => number = () => 0) {
   const executor: PurgeExecutor = {
     purge(target, cutoffIso, limit) {
       calls.push([target, cutoffIso, limit]);
-      return Promise.resolve(answer(target));
+      return Promise.resolve().then(() => answer(target));
     },
   };
   return { executor, calls };
 }
 
 describe('the shipped retention (I4, founder decision 2026-10-30)', () => {
-  it('arms the six operational targets and leaves the ledger to counsel', () => {
+  it('arms every operational target and leaves the ledger to counsel', () => {
     expect(PURGE_RETENTION).toEqual({
       erasure_ledger: null,
       expired_link_requests: 30,
@@ -45,6 +47,8 @@ describe('the shipped retention (I4, founder decision 2026-10-30)', () => {
       alert_decision_log: 400,
       alert_digest_log: 90,
       webhook_deliveries: 30,
+      staff_audit_ips: 90,
+      staff_audit_log: 731,
     });
     // Every armed value clears its floor, or planPurge would throw here.
     const steps = planPurge(AT);
@@ -85,6 +89,8 @@ describe('planPurge', () => {
       { target: 'alert_decision_log', armed: false },
       { target: 'alert_digest_log', armed: false },
       { target: 'webhook_deliveries', armed: false },
+      { target: 'staff_audit_ips', armed: false },
+      { target: 'staff_audit_log', armed: false },
     ]);
   });
 
@@ -141,5 +147,18 @@ describe('runPurge', () => {
       runPurge(AT, executor, { ...UNARMED, ended_sessions: 1, erasure_ledger: 1 }),
     ).rejects.toThrow(PurgeRetentionError);
     expect(calls).toEqual([]);
+  });
+
+  it('runs every other target when one fails, then rejects naming it', async () => {
+    const { executor, calls } = recordingExecutor((target) => {
+      if (target === 'ended_sessions') throw new Error('permission denied');
+      return 0;
+    });
+    await expect(runPurge(AT, executor)).rejects.toThrow(
+      'purge failed for ended_sessions: permission denied',
+    );
+    expect(calls.map(([target]) => target)).toEqual(
+      PURGE_TARGETS.filter((target) => PURGE_RETENTION[target] !== null),
+    );
   });
 });

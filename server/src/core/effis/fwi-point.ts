@@ -21,6 +21,8 @@
  * This is a relayed EFFIS/GWIS forecast. Nothing here predicts anything.
  */
 
+import { FWI_FORECAST_SCHEMA_VERSION } from '@fire-watch/contracts';
+
 import type { BoundingBox } from '../config/polling-bbox.js';
 import { effisUtcDate } from '../config/effis-layers.js';
 import type { Clock, EpochMs } from '../ports/clock.js';
@@ -162,7 +164,7 @@ export interface FwiForecastDay {
 }
 
 export interface FwiForecastPoint {
-  readonly schema_version: 1;
+  readonly schema_version: typeof FWI_FORECAST_SCHEMA_VERSION;
   readonly lat: number;
   readonly lon: number;
   /** The UTC date of day 0 — the date the lookup ran on. */
@@ -215,7 +217,7 @@ export async function lookupFwiForecast(
   return {
     ok: true,
     body: {
-      schema_version: 1,
+      schema_version: FWI_FORECAST_SCHEMA_VERSION,
       lat: snappedLat(point),
       lon: snappedLon(point),
       base_date: effisUtcDate(now),

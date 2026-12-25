@@ -39,6 +39,7 @@
  * elevation at the point at culmination: above the horizon is day.
  */
 
+import type { PassDaylight } from '@fire-watch/contracts';
 import {
   eciToEcf,
   eciToGeodetic,
@@ -68,8 +69,6 @@ export interface GroundPoint {
   readonly lon: number;
 }
 
-export type Daylight = 'day' | 'night';
-
 export interface ComputedPass {
   readonly aosMs: EpochMs;
   readonly culminationMs: EpochMs;
@@ -78,7 +77,7 @@ export interface ComputedPass {
   /** Distance from the point to the sub-satellite point at culmination, km. */
   readonly crossTrackKm: number;
   readonly inSwath: boolean;
-  readonly daylight: Daylight;
+  readonly daylight: PassDaylight;
 }
 
 export interface PassWindow {

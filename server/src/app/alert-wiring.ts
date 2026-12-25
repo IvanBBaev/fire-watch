@@ -20,6 +20,10 @@ import type {
   NotificationGateway,
 } from '../adapters/alerts/gateway/notification-gateway.js';
 import {
+  createOperatorGateway,
+  type OperatorGateway,
+} from '../adapters/alerts/gateway/operator-gateway.js';
+import {
   CHANNEL_RATES,
   RATE_LIMIT_MAX_WAIT_MS,
 } from '../adapters/alerts/channels/channel-rates.js';
@@ -42,12 +46,14 @@ import type { AlertDispatchQueue } from '../core/ports/alert-dispatch-queue.js';
 import type { AlertRenderer } from '../core/ports/alert-renderer.js';
 import { ALERT_CHANNELS } from '../core/ports/alert-outbox-store.js';
 import type { RecipientResolver } from '../core/ports/recipient-resolver.js';
+import type { OperatorOutboxQueue } from '../core/ports/operator-outbox.js';
 import type { Sleeper } from '../core/ports/sleeper.js';
 import type {
   HostResolver,
   WebhookDeliveryStore,
   WebhookSecretSealer,
 } from '../core/ports/webhook-store.js';
+import type { OperatorAlertsConfig } from './alert-channel-config.js';
 import { ConfigError, type AlertChannelsConfig } from './config.js';
 
 /**
@@ -276,6 +282,35 @@ export function createWebhookTestPinger(deps: {
     ...(deps.resolver === undefined ? {} : { resolver: deps.resolver }),
   });
   return createWebhookPinger({ store, sealer, transport, now });
+}
+
+/** Below the user channel's timeout, because the wait delays the next dispatch cycle. */
+const OPERATOR_SEND_TIMEOUT_MS = 5_000;
+
+/** The operator outbox's sender (J1): its own bot, silent, unpaced at one message an hour. */
+export function createOperatorAlertGateway(deps: {
+  readonly config: OperatorAlertsConfig;
+  readonly queue: OperatorOutboxQueue;
+  readonly now: () => number;
+  readonly onDelivered?: () => Promise<void>;
+  readonly fetch?: FetchLike;
+}): OperatorGateway {
+  const { config, queue, now } = deps;
+  return createOperatorGateway({
+    queue,
+    now,
+    chatId: config.chatId,
+    channel: gated('FIRE_WATCH_OPERATOR_TELEGRAM_BOT_TOKEN', () =>
+      createTelegramChannel({
+        botToken: config.botToken,
+        now,
+        silent: true,
+        timeoutMs: OPERATOR_SEND_TIMEOUT_MS,
+        ...(deps.fetch === undefined ? {} : { fetch: deps.fetch }),
+      }),
+    ),
+    ...(deps.onDelivered === undefined ? {} : { onDelivered: deps.onDelivered }),
+  });
 }
 
 function webhookTransport(options: {

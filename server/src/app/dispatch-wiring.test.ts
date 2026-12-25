@@ -18,6 +18,7 @@ import {
   DISPATCH_BATCH_SIZE,
   createDispatchCycle,
   startDispatchJob,
+  withOperatorOutbox,
   type DispatchCycleDeps,
   type DispatchJobQueue,
 } from './dispatch-wiring.js';
@@ -392,5 +393,60 @@ describe('startDispatchJob', () => {
     );
     expect(job).not.toBeNull();
     expect(await job).toMatchObject({ runs: 0, failures: 0 });
+  });
+});
+
+describe('withOperatorOutbox', () => {
+  const idle = { kind: 'idle' } as const;
+
+  it('runs after the cycle, returns its report and logs only what it did', async () => {
+    const order: string[] = [];
+    const lines: string[] = [];
+    const results = [idle, { kind: 'delivered', id: '7' } as const];
+    const run = withOperatorOutbox(
+      () => {
+        order.push('cycle');
+        return Promise.resolve('report');
+      },
+      {
+        runOnce: () => {
+          order.push('operator');
+          return Promise.resolve(results.shift() ?? idle);
+        },
+      },
+      (line) => lines.push(line),
+    );
+    expect(await run()).toBe('report');
+    expect(lines).toEqual([]);
+    await run();
+    expect(order).toEqual(['cycle', 'operator', 'cycle', 'operator']);
+    expect(lines).toEqual(['{"operator_outbox":{"id":"7","kind":"delivered"}}']);
+  });
+
+  it('never fails the cycle, and never sends after a cycle that failed', async () => {
+    const lines: string[] = [];
+    const broken = { runOnce: () => Promise.reject(new Error('db down')) };
+    const run = withOperatorOutbox(
+      () => Promise.resolve(1),
+      broken,
+      (line) => lines.push(line),
+    );
+    expect(await run()).toBe(1);
+    expect(lines[0]).toContain('db down');
+
+    let sends = 0;
+    const counting = {
+      runOnce: () => {
+        sends += 1;
+        return Promise.resolve(idle);
+      },
+    };
+    const failing = withOperatorOutbox(
+      () => Promise.reject(new Error('no')),
+      counting,
+      () => 0,
+    );
+    await expect(failing()).rejects.toThrow('no');
+    expect(sends).toBe(0);
   });
 });

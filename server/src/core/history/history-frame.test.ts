@@ -1,3 +1,4 @@
+import { HISTORY_RANGES } from '@fire-watch/contracts';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
@@ -7,7 +8,6 @@ import {
   buildHistoryDocument,
   HISTORY_BUCKET_MS,
   HISTORY_RANGE_MS,
-  HISTORY_RANGES,
   historyWindow,
   isHistoryRange,
   parseHistoryQuery,

@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import { VirtualClock } from '../../core/ports/clock.js';
 import type { ForecastCycleRef } from '../../core/ports/weather-client.js';
-import { ECMWF_BASE_URL, createEcmwfHttpClient, ecmwfFileUrl } from './ecmwf-http-client.js';
+import {
+  ECMWF_BASE_URL,
+  ECMWF_MAX_INDEX_BYTES,
+  createEcmwfHttpClient,
+  ecmwfFileUrl,
+} from './ecmwf-http-client.js';
 
 const CYCLE: ForecastCycleRef = { dateYmd: '20260813', hour: 6 };
 
@@ -19,6 +24,25 @@ function fetchAnswering(response: () => Response): { calls: Captured[]; fetch: t
     return Promise.resolve(response());
   };
   return { calls, fetch: fake };
+}
+
+/** Two chunks, `notice ` then `size` zero bytes, that record whether the reader stopped. */
+function oversized(size: number) {
+  const state = { pulls: 0, cancelled: false };
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        if (++state.pulls === 1) controller.enqueue(new TextEncoder().encode('notice '));
+        else if (state.pulls === 2) controller.enqueue(new Uint8Array(size));
+        else controller.close();
+      },
+      cancel() {
+        state.cancelled = true;
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  return { stream, state };
 }
 
 describe('ecmwfFileUrl', () => {
@@ -60,6 +84,35 @@ describe('createEcmwfHttpClient', () => {
     });
   });
 
+  describe('fetchIndex limits', () => {
+    it.each([
+      [200, ECMWF_MAX_INDEX_BYTES],
+      [503, 2048],
+    ])('stops reading an oversized index body with status %i', async (status, size) => {
+      const { stream, state } = oversized(size);
+      const { fetch } = fetchAnswering(() => new Response(stream, { status }));
+      const client = createEcmwfHttpClient({ clock: new VirtualClock(0), fetch });
+
+      const fetched = await client.fetchIndex(CYCLE, 0);
+
+      expect(fetched).toMatchObject({ text: null, availableAt: null });
+      expect(fetched.error).toContain(status === 200 ? 'over the cap' : 'notice');
+      expect(fetched.error?.length).toBeLessThan(300);
+      expect(state).toEqual({ pulls: 2, cancelled: true });
+      expect(stream.locked).toBe(false);
+    });
+
+    it('accepts an index of exactly the cap', async () => {
+      const { fetch } = fetchAnswering(() => new Response(new Uint8Array(ECMWF_MAX_INDEX_BYTES)));
+      const client = createEcmwfHttpClient({ clock: new VirtualClock(0), fetch });
+
+      const fetched = await client.fetchIndex(CYCLE, 0);
+
+      expect(fetched.error).toBeNull();
+      expect(fetched.text).toHaveLength(ECMWF_MAX_INDEX_BYTES);
+    });
+  });
+
   describe('fetchRange', () => {
     it('sends a closed byte range and accepts exactly a 206 of the right size', async () => {
       const body = new Uint8Array(80);
@@ -98,6 +151,22 @@ describe('createEcmwfHttpClient', () => {
       expect(fetched.error).toBe(
         'ECMWF range for 20260813/6z step 0 was truncated: asked for 64 bytes, got 50',
       );
+    });
+
+    it('stops reading a 206 that runs past the requested range', async () => {
+      const { stream, state } = oversized(64);
+      const { fetch } = fetchAnswering(() => new Response(stream, { status: 206 }));
+      const client = createEcmwfHttpClient({ clock: new VirtualClock(0), fetch });
+
+      const fetched = await client.fetchRange(CYCLE, 0, { offset: 0, length: 64 });
+
+      expect(fetched).toEqual({
+        bytes: null,
+        availableAt: null,
+        error: 'ECMWF range for 20260813/6z step 0 was overlong: asked for 64 bytes, got more',
+      });
+      expect(state).toEqual({ pulls: 2, cancelled: true });
+      expect(stream.locked).toBe(false);
     });
 
     it('rejects malformed ranges before touching the network', async () => {

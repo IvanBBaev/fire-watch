@@ -24,12 +24,20 @@ import type {
   WeatherIndexFetch,
   WeatherRangeFetch,
 } from '../../core/ports/weather-client.js';
+import { readBoundedBytes, readBoundedText } from '../http/read-bounded-text.js';
 
 /** The open dissemination root (DATA-SOURCES §D2); no key, no registration. */
 export const ECMWF_BASE_URL = 'https://data.ecmwf.int/forecasts';
 
 /** Indexes are small but the host can be slow near publication time. */
 export const ECMWF_TIMEOUT_MS = 120_000;
+
+/**
+ * One `.index` is a JSON line of roughly 200 bytes per field. No index size is recorded, so
+ * this is an estimate: fields run 0.5–0.9 MB in a multi-hundred-megabyte step file, which
+ * means at most a few thousand lines, under 1 MB. The cap leaves room for about 40,000.
+ */
+export const ECMWF_MAX_INDEX_BYTES = 8 * 1024 * 1024;
 
 const BODY_EXCERPT_CHARS = 200;
 
@@ -92,14 +100,22 @@ export function createEcmwfHttpClient(options: EcmwfHttpClientOptions): WeatherC
         };
       }
 
-      let text: string;
+      let text: string | null;
       try {
-        text = await httpResponse.text();
+        text = await readBoundedText(httpResponse, ECMWF_MAX_INDEX_BYTES);
       } catch (error) {
         return {
           text: null,
           availableAt: null,
           error: `ECMWF index body was unreadable for ${label}: ${describe(error)}`,
+        };
+      }
+
+      if (text === null) {
+        return {
+          text: null,
+          availableAt: null,
+          error: `ECMWF index body for ${label} is over the cap`,
         };
       }
 
@@ -148,21 +164,26 @@ export function createEcmwfHttpClient(options: EcmwfHttpClientOptions): WeatherC
         );
       }
 
-      let buffer: ArrayBuffer;
+      let bytes: Uint8Array | null;
       try {
-        buffer = await httpResponse.arrayBuffer();
+        bytes = await readBoundedBytes(httpResponse, range.length);
       } catch (error) {
         return failure(`ECMWF range body was unreadable for ${label}: ${describe(error)}`);
       }
 
-      if (buffer.byteLength !== range.length) {
+      if (bytes === null) {
+        return failure(
+          `ECMWF range for ${label} was overlong: asked for ${String(range.length)} bytes, got more`,
+        );
+      }
+      if (bytes.byteLength !== range.length) {
         return failure(
           `ECMWF range for ${label} was truncated: asked for ${String(range.length)} bytes, ` +
-            `got ${String(buffer.byteLength)}`,
+            `got ${String(bytes.byteLength)}`,
         );
       }
 
-      return { bytes: new Uint8Array(buffer), availableAt: options.clock.now(), error: null };
+      return { bytes, availableAt: options.clock.now(), error: null };
     },
   };
 }
@@ -181,7 +202,7 @@ function describe(error: unknown): string {
 
 async function readBodySafely(httpResponse: Response): Promise<string> {
   try {
-    return await httpResponse.text();
+    return (await readBoundedText(httpResponse, BODY_EXCERPT_CHARS * 4, 'excerpt')) ?? '';
   } catch {
     return '<unreadable body>';
   }

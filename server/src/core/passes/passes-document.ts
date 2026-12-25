@@ -29,18 +29,21 @@
  * (ADR-003 A1.3), so the schema version stays 1.
  */
 
-import type { SourceId } from '@fire-watch/contracts';
+import {
+  PASSES_SCHEMA_VERSION,
+  type ElementsState,
+  type PassesDocument,
+  type PlatformPassesWire,
+} from '@fire-watch/contracts';
 
 import type { EpochMs } from '../ports/clock.js';
 import { epochMsFromIso, isoFromEpochMs } from '../ports/clock.js';
 import { cloudAt, type CloudDocument } from '../weather/cloud-cover.js';
 import type { OmmRecord } from './omm.js';
 import { satrecFromOmm } from './omm.js';
-import { computePasses, type Daylight } from './pass-compute.js';
+import { computePasses } from './pass-compute.js';
 import { passWindowFor, type PassCell } from './pass-grid.js';
-import type { PassInstrument, PassPlatform, PassPlatformId } from './pass-platforms.js';
-
-export const PASSES_SCHEMA_VERSION = 1;
+import type { PassPlatform } from './pass-platforms.js';
 
 /**
  * Three days. Along-track error of a sun-synchronous LEO grows by very roughly a few km
@@ -49,60 +52,6 @@ export const PASSES_SCHEMA_VERSION = 1;
  * (TASKS F15).
  */
 export const TLE_STALE_AFTER_MS = 72 * 3_600_000;
-
-export type ElementsState = 'current' | 'stale' | 'missing';
-
-export interface PassWire {
-  readonly aos: string;
-  readonly culmination: string;
-  readonly los: string;
-  readonly max_elevation_deg: number;
-  readonly cross_track_km: number;
-  readonly in_swath: boolean;
-  readonly daylight: Daylight;
-  /** Forecast total cloud cover at the culmination, whole percent; `null` = no forecast. */
-  readonly cloud_forecast_pct: number | null;
-}
-
-/** What `cloud_forecast_pct` is, so it can never be read as an observation. */
-export interface PassesCloudWire {
-  readonly kind: 'forecast';
-  readonly provider: 'ecmwf-open-data';
-  readonly model: 'ifs';
-  readonly param: 'tcc';
-  readonly at: 'culmination';
-  readonly method: 'linear_in_time';
-  /** The model runs behind at least one pass's value, ascending; empty when none had one. */
-  readonly runs: readonly string[];
-  readonly available_at: string;
-  readonly cloud_cover_version: string;
-}
-
-export interface PlatformPassesWire {
-  readonly id: PassPlatformId;
-  readonly source: SourceId;
-  readonly instrument: PassInstrument;
-  readonly swath_km: number;
-  readonly elements: ElementsState;
-  readonly elements_epoch: string | null;
-  readonly elements_age_hours: number | null;
-  readonly passes: readonly PassWire[];
-}
-
-export interface PassesDocument {
-  readonly schema_version: typeof PASSES_SCHEMA_VERSION;
-  readonly cell: string;
-  readonly point: { readonly lat: number; readonly lon: number };
-  /** The bucket instant the window is anchored to. */
-  readonly computed_for: string;
-  readonly window: { readonly from: string; readonly to: string };
-  readonly predicted: true;
-  /** Where the orbital elements come from; the web renders the credit from it. */
-  readonly elements_provider: 'celestrak';
-  /** `null` while no cloud forecast is stored; every pass then has `cloud_forecast_pct: null`. */
-  readonly cloud: PassesCloudWire | null;
-  readonly platforms: readonly PlatformPassesWire[];
-}
 
 export interface PlatformElements {
   readonly platform: PassPlatform;

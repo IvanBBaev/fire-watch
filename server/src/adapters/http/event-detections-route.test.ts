@@ -1,4 +1,4 @@
-import type { FreshnessRowId } from '@fire-watch/contracts';
+import { EVENT_DETECTIONS_SCHEMA_VERSION, type FreshnessRowId } from '@fire-watch/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { VirtualClock, epochMsFromIso } from '../../core/ports/clock.js';
@@ -10,7 +10,6 @@ import type {
 import type { DatabaseProbe, FreshnessReader } from '../../core/ports/freshness-reader.js';
 import {
   DEFAULT_MAX_DETECTIONS,
-  EVENT_DETECTIONS_SCHEMA_VERSION,
   detectionFeature,
   eventDetectionsEtag,
   type EventDetectionsRouteDeps,

@@ -1,3 +1,4 @@
+import type { SwathFeature } from '@fire-watch/contracts';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
@@ -10,12 +11,7 @@ import { passBucketStart } from './pass-grid.js';
 import { PASS_PLATFORMS } from './pass-platforms.js';
 import type { PlatformElements } from './passes-document.js';
 import { destination, initialBearing, nearestBoxPoint, swathCoversBox } from './swath-geometry.js';
-import {
-  SWATH_RECENT_MS,
-  SWATH_UPCOMING_MS,
-  buildSwathsDocument,
-  type SwathFeature,
-} from './swaths-document.js';
+import { SWATH_RECENT_MS, SWATH_UPCOMING_MS, buildSwathsDocument } from './swaths-document.js';
 
 const BOX = POLLING_BBOX.values;
 const bucket = passBucketStart(CELESTRAK_FETCHED_AT_MS);

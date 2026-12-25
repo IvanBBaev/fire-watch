@@ -142,6 +142,7 @@ describe.skipIf(!hasDocker)('migrations — schema invariants', () => {
       'lifecycle_log_origin',
       'meta_alert_states',
       'nrt_lag_histograms',
+      'operator_outbox',
       'qa_weekly_reports',
       'source_status',
       'sources',

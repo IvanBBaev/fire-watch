@@ -98,6 +98,8 @@ describe('createPgStaffStore', () => {
       { actorId: null, at: AT },
     );
     expect(auditValues(stub)[0]).toBe(STAFF);
+    const insert = stub.queries.find((q) => q.text === STAFF_SQL.insertMember);
+    expect(insert?.values[4]).toBe(STAFF);
     expect(auditValues(stub)[6]).toBeNull();
   });
 
@@ -137,6 +139,8 @@ describe('createPgStaffStore', () => {
             email: 'e@example.org',
             display_name: 'E',
             disabled: false,
+            admitted_at: new Date(AT),
+            admitted_by: ADMIN,
             roles: ['editor', 'future-role'],
           },
         ],
@@ -150,6 +154,8 @@ describe('createPgStaffStore', () => {
       displayName: 'E',
       roles: ['editor'],
       disabled: false,
+      admittedAt: AT,
+      admittedBy: ADMIN,
     });
   });
 

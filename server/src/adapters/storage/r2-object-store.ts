@@ -17,10 +17,13 @@ import type {
   ObjectToStore,
   StoredObjectHead,
 } from '../../core/ports/object-store.js';
+import { readBoundedText } from '../http/read-bounded-text.js';
 import { s3CanonicalUri, sha256Hex, signS3Request, type S3Credentials } from './s3-sigv4.js';
 
 export const R2_REGION = 'auto';
 export const R2_REQUEST_TIMEOUT_MS = 15_000;
+/** An S3 error document is a few hundred bytes, with `<Code>` near its start. */
+const MAX_ERROR_BODY_BYTES = 4096;
 
 const META_PREFIX = 'x-amz-meta-';
 const META_NAME_RE = /^[a-z0-9-]+$/;
@@ -136,7 +139,7 @@ export function parseHttpDate(value: string | null): number | null {
 async function describeFailure(response: Response): Promise<string> {
   let code: string | null = null;
   try {
-    const text = (await response.text()).slice(0, 4096);
+    const text = (await readBoundedText(response, MAX_ERROR_BODY_BYTES, 'excerpt')) ?? '';
     code = /<Code>([A-Za-z0-9]{1,64})<\/Code>/.exec(text)?.[1] ?? null;
   } catch {
     // The status alone is still a useful line.

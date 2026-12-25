@@ -4,7 +4,8 @@
  *
  * Three fields, one purpose: to move every client between tiers, and to a static copy of
  * the snapshot, without a client release — plus, since G6, an optional fourth, `imagery`
- * (ADR-001 A2.3), present only while the imagery toggle is enabled. The document is built
+ * (ADR-001 A2.3), present only while the imagery toggle is enabled, and a fifth,
+ * `launch_tools` (R5-UX-6), present only while a tool hidden at launch is switched on. The document is built
  * on every request from whatever the wiring says *now* — the demotion controller's
  * transport, the configured poll cadence, the configured static URL, the imagery meter's
  * block — and it is the edge, not the origin, that makes it cheap:
@@ -65,7 +66,8 @@ export function registerClientConfigRoute(app: FastifyInstance, deps: ClientConf
       url: CLIENT_CONFIG_PATH,
       handler: (request, reply) => {
         refuseQuery(request.query);
-        const { transport, poll_interval_ms, static_snapshot_url, imagery } = deps.document();
+        const { transport, poll_interval_ms, static_snapshot_url, imagery, launch_tools } =
+          deps.document();
         // Rebuilt member by member: the wire shape is exactly these, whatever else a future
         // document type may carry. The imagery block is absent, not null, when imagery is
         // off (A2.3), and is itself rebuilt so nothing rides along inside it.
@@ -81,6 +83,9 @@ export function registerClientConfigRoute(app: FastifyInstance, deps: ClientConf
                   api_key: imagery.api_key,
                 },
               }),
+          ...(launch_tools === undefined || launch_tools.length === 0
+            ? {}
+            : { launch_tools: [...launch_tools] }),
         };
         reply.header('cache-control', CLIENT_CONFIG_CACHE_CONTROL);
         return reply.type('application/json').send(body);

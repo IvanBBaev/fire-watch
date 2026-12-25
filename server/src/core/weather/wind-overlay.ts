@@ -31,7 +31,14 @@
  * one the legend states. The arrow the web draws points downwind (`from + 180°`).
  */
 
-import { isWindGrid, matchesWindStep, windRunMs, type WindGrid } from '@fire-watch/contracts';
+import {
+  WIND_OVERLAY_SCHEMA_VERSION,
+  isWindGrid,
+  matchesWindStep,
+  windRunMs,
+  type WindGrid,
+  type WindOverlayDocument,
+} from '@fire-watch/contracts';
 
 import { canonicalJson } from '../determinism/canonical-json.js';
 import { WIND_OVERLAY, type WindOverlayValues } from '../config/wind-overlay.js';
@@ -53,7 +60,7 @@ import {
   type WeatherRefreshReport,
 } from './weather-refresh.js';
 
-/** Bumped when the stored document's shape changes incompatibly. */
+/** The *stored* document's version; the served body has its own (`WIND_OVERLAY_SCHEMA_VERSION`). */
 export const WIND_DOCUMENT_SCHEMA_VERSION = 1;
 
 export const WIND_CURRENT_PATH = 'weather/wind/current.json';
@@ -416,20 +423,8 @@ export function storedInputsDigest(text: string): string | null {
 // ---------------------------------------------------------------------------------------
 // The read side: what the route serves from a stored document.
 
-/** The body of `GET /overlays/wind/latest.json` — one step of the stored document. */
-export interface WindOverlayBody {
-  readonly schema_version: number;
-  readonly provider: 'ecmwf-open-data';
-  readonly model: 'ifs';
-  readonly run_at: string;
-  readonly step_hours: number;
-  readonly valid_at: string;
-  readonly available_at: string;
-  readonly grid: WindGrid;
-  readonly speed_ms: readonly number[];
-  readonly direction_from_deg: readonly number[];
-  readonly wind_overlay_version: string;
-}
+/** One step of the stored document as `GET /overlays/wind/latest.json` serves it, before the credit. */
+export type WindOverlayBody = Omit<WindOverlayDocument, 'attribution'>;
 
 export type WindSelection =
   | { readonly ok: true; readonly body: WindOverlayBody; readonly validThroughMs: EpochMs }
@@ -478,7 +473,7 @@ export function selectWindStep(
     ok: true,
     validThroughMs: epochMsFromIso(best.valid_at) + remainingHours * HOUR_MS,
     body: {
-      schema_version: document.schema_version,
+      schema_version: WIND_OVERLAY_SCHEMA_VERSION,
       provider: document.provider,
       model: document.model,
       run_at: document.run_at,

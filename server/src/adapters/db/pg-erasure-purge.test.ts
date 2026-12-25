@@ -8,6 +8,8 @@ const FUNCTION_TARGETS: readonly string[] = [
   'erasure_ledger',
   'alert_decision_log',
   'alert_digest_log',
+  'staff_audit_ips',
+  'staff_audit_log',
 ];
 
 function stubDb(result: { rows: Record<string, unknown>[]; rowCount: number | null }) {
@@ -48,6 +50,11 @@ describe('createPgErasurePurge', () => {
     expect(stub.queries).toEqual([
       { text: ERASURE_PURGE_SQL.alert_digest_log, values: [CUTOFF, 50] },
     ]);
+  });
+
+  it('touches the staff trail only through its two guarded functions', () => {
+    expect(ERASURE_PURGE_SQL.staff_audit_ips).toMatch(/redact_staff_audit_ips\(/);
+    expect(ERASURE_PURGE_SQL.staff_audit_log).toMatch(/purge_staff_audit_log\(/);
   });
 
   it('reads the row count for the other targets', async () => {

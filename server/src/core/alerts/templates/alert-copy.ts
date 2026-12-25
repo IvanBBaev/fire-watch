@@ -55,13 +55,8 @@ const LANCE_AS_IS = licenceText('lance-as-is');
 
 const DRAFTED = 'H6 draft, pending founder review';
 
-// A missing translation is permitted only for an unarmed own-voice draft.
-// Never substitute a different language in a recipient's notification.
-type EnglishDraft = {
-  readonly governance: 'own-voice';
-  readonly origin: string;
-  readonly text: { readonly en: string; readonly bg: null };
-};
+const WITHDRAWAL = 'FD-6, wording decided 2026-12-24 (docs/decisions/founder-2026-12-24/web.md)';
+
 export const ALERT_COPY = {
   // ── Frozen (GLOSSARY) ──────────────────────────────────────────────────────
   'frozen.active': {
@@ -293,18 +288,18 @@ export const ALERT_COPY = {
   },
   'withdrawal.title': {
     governance: 'own-voice',
-    origin: 'FD-6 draft, pending translation and founder review',
-    text: { en: 'Earlier fire alert withdrawn', bg: null },
+    origin: WITHDRAWAL,
+    text: { en: 'Earlier fire alert withdrawn', bg: 'Предишно известие за пожар е оттеглено' },
   },
   'withdrawal.staticSource': {
     governance: 'own-voice',
-    origin: 'FD-6 draft, pending translation and founder review',
+    origin: WITHDRAWAL,
     text: {
       en: 'We withdrew the alert from {dateTime}. The satellite signal may come from a stationary heat source. This does not rule out a fire.',
-      bg: null,
+      bg: 'Оттеглихме известието от {dateTime}. Сателитният сигнал може да идва от неподвижен източник на топлина. Това не изключва пожар.',
     },
   },
-} as const satisfies Record<string, CopyEntry | EnglishDraft>;
+} as const satisfies Record<string, CopyEntry>;
 
 export type AlertCopyKey = keyof typeof ALERT_COPY;
 
@@ -314,7 +309,8 @@ export const ALERT_COPY_KEYS = Object.keys(ALERT_COPY) as AlertCopyKey[];
  * Alert copy awaiting founder review. Asserted exactly by `alert-templates.test.ts`, so
  * adding a draft or clearing one after review is always a visible edit there as well.
  * Only own-voice copy can be pending — a frozen glossary line or licence wording is never
- * drafted here — and today that is all of it.
+ * drafted here — and today that is all of it: approved wording stays listed too, because
+ * clearing an entry arms phone alerts, which is the owner's act (C-ALERT, 2026-10-30).
  */
 export const ALERT_COPY_PENDING_FOUNDER_REVIEW: readonly AlertCopyKey[] = ALERT_COPY_KEYS.filter(
   (key) => ALERT_COPY[key].governance === 'own-voice',
@@ -330,8 +326,7 @@ export function fillCopy(
   locale: AlertLocale,
   slots: Readonly<Record<string, string>> = {},
 ): string {
-  const template = ALERT_COPY[key].text[locale];
-  if (template === null) throw new Error(`no alert copy for locale ${locale} on ${key}`);
+  const template: string = ALERT_COPY[key].text[locale];
   const used = new Set<string>();
   const filled = template.replace(/\{([a-zA-Z]+)\}/gu, (_marker, name: string) => {
     const value = slots[name];

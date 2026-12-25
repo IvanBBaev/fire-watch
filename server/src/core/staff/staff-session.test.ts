@@ -136,7 +136,15 @@ function world(
     findMember: (staffId: string) =>
       Promise.resolve(
         staffId === STAFF
-          ? { staffId, email: 'a@example.org', displayName: 'A', roles: [], disabled: false }
+          ? {
+              staffId,
+              email: 'a@example.org',
+              displayName: 'A',
+              roles: [],
+              disabled: false,
+              admittedAt: 0,
+              admittedBy: staffId,
+            }
           : null,
       ),
     consumeEnrollmentCode: (_id: string, hash: Uint8Array) =>

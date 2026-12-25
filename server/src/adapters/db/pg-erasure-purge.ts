@@ -12,8 +12,12 @@
  * also keeps every account's newest spent window (the digest watermark). The other targets
  * use the role's existing grants.
  *
- * Six targets ship armed (founder decision 2026-10-30); the ledger's function runs only
- * once counsel sets its retention.
+ * The staff audit trail has two functions: 063's `redact_staff_audit_ips` nulls old
+ * addresses and 026's `purge_staff_audit_log` deletes old rows. The runtime role may
+ * neither update nor delete the trail directly.
+ *
+ * Every target ships armed except the ledger, whose function runs only once counsel sets
+ * its retention.
  */
 
 import type { PurgeExecutor, PurgeTarget } from '../../core/erasure/purge-plan.js';
@@ -36,11 +40,19 @@ SELECT purge_alert_decision_log($1::timestamptz, $2::integer) AS purged`;
 const PURGE_ALERT_DIGEST_LOG = `
 SELECT purge_alert_digest_log($1::timestamptz, $2::integer) AS purged`;
 
+const REDACT_STAFF_AUDIT_IPS = `
+SELECT redact_staff_audit_ips($1::timestamptz, $2::integer) AS purged`;
+
+const PURGE_STAFF_AUDIT_LOG = `
+SELECT purge_staff_audit_log($1::timestamptz, $2::integer) AS purged`;
+
 /** Targets purged through a SECURITY DEFINER function that answers with a `purged` count. */
 const FUNCTION_TARGETS: ReadonlySet<PurgeTarget> = new Set([
   'erasure_ledger',
   'alert_decision_log',
   'alert_digest_log',
+  'staff_audit_ips',
+  'staff_audit_log',
 ]);
 
 const PURGE_EXPIRED_LINK_REQUESTS = `
@@ -102,6 +114,8 @@ export const ERASURE_PURGE_SQL: Readonly<Record<PurgeTarget, string>> = {
   alert_decision_log: PURGE_ALERT_DECISION_LOG,
   alert_digest_log: PURGE_ALERT_DIGEST_LOG,
   webhook_deliveries: PURGE_WEBHOOK_DELIVERIES,
+  staff_audit_ips: REDACT_STAFF_AUDIT_IPS,
+  staff_audit_log: PURGE_STAFF_AUDIT_LOG,
 };
 
 export function createPgErasurePurge(db: PgPurgeQueryable): PurgeExecutor {

@@ -118,6 +118,17 @@ describe('GET /api/v1/client-config', () => {
     await app.close();
   });
 
+  it('lists the tools to show only while there is one (R5-UX-6)', async () => {
+    let current: ClientConfigDocument = { ...OFFERED, launch_tools: ['measure', 'export'] };
+    const { app } = server({ document: () => current });
+    const on = await app.inject({ method: 'GET', url: CLIENT_CONFIG_PATH });
+    expect(on.json()).toMatchObject({ launch_tools: ['measure', 'export'] });
+    current = { ...OFFERED, launch_tools: [] };
+    const off = await app.inject({ method: 'GET', url: CLIENT_CONFIG_PATH });
+    expect(off.json()).not.toHaveProperty('launch_tools');
+    await app.close();
+  });
+
   it('serves the imagery block only while the wiring has one, rebuilt member by member', async () => {
     const imagery = {
       tile_url_template: 'https://tiles.example.test/imagery/tile/{z}/{y}/{x}',

@@ -21,6 +21,8 @@ function env(overrides: Environment = {}): Environment {
   return { DATABASE_URL, FIRMS_MAP_KEY: MAP_KEY, ...overrides };
 }
 
+const PEERS = { FIRE_WATCH_CLIENT_IP_TRUSTED_PEERS: '172.16.0.0/12' };
+
 describe('loadWorkerConfig', () => {
   it('requires a valid heartbeat only on a production worker', () => {
     const production = env({ FIRE_WATCH_ENVIRONMENT: ' Production ' });
@@ -224,11 +226,27 @@ describe('loadConfig', () => {
   it('lowercases the edge client-IP header, the case Node presents headers in', () => {
     expect(loadConfig(env()).apiClientIpHeader).toBeUndefined();
     expect(
-      loadConfig(env({ FIRE_WATCH_CLIENT_IP_HEADER: 'CF-Connecting-IP' })).apiClientIpHeader,
+      loadConfig(env({ ...PEERS, FIRE_WATCH_CLIENT_IP_HEADER: 'CF-Connecting-IP' }))
+        .apiClientIpHeader,
     ).toBe('cf-connecting-ip');
     expect(
-      loadConfig(env({ FIRE_WATCH_CLIENT_IP_HEADER: ' cf-connecting-ip\n' })).apiClientIpHeader,
+      loadConfig(env({ ...PEERS, FIRE_WATCH_CLIENT_IP_HEADER: ' cf-connecting-ip\n' }))
+        .apiClientIpHeader,
     ).toBe('cf-connecting-ip');
+  });
+
+  it('believes the header only from named peers, and refuses half a configuration', () => {
+    const header = { FIRE_WATCH_CLIENT_IP_HEADER: 'cf-connecting-ip' };
+    const peers = (value: string) => ({ FIRE_WATCH_CLIENT_IP_TRUSTED_PEERS: value });
+    expect(
+      loadConfig(env({ ...header, ...peers(' 10.0.0.0/8, fd00::/8 ') })).apiClientIpTrustedPeers,
+    ).toEqual(['10.0.0.0/8', 'fd00::/8']);
+    expect(loadConfig(env()).apiClientIpTrustedPeers).toEqual([]);
+    expect(() => loadConfig(env(header))).toThrow(/needs FIRE_WATCH_CLIENT_IP_TRUSTED_PEERS/);
+    expect(() => loadConfig(env(peers('10.0.0.0/8')))).toThrow(/needs FIRE_WATCH_CLIENT_IP_HEADER/);
+    for (const bad of ['10.0.0.1', '10.0.0.0/33', '0.0.0.0/0', 'proxy/8', '::/129']) {
+      expect(() => loadConfig(env({ ...header, ...peers(bad) }))).toThrow(/not a CIDR range/);
+    }
   });
 
   it('refuses an empty or malformed header name', () => {
@@ -391,6 +409,15 @@ describe('loadConfig — fleet control', () => {
         /FIRE_WATCH_SSE_ENABLED/,
       );
     }
+  });
+
+  it('shows no tool hidden at launch unless one is named, and refuses an unknown name', () => {
+    expect(loadConfig(env()).launchTools).toEqual([]);
+    expect(describeConfig(loadConfig(env()))['launch_tools']).toBe('<none>');
+    const some = loadConfig(env({ FIRE_WATCH_LAUNCH_TOOLS: ' measure, export,,measure' }));
+    expect(some.launchTools).toEqual(['measure', 'export']);
+    expect(describeConfig(some)['launch_tools']).toBe('measure,export');
+    expect(() => loadConfig(env({ FIRE_WATCH_LAUNCH_TOOLS: 'measure,ruler' }))).toThrow(/ruler/);
   });
 
   it("tells the fleet to poll at the web client's own default unless told otherwise", () => {
@@ -577,9 +604,9 @@ describe('describeConfig', () => {
     // operator needs to see to know which edge the limiter believes.
     expect(describeConfig(loadConfig(env()))['client_ip_header']).toBe('<not configured>');
     expect(
-      describeConfig(loadConfig(env({ FIRE_WATCH_CLIENT_IP_HEADER: 'cf-connecting-ip' })))[
-        'client_ip_header'
-      ],
+      describeConfig(
+        loadConfig(env({ ...PEERS, FIRE_WATCH_CLIENT_IP_HEADER: 'cf-connecting-ip' })),
+      )['client_ip_header'],
     ).toBe('cf-connecting-ip');
   });
 

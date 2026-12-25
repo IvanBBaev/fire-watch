@@ -22,7 +22,14 @@
 import { createHash } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 
-import { creditSource, CREDITS, renderCredit } from '@fire-watch/contracts';
+import {
+  creditSource,
+  CREDITS,
+  FIRE_OUTLINE_OVERLAY_SCHEMA_VERSION,
+  renderCredit,
+  type FireOutlineFeature,
+  type FireOutlineOverlayDocument,
+} from '@fire-watch/contracts';
 
 import { createRateLimiter } from '../../core/http/rate-limiter.js';
 import { isoFromEpochMs, type Clock, type EpochMs } from '../../core/ports/clock.js';
@@ -31,7 +38,6 @@ import type {
   ActiveFireOutlinesRead,
   FireOutlineReader,
 } from '../../core/ports/fire-outline-store.js';
-import type { OutlineGeometry } from '../../core/outlines/fire-outline.js';
 import { PRODUCT_NAME, type SnapshotAttribution } from '../../core/snapshot/snapshot-builder.js';
 import { clientKey } from './client-key.js';
 import { DEFAULT_MAX_IN_FLIGHT } from './event-detections-route.js';
@@ -39,7 +45,6 @@ import { createProblemHandler, ProblemError, type ProblemObserver } from './prob
 import { matchesIfNoneMatch } from './snapshot-route.js';
 
 export const FIRE_OUTLINE_OVERLAY_PATH = '/overlays/outlines/active.json';
-export const FIRE_OUTLINE_OVERLAY_SCHEMA_VERSION = 1;
 export const FIRE_OUTLINE_OVERLAY_CACHE_CONTROL = 'public, max-age=60';
 
 /** Features per response; the largest outlines win when more events have one. */
@@ -64,40 +69,10 @@ export interface FireOutlineOverlayRouteDeps {
   readonly clientIpHeader?: string | undefined;
 }
 
-export interface FireOutlineFeatureProperties {
-  readonly event_id: string;
-  readonly area_ha: number;
-  readonly area_low_ha: number;
-  readonly area_high_ha: number;
-  readonly edge_uncertainty_km: number;
-  readonly footprints: number;
-  readonly last_detection_at: string;
-}
-
-export interface FireOutlineFeature {
-  readonly type: 'Feature';
-  readonly id: string;
-  readonly geometry: OutlineGeometry;
-  readonly properties: FireOutlineFeatureProperties;
-}
-
-export interface FireOutlineOverlayResponse {
-  readonly type: 'FeatureCollection';
-  readonly schema_version: number;
-  /** "estimated" — the body never claims to be a perimeter. */
-  readonly kind: 'estimated_outline';
-  readonly params_version: string;
-  /** When the outline pass that confirmed these outlines completed. */
-  readonly computed_at: string;
-  readonly truncated: boolean;
-  readonly features: readonly FireOutlineFeature[];
-  readonly attribution: readonly SnapshotAttribution[];
-}
-
 /** The body for a read whose pass is current. Exported for the tests and the fixtures. */
 export function fireOutlineOverlayBody(
   read: ActiveFireOutlinesRead & { readonly pass: NonNullable<ActiveFireOutlinesRead['pass']> },
-): FireOutlineOverlayResponse {
+): FireOutlineOverlayDocument {
   return {
     type: 'FeatureCollection',
     schema_version: FIRE_OUTLINE_OVERLAY_SCHEMA_VERSION,

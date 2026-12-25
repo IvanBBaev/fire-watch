@@ -299,7 +299,11 @@ describe.skipIf(!dockerAvailable())('staff TOTP sign-in, removal and off-boardin
     expect(await staff.findMember(id)).toMatchObject({
       disabled: false,
       roles: ['editor', 'moderator'],
+      // Re-admission is a new admission for the two-person rule (R5-SEC-5).
+      admittedAt: AT + 1,
+      admittedBy: admin,
     });
+    expect(await staff.findMember(admin)).toMatchObject({ admittedAt: AT, admittedBy: admin });
     expect(await staff.countSecondFactors(id)).toBe(0);
     expect(await staff.findTotpFactor(id)).toBeNull();
     // The old recovery code is gone too.

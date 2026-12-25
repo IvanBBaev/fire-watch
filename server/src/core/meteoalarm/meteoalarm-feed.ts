@@ -33,6 +33,8 @@
  * MeteoAlarm's colours — fire owns red on this map (CI-14) — it shows the level word.
  */
 
+import type { WarningKind, WarningLevel } from '@fire-watch/contracts';
+
 import { isoFromEpochMs } from '../ports/clock.js';
 import { childElements, childText, firstChild, parseXml, textOf, type XmlElement } from './xml.js';
 
@@ -54,10 +56,6 @@ export const METEOALARM_COUNTRIES: readonly MeteoalarmCountry[] = [
   { code: 'RS', slug: 'serbia' },
   { code: 'RO', slug: 'romania' },
 ];
-
-export type WarningKind = 'forest-fire' | 'high-temperature';
-
-export type WarningLevel = 2 | 3 | 4;
 
 /** The awareness_type codes relayed (MeteoAlarm's list, DATA-SOURCES-EXTENDED §J11). */
 export const AWARENESS_TYPE_FOREST_FIRE = 8;

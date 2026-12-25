@@ -342,6 +342,35 @@ describe('the certificate', () => {
     });
   });
 
+  it('stops reading an oversized certificate and does not cache the refusal', async () => {
+    let cancelled = false;
+    let pulls = 0;
+    // A valid certificate, then padding past the limit: only the size can refuse it.
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          pulls += 1;
+          if (pulls === 1) controller.enqueue(new TextEncoder().encode(SNS_CERT));
+          else if (pulls === 2) controller.enqueue(new Uint8Array(16_384).fill(0x0a));
+          else controller.close();
+        },
+        cancel() {
+          cancelled = true;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const responses = [new Response(stream), new Response(SNS_CERT)];
+    const sns = verifier(() => Promise.resolve(responses.shift() ?? new Response()));
+    expect(await sns.verify(signed(NOTIFICATION), NOW)).toEqual({
+      ok: false,
+      reason: 'cert_unavailable',
+    });
+    expect({ cancelled, pulls }).toEqual({ cancelled: true, pulls: 2 });
+    expect((await sns.verify(signed(NOTIFICATION), NOW)).ok).toBe(true);
+    expect(responses).toHaveLength(0);
+  });
+
   it('is refused once expired, and dropped from the cache', async () => {
     const after = Date.parse('2027-01-02T00:00:00Z');
     const { fetch, calls } = fakeFetch();

@@ -192,4 +192,42 @@ describe.skipIf(!hasDocker)('the retention purge executor', () => {
     ).rejects.toThrow(/max_rows must be positive/);
     expect(await remaining()).toEqual(['08-10']);
   });
+
+  it('nulls staff audit addresses after 90 days, keeps the rows, and drops them at 24 months', async () => {
+    const at = Date.now();
+    const daysAgo = (days: number) => new Date(at - days * 86_400_000).toISOString();
+    const { rows: members } = await db.query<{ id: string }>(
+      `INSERT INTO staff_members (email, display_name, created_at, admitted_at)
+       VALUES ('auditor@example.org', 'Auditor', now(), now()) RETURNING id`,
+    );
+    const actor = members[0]?.id ?? '';
+    for (const days of [800, 91, 89, 1]) {
+      await db.query(
+        `INSERT INTO staff_audit_log (actor_id, action, entity_kind, entity_id, ip, at)
+         VALUES ($1, 'staff.sign_in', 'staff_member', $2, '192.0.2.7', $3)`,
+        [actor, String(days), daysAgo(days)],
+      );
+    }
+
+    const report = await runPurge(at, createPgErasurePurge(pool));
+
+    // The oldest row is redacted first and then deleted in the same run.
+    expect(report.targets.staff_audit_ips).toMatchObject({ armed: true, deleted: 2 });
+    expect(report.targets.staff_audit_log).toMatchObject({ armed: true, deleted: 1 });
+    const { rows } = await db.query<{ id: string; ip: string | null }>(
+      'SELECT entity_id AS id, host(ip) AS ip FROM staff_audit_log WHERE actor_id = $1 ORDER BY at',
+      [actor],
+    );
+    expect(rows).toEqual([
+      { id: '91', ip: null },
+      { id: '89', ip: '192.0.2.7' },
+      { id: '1', ip: '192.0.2.7' },
+    ]);
+    await expect(pool.query('UPDATE staff_audit_log SET ip = NULL')).rejects.toThrow(
+      /permission denied/,
+    );
+    await expect(
+      pool.query('SELECT redact_staff_audit_ips($1::timestamptz, 10)', [daysAgo(29)]),
+    ).rejects.toThrow(/at least 30 days old/);
+  });
 });

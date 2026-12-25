@@ -339,7 +339,7 @@ describe('CI-10 over rendered templates', () => {
   });
 });
 
-describe('static source withdrawal draft', () => {
+describe('static source withdrawal', () => {
   const templateId = 'static_source_withdrawal.v1';
   const params = {
     alertedAt: '2026-08-13T10:50:00Z',
@@ -360,16 +360,23 @@ describe('static source withdrawal draft', () => {
         expect(rendered.footer).toContain('112');
         expect(rendered.url).toBeNull();
         expect(lintAlert(rendered, lintContextFor(templateId, params))).toEqual([]);
+
+        const bulgarian = renderAlertTemplate(
+          request(templateId, { ...params, invalidationReason }, channel, 'bg'),
+        );
+        expect(bulgarian.title).toBe('Предишно известие за пожар е оттеглено');
+        expect(bulgarian.body).toContain('може да идва от неподвижен източник на топлина');
+        expect(bulgarian.body).toContain('Това не изключва пожар.');
+        expect(bulgarian.body).toContain(fillCopy('frozen.safetyNoTravel', 'bg'));
+        expect(bulgarian.url).toBeNull();
+        expect(lintAlert(bulgarian, lintContextFor(templateId, params))).toEqual([]);
       }
     },
   );
-  it('rejects unrelated invalidations, missing translations and truncated corrections', () => {
+  it('rejects unrelated invalidations and truncated corrections, and stays unarmed', () => {
     expect(() =>
       renderAlertTemplate(request(templateId, { ...params, invalidationReason: 'merged' })),
     ).toThrow(/invalidationReason/u);
-    expect(() => renderAlertTemplate(request(templateId, params, 'push', 'bg'))).toThrow(
-      /no alert copy/u,
-    );
     expect(() =>
       renderAlertTemplate(request(templateId, params, 'push'), { bodyMaxChars: { push: 60 } }),
     ).toThrow(/body limit/u);

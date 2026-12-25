@@ -9,6 +9,8 @@
  * cite the provider's own documentation.
  */
 
+import { readBoundedText } from '../../http/read-bounded-text.js';
+
 export type FetchLike = typeof globalThis.fetch;
 
 /** A completed request, as the adapters want to look at it. */
@@ -17,7 +19,10 @@ export interface ProviderResponse {
   readonly headers: Headers;
   /** Up to {@link BODY_EXCERPT_CHARS} of the body, whitespace collapsed, redacted. */
   readonly body: string;
-  /** The full body, redacted, for adapters that parse a JSON error envelope. */
+  /**
+   * The full body, redacted, for adapters that parse a JSON error envelope — or a fixed
+   * placeholder when it was unreadable or over {@link PROVIDER_MAX_BODY_BYTES}.
+   */
   readonly rawBody: string;
 }
 
@@ -43,6 +48,12 @@ export interface ProviderRequestOptions {
 export const BODY_EXCERPT_CHARS = 200;
 
 /**
+ * The largest legitimate reply is Telegram's, which echoes the sent message: 4096 UTF-16
+ * units are about 24 KiB when every one is a `\uXXXX` escape. SES and push replies are smaller.
+ */
+export const PROVIDER_MAX_BODY_BYTES = 256 * 1024;
+
+/**
  * One request, no retry, no redirects, every failure shape collapsed into a value.
  *
  * Redirects are an error because a provider that redirects a signed or bearer-authed
@@ -65,7 +76,10 @@ export async function providerRequest(options: ProviderRequestOptions): Promise<
   }
   let rawBody: string;
   try {
-    rawBody = redact(await response.text());
+    const text = await readBoundedText(response, PROVIDER_MAX_BODY_BYTES);
+    // Never the partial text: a secret cut at the limit would not match its redaction. The
+    // status still stands, because the provider has already acted on the request.
+    rawBody = text === null ? '<oversized body>' : redact(text);
   } catch {
     rawBody = '<unreadable body>';
   }

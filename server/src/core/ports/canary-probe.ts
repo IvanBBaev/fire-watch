@@ -7,12 +7,12 @@
  * depend on, and one that sends it directly would also break the dependency-cruiser rule
  * `only-the-gateway-sends`.
  *
- * No adapter exists yet, deliberately. A probe row cannot be written today without a
- * founder decision: `alert_outbox` requires a real watch zone and fire event (NOT NULL
- * foreign keys) and its channel CHECK admits only user channels. The operator channel it
- * needs is the separate operator-alert bot of OPERATIONS §3 rule 3, a secret in §8.1 that
- * has not been provisioned. Until then the monitor runs with no probe and the canary
- * reading is `null`.
+ * The adapter is `adapters/db/pg-operator-outbox.ts`: a row in the operator outbox (GP-20),
+ * drained by the dispatch loop to the operator bot. It runs only with the operator channel
+ * configured and dispatch enabled; otherwise the monitor has no probe and reads `null`.
+ *
+ * Its limit: it does not run the claim SQL of the user `alert_outbox`. The queue-age
+ * meta-alert watches that.
  */
 
 import type { EpochMs } from './clock.js';
@@ -24,7 +24,7 @@ export interface CanaryInjection {
 }
 
 export interface CanaryProbe {
-  /** Enqueues one probe through the gateway's own queue. Never sends. */
+  /** Enqueues one probe, or resumes the one still unacknowledged. Never sends. */
   inject(now: EpochMs): Promise<CanaryInjection>;
   /** The provider acknowledgement instant for a probe, or `null` while it has none. */
   observe(probeId: string): Promise<EpochMs | null>;

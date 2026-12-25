@@ -69,8 +69,8 @@ export function sha256Hex(text: string): string {
 }
 
 const INSERT_MEMBER = `
-INSERT INTO staff_members (id, email, display_name, created_at)
-VALUES (COALESCE($1::uuid, gen_random_uuid()), $2::text, $3::text, $4::timestamptz)
+INSERT INTO staff_members (id, email, display_name, created_at, admitted_at, admitted_by)
+VALUES ($1::uuid, $2::text, $3::text, $4::timestamptz, $4::timestamptz, $5::uuid)
 ON CONFLICT (email) DO NOTHING
 RETURNING id::text AS id`;
 
@@ -80,6 +80,7 @@ VALUES ($1::uuid, $2::text, $3::timestamptz)`;
 
 const FIND_MEMBER = `
 SELECT m.id::text AS id, m.email, m.display_name, (m.disabled_at IS NOT NULL) AS disabled,
+       m.admitted_at, m.admitted_by::text AS admitted_by,
        COALESCE(array_agg(g.role ORDER BY g.role) FILTER (WHERE g.role IS NOT NULL), '{}') AS roles
 FROM staff_members m
 LEFT JOIN staff_role_grants g ON g.staff_id = m.id
@@ -231,7 +232,8 @@ SELECT ((SELECT count(*) FROM staff_webauthn_credentials WHERE staff_id = $1::uu
       )::integer AS holdings`;
 
 const ENABLE_MEMBER = `
-UPDATE staff_members SET disabled_at = NULL
+UPDATE staff_members
+SET disabled_at = NULL, admitted_at = $2::timestamptz, admitted_by = $3::uuid
 WHERE id = $1::uuid AND disabled_at IS NOT NULL`;
 
 // setRoles holds the member row lock, shared by every role-changing path.
@@ -324,6 +326,7 @@ export function createPgStaffStore(
           member.email,
           member.displayName,
           atIso,
+          context.actorId ?? id,
         ]);
         const [row] = inserted.rows;
         if (row === undefined) return { kind: 'email_taken' } as const;
@@ -717,10 +720,10 @@ export function createPgStaffStore(
         if (held === undefined || number(field(held, 'holdings'), 'holdings') !== 0) {
           return { kind: 'not_offboarded' } as const;
         }
-        const enabled = await client.query(ENABLE_MEMBER, [staffId]);
+        const atIso = isoFromEpochMs(context.at);
+        const enabled = await client.query(ENABLE_MEMBER, [staffId, atIso, context.actorId]);
         if (enabled.rowCount !== 1) throw new Error('member re-admission did not change one row');
         const granted = [...new Set(roles)].sort();
-        const atIso = isoFromEpochMs(context.at);
         for (const role of granted) await client.query(INSERT_ROLE, [staffId, role, atIso]);
         await insertAuditRecord(
           client,
@@ -830,12 +833,15 @@ function decodeMember(row: Record<string, unknown>): StaffMember {
   }
   const disabled = field(row, 'disabled');
   if (typeof disabled !== 'boolean') throw new Error('disabled is not a boolean');
+  const admittedBy = field(row, 'admitted_by');
   return {
     staffId: string(field(row, 'id'), 'id'),
     email: string(field(row, 'email'), 'email'),
     displayName: string(field(row, 'display_name'), 'display_name'),
     roles,
     disabled,
+    admittedAt: epochMs(field(row, 'admitted_at'), 'admitted_at'),
+    admittedBy: admittedBy === null ? null : string(admittedBy, 'admitted_by'),
   };
 }
 

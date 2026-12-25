@@ -6,6 +6,7 @@ import type { FirmsAreaQuery } from '../../core/ports/firms-client.js';
 import {
   FIRMS_AVAILABILITY_BASE_URL,
   FIRMS_BASE_URL,
+  FIRMS_MAX_AVAILABILITY_BYTES,
   FirmsHttpError,
   areaUrl,
   availabilityUrl,
@@ -55,6 +56,69 @@ function stubFetch(handler: (url: string) => Response | Promise<Response> | Erro
 function client(log: FetchLog, now = 1_754_130_000_000) {
   return createFirmsHttpClient({ mapKey: MAP_KEY, clock: fixedClock(now), fetch: log.fetch });
 }
+
+/** Sends `first`, then a chunk of `size` bytes, and records whether the reader gave up. */
+function oversizedBody(first: string, size: number) {
+  const seen = { pulls: 0, cancelled: false };
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        if (++seen.pulls === 1) controller.enqueue(new TextEncoder().encode(first));
+        else if (seen.pulls === 2) controller.enqueue(new Uint8Array(size));
+        else controller.close();
+      },
+      cancel() {
+        seen.cancelled = true;
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  return { stream, seen };
+}
+
+describe('createFirmsHttpClient — response limits', () => {
+  it.each([
+    ['area', 200, 64],
+    ['availability', 200, FIRMS_MAX_AVAILABILITY_BYTES],
+    ['area', 503, 2048],
+  ] as const)(
+    'stops reading an oversized %s response with status %i',
+    async (kind, status, size) => {
+      const { stream, seen } = oversizedBody('notice ', size);
+      const log = stubFetch(() => new Response(stream, { status }));
+      let clockReads = 0;
+      const limited = createFirmsHttpClient({
+        mapKey: MAP_KEY,
+        clock: { now: () => ++clockReads },
+        fetch: log.fetch,
+        maxCsvBytes: 64,
+      });
+
+      const request =
+        kind === 'area' ? limited.fetchArea(QUERY) : limited.fetchDataAvailability?.(QUERY);
+      const error = await request?.catch((thrown: unknown) => thrown);
+
+      expect(error).toBeInstanceOf(FirmsHttpError);
+      expect((error as FirmsHttpError).status).toBe(status);
+      expect((error as Error).message).toContain(status === 200 ? 'byte limit' : 'notice');
+      expect((error as Error).message).not.toContain('unreadable');
+      expect(seen).toEqual({ pulls: 2, cancelled: true });
+      expect(clockReads).toBe(0);
+    },
+  );
+
+  it('accepts a body of exactly the limit', async () => {
+    const csv = 'latitude,longitude\n';
+    const limited = createFirmsHttpClient({
+      mapKey: MAP_KEY,
+      clock: fixedClock(0),
+      fetch: stubFetch(() => new Response(csv)).fetch,
+      maxCsvBytes: csv.length,
+    });
+
+    expect((await limited.fetchArea(QUERY)).csv).toBe(csv);
+  });
+});
 
 describe('areaUrl', () => {
   it('is the documented path shape', () => {
@@ -201,6 +265,26 @@ describe('createFirmsHttpClient — the key never leaves this module', () => {
     expect((error as Error).message).toContain('401');
     expect((error as Error).message).toContain('Invalid MAP_KEY');
     expect((error as Error).message).not.toContain(MAP_KEY);
+  });
+
+  it.each([
+    ['the character excerpt', 'x'.repeat(190)],
+    // Collapses to one space, which brings the byte limit (800) into the excerpt.
+    ['the byte limit', `denied${' '.repeat(784)}`],
+  ])('leaks no part of a key that straddles %s', async (_boundary, before) => {
+    const key = 'Q7w9Zk3Lm5Xv8Rt2Bn4Hj6Pd1Fs0Gy7C';
+    const log = stubFetch(() => new Response(`${before}${key} rejected`, { status: 403 }));
+
+    const error = await createFirmsHttpClient({
+      mapKey: key,
+      clock: fixedClock(0),
+      fetch: log.fetch,
+    })
+      .fetchArea(QUERY)
+      .catch((thrown: unknown) => thrown);
+
+    expect((error as Error).message).toContain(before.trim());
+    expect((error as Error).message).not.toContain(key.slice(0, 2));
   });
 
   it('redacts the key from a transport error, which quotes the URL it failed on', async () => {

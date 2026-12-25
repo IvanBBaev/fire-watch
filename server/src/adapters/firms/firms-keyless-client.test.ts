@@ -61,6 +61,25 @@ function csvResponse(body: string, etag = '"abc"'): Response {
   });
 }
 
+/** Sends `first`, then a chunk of `size` bytes, and records whether the reader gave up. */
+function oversizedBody(first: string, size: number) {
+  const seen = { pulls: 0, cancelled: false };
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        if (++seen.pulls === 1) controller.enqueue(new TextEncoder().encode(first));
+        else if (seen.pulls === 2) controller.enqueue(new Uint8Array(size));
+        else controller.close();
+      },
+      cancel() {
+        seen.cancelled = true;
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  return { stream, seen };
+}
+
 function dataLines(csv: string): string[] {
   return csv
     .split('\n')
@@ -202,6 +221,41 @@ describe('createFirmsKeylessClient', () => {
     const second = await client.fetchArea(QUERY);
 
     expect(dataLines(second.csv)).toHaveLength(0);
+  });
+
+  it('stops reading an oversized file and keeps the cached one', async () => {
+    const { stream, seen } = oversizedBody('latitude,', SAMPLE.length);
+    const stub = stubFetch([
+      // Exactly the limit, so this also proves that the limit itself is accepted.
+      () => csvResponse(SAMPLE, '"one"'),
+      () => new Response(stream, { headers: { etag: '"two"' } }),
+      () => new Response(null, { status: 304 }),
+    ]);
+    const client = createFirmsKeylessClient({
+      clock: { now: () => EVENING },
+      fetch: stub.fetch,
+      maxCsvBytes: SAMPLE.length,
+    });
+
+    await client.fetchArea(QUERY);
+    const error = await client.fetchArea(QUERY).catch((caught: unknown) => caught);
+    const third = await client.fetchArea(QUERY);
+
+    expect(error).toBeInstanceOf(FirmsHttpError);
+    expect((error as FirmsHttpError).status).toBe(200);
+    expect((error as Error).message).toContain('byte limit');
+    expect(seen).toEqual({ pulls: 2, cancelled: true });
+    expect(stub.calls[2]?.headers['if-none-match']).toBe('"one"');
+    expect(dataLines(third.csv)).toHaveLength(7);
+  });
+
+  it('stops reading an oversized error body', async () => {
+    const { stream, seen } = oversizedBody('notice ', 2048);
+    const stub = stubFetch([() => new Response(stream, { status: 503 })]);
+    const client = createFirmsKeylessClient({ clock: { now: () => EVENING }, fetch: stub.fetch });
+
+    await expect(client.fetchArea(QUERY)).rejects.toThrow(/503 .*notice/);
+    expect(seen).toEqual({ pulls: 2, cancelled: true });
   });
 
   it('refuses a backfill query instead of answering with the wrong days', async () => {

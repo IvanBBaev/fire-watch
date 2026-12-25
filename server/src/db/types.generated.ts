@@ -545,6 +545,16 @@ export interface NrtLagHistograms {
   total: number;
 }
 
+export interface OperatorOutbox {
+  attempts: Generated<number>;
+  created_at: Timestamp;
+  id: Generated<Int8>;
+  kind: string;
+  last_error: string | null;
+  next_attempt_at: Timestamp;
+  provider_ack_at: Timestamp | null;
+}
+
 export interface QaWeeklyReports {
   generated_at: Timestamp;
   iso_week: string;
@@ -593,6 +603,8 @@ export interface StaffAuditLog {
 }
 
 export interface StaffMembers {
+  admitted_at: Timestamp;
+  admitted_by: string | null;
   created_at: Timestamp;
   disabled_at: Timestamp | null;
   display_name: string;
@@ -744,6 +756,7 @@ export interface DB {
   lifecycle_log_origin: LifecycleLogOrigin;
   meta_alert_states: MetaAlertStates;
   nrt_lag_histograms: NrtLagHistograms;
+  operator_outbox: OperatorOutbox;
   qa_weekly_reports: QaWeeklyReports;
   source_status: SourceStatus;
   sources: Sources;

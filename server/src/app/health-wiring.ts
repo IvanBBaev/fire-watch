@@ -91,6 +91,8 @@ import {
   type TransportReading,
 } from '../core/observability/metric-catalog.js';
 import { createFwiForecastService } from '../core/effis/fwi-point.js';
+import { createGibsTileClient } from '../adapters/imagery/gibs-tile-client.js';
+import { createGibsTileService } from '../core/imagery/gibs-tile.js';
 import type { FreshnessObservation } from '../core/health/freshness.js';
 import { createImageryMeter, type ImageryMeter } from '../core/imagery/imagery-meter.js';
 import type { FreshnessReader } from '../core/ports/freshness-reader.js';
@@ -309,7 +311,12 @@ export function wireHealthServer(
     clock: systemClock,
     expected,
     disabled,
-    ...(config.apiClientIpHeader !== undefined ? { clientIpHeader: config.apiClientIpHeader } : {}),
+    ...(config.apiClientIpHeader !== undefined
+      ? {
+          clientIpHeader: config.apiClientIpHeader,
+          clientIpTrustedPeers: config.apiClientIpTrustedPeers,
+        }
+      : {}),
     snapshot: {
       reader: createPgSnapshotReader(snapshotPool),
       clock: systemClock,
@@ -371,6 +378,7 @@ export function wireHealthServer(
         return {
           transport: demotion.transport(),
           poll_interval_ms: config.clientPollIntervalMs,
+          launch_tools: config.launchTools,
           static_snapshot_url: config.staticSnapshotUrl,
           ...(block === undefined ? {} : { imagery: block }),
         };
@@ -412,6 +420,12 @@ export function wireHealthServer(
     ...(config.stateDir === null
       ? {}
       : { cemsOverlay: { stateDir: config.stateDir, clock: systemClock, onProblem } }),
+    // R5-SEC-8: holds no state and asks NASA only when a reader opens a comparison.
+    gibs: {
+      service: createGibsTileService({ client: createGibsTileClient(), clock: systemClock }),
+      clock: systemClock,
+      onProblem,
+    },
   });
 
   // I1–I4, I6: registered only with FIRE_WATCH_AUTH_ENABLED and a complete mailer; the

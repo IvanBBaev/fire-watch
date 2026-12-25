@@ -258,7 +258,8 @@ export const ERASURE_OUT_OF_SCOPE: readonly { readonly table: string; readonly r
     })),
     {
       table: 'staff_audit_log',
-      reason: 'staff actions; kept 24 months (05 §5.4.3) and removed by purge_staff_audit_log',
+      reason:
+        'staff actions; the address is nulled after 90 days and the row purged after 24 months (purge-plan.ts)',
     },
     {
       table: 'incident_log_version_contributors',

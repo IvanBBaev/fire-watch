@@ -12,6 +12,8 @@
  * database they mean.
  */
 
+import type { LaunchTool } from '@fire-watch/contracts';
+
 import { EFFIS_BASE_URL, GWIS_BASE_URL } from '../adapters/effis/effis-http-client.js';
 import { FIRMS_KEYLESS_BASE_URL } from '../adapters/firms/firms-keyless-client.js';
 import { ECMWF_BASE_URL } from '../adapters/weather/ecmwf-http-client.js';
@@ -20,9 +22,11 @@ import { type Environment, ConfigError, readFlag, readHttpBaseUrl } from './conf
 import {
   type AuthConfig,
   type AlertChannelsConfig,
+  type OperatorAlertsConfig,
   readSesFeedbackTopicArn,
   readSelfAddresses,
   readAlertChannels,
+  readOperatorAlerts,
   readAuth,
 } from './alert-channel-config.js';
 import {
@@ -39,12 +43,14 @@ import {
   readImageryHandles,
   readImageryCeiling,
   readClientPollInterval,
+  readLaunchTools,
   readStaticSnapshotUrl,
   readStateDir,
   readHost,
   readPort,
   readHeartbeatUrl,
   readClientIpHeader,
+  readClientIpTrustedPeers,
   readRole,
 } from './api-runtime-config.js';
 
@@ -124,6 +130,8 @@ export interface ServerConfig {
    * key the caller picks.
    */
   readonly apiClientIpHeader: string | undefined;
+  /** CIDR ranges of the peers that header is believed from; empty without a header. */
+  readonly apiClientIpTrustedPeers: readonly string[];
   /** Public addresses owned by this deployment, never webhook targets. */
   readonly webhookSelfAddresses?: readonly string[];
   /**
@@ -155,6 +163,8 @@ export interface ServerConfig {
    * to every subscriber, the bot token can post as the bot, the AWS key can spend.
    */
   readonly alertChannels: AlertChannelsConfig;
+  /** The operator's own bot and chat, for the delivery canary (J1). A secret, like the rest. */
+  readonly operatorAlerts?: OperatorAlertsConfig | null;
   /**
    * Whether the worker runs the alert dispatch job (H4). Off unless set to exactly `true`:
    * turning it on is the moment real messages start leaving, and a flag that defaults to
@@ -180,6 +190,12 @@ export interface ServerConfig {
    * verbatim, or `null` when there is none yet. Not a secret — every client is told it.
    */
   readonly staticSnapshotUrl: string | null;
+  /**
+   * Tools hidden at launch that every client should show (R5-UX-6), comma-separated in
+   * FIRE_WATCH_LAUNCH_TOOLS. Empty is the launch list; adding or removing one needs a
+   * restart of the API, not a web release.
+   */
+  readonly launchTools: readonly LaunchTool[];
   /**
    * The static hot-source mask the scorer's §3.6 override reads (TASKS F16,
    * `FIRE_WATCH_STATIC_SOURCES`), or `null` for the copy in the repo
@@ -314,6 +330,10 @@ export function loadConfig(env: Environment, applicationName = 'fire-watch'): Se
     apiHost: readHost(env['FIRE_WATCH_API_HOST']?.trim()),
     webhookSelfAddresses: readSelfAddresses(env['FIRE_WATCH_SELF_ADDRESSES']),
     apiClientIpHeader: readClientIpHeader(env['FIRE_WATCH_CLIENT_IP_HEADER']),
+    apiClientIpTrustedPeers: readClientIpTrustedPeers(
+      env['FIRE_WATCH_CLIENT_IP_TRUSTED_PEERS'],
+      readClientIpHeader(env['FIRE_WATCH_CLIENT_IP_HEADER']),
+    ),
     heartbeatPingBaseUrl: readHeartbeatUrl(env['FIRE_WATCH_HEARTBEAT_URL']?.trim()),
     stateDir: readStateDir(env['FIRE_WATCH_STATE_DIR']?.trim()),
     effisBaseUrl: readHttpBaseUrl(
@@ -332,6 +352,7 @@ export function loadConfig(env: Environment, applicationName = 'fire-watch'): Se
       ECMWF_BASE_URL,
     ),
     alertChannels: readAlertChannels(env),
+    operatorAlerts: readOperatorAlerts(env),
     alertDispatchEnabled: readFlag(
       env['FIRE_WATCH_ALERT_DISPATCH_ENABLED']?.trim(),
       'FIRE_WATCH_ALERT_DISPATCH_ENABLED',
@@ -340,6 +361,7 @@ export function loadConfig(env: Environment, applicationName = 'fire-watch'): Se
     sseEnabled: readFlag(env['FIRE_WATCH_SSE_ENABLED']?.trim(), 'FIRE_WATCH_SSE_ENABLED', true),
     clientPollIntervalMs: readClientPollInterval(env['FIRE_WATCH_CLIENT_POLL_INTERVAL_MS']?.trim()),
     staticSnapshotUrl: readStaticSnapshotUrl(env['FIRE_WATCH_STATIC_SNAPSHOT_URL']?.trim()),
+    launchTools: readLaunchTools(env['FIRE_WATCH_LAUNCH_TOOLS']),
     staticSourcesPath: env['FIRE_WATCH_STATIC_SOURCES']?.trim() || null,
     imagery: {
       handles: readImageryHandles(env),
@@ -372,6 +394,7 @@ export function describeConfig(config: ServerConfig): Record<string, string> {
     api_listen: `${config.apiHost}:${String(config.apiPort)}`,
     // The header *name* is configuration worth logging; the addresses it will carry are not.
     client_ip_header: config.apiClientIpHeader ?? '<not configured>',
+    client_ip_trusted_peers: config.apiClientIpTrustedPeers.join(',') || '<not configured>',
     // Whether, never which: the URL is the credential, so even its host is withheld.
     heartbeat: config.heartbeatPingBaseUrl === null ? '<not configured>' : '<configured>',
     // Not secrets — a path and two open endpoints — and exactly what "why is the map's
@@ -388,6 +411,7 @@ export function describeConfig(config: ServerConfig): Record<string, string> {
         ? '<not configured>'
         : `<configured, public key ${config.alertChannels.webPush.publicKey}>`,
     telegram_channel: config.alertChannels.telegram === null ? '<not configured>' : '<configured>',
+    operator_channel: config.operatorAlerts == null ? '<not configured>' : '<configured>',
     email_channel:
       config.alertChannels.email === null
         ? '<not configured>'
@@ -397,6 +421,7 @@ export function describeConfig(config: ServerConfig): Record<string, string> {
     sse_enabled: String(config.sseEnabled),
     client_poll_interval_ms: String(config.clientPollIntervalMs),
     static_snapshot_url: config.staticSnapshotUrl ?? '<not configured>',
+    launch_tools: config.launchTools.join(',') || '<none>',
     static_sources: config.staticSourcesPath ?? '<repo copy>',
     // Whether a key is set, never the key; the template is not secret (the key travels
     // separately) and is what "why are the imagery tiles broken" needs answered.

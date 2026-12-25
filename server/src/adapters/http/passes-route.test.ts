@@ -3,6 +3,7 @@
  * the real fs payload store (real sha256 sidecars) and the real refresh job.
  */
 
+import type { PassesDocument, SwathsDocument } from '@fire-watch/contracts';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -13,8 +14,6 @@ import {
   CELESTRAK_FETCHED_AT_MS,
   OMM_BY_NORAD,
 } from '../../core/passes/__fixtures__/celestrak-omm.js';
-import type { PassesDocument } from '../../core/passes/passes-document.js';
-import type { SwathsDocument } from '../../core/passes/swaths-document.js';
 import { runTleRefresh, tleElementsPath } from '../../core/passes/tle-refresh.js';
 import { VirtualClock } from '../../core/ports/clock.js';
 import type { TleClient } from '../../core/ports/tle-client.js';

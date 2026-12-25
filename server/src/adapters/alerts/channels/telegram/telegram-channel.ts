@@ -24,6 +24,12 @@
  *   | 400 other                               | permanent · `keep`   | our request; the chat is fine              |
  *   | 401, 404                                | transient            | *our* token — never prune anyone for it    |
  *   | 5xx, network                            | transient            | retried until D6's 6 h expiry              |
+ *   | 2xx without a readable `ok: true`       | transient            | see below                                  |
+ *
+ * A 2xx whose body is oversized, unreadable or not Telegram's JSON is not proof of a send: a
+ * proxy's page also answers 200. Retrying may repeat an alert, at most
+ * `delivery_params.retry.maxAttempts` times; not retrying may lose one, which is worse
+ * (founder-2026-12-24/operations.md, OPS-6).
  *
  * `prune` rather than `reprompt` for a dead chat: a blocked bot is the user saying no,
  * and "chat not found" means the id never was or is no longer theirs. Re-linking is a
@@ -51,6 +57,8 @@ export interface TelegramChannelOptions {
   readonly apiBaseUrl?: string;
   /** Pause applied on a 429 that carries no usable `retry_after`. */
   readonly defaultBackoffMs?: number;
+  /** Deliver without a sound: the operator canary, never a user alert. */
+  readonly silent?: boolean;
 }
 
 export const DEFAULT_TELEGRAM_TIMEOUT_MS = 10_000;
@@ -74,6 +82,7 @@ export function createTelegramChannel(options: TelegramChannelOptions): AlertCha
   const defaultBackoffMs = options.defaultBackoffMs ?? DEFAULT_TELEGRAM_BACKOFF_MS;
   const url = `${options.apiBaseUrl ?? TELEGRAM_API_BASE_URL}/bot${options.botToken}/sendMessage`;
   const redact = [options.botToken];
+  const silent = options.silent === true ? { disable_notification: true } : {};
 
   let pausedUntil: number | null = null;
 
@@ -120,7 +129,7 @@ export function createTelegramChannel(options: TelegramChannelOptions): AlertCha
         headers: { 'content-type': 'application/json' },
         // Plain text, no `parse_mode`: the copy is prose the D7 lint cleared, and a
         // Markdown parser would turn an underscore in a place name into a 400.
-        body: JSON.stringify({ chat_id: message.endpoint, text }),
+        body: JSON.stringify({ chat_id: message.endpoint, text, ...silent }),
         timeoutMs,
         redact,
       });

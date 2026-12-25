@@ -34,7 +34,7 @@ export interface MonitorCycleDeps {
   readonly intervalMs: number;
   /** The identity loop's cold-start window (clustering `activeWindowMs`). */
   readonly identityWindowMs: number;
-  /** `null` until an operator channel exists — see `core/ports/canary-probe.ts`. */
+  /** `null` while no operator channel is configured or dispatch is off. */
   readonly canary: CanaryProbe | null;
 }
 
@@ -80,7 +80,7 @@ export function createMonitorCycle(deps: MonitorCycleDeps): MonitorCycle {
     // Keep the completed trip so the next cycle retries only the injection.
     canaryState = outcome.state;
     if (outcome.reinject) {
-      canaryState = { ...outcome.state, inFlight: await probe.inject(now) };
+      canaryState = { ...outcome.state, inFlight: await probe.inject(now), lastInjectedAt: now };
     }
     return outcome.readingSeconds;
   }

@@ -40,6 +40,8 @@ describe.skipIf(!dockerAvailable())('pg-staff-store as fire_watch_app', () => {
       displayName: 'Lead',
       roles: ['admin', 'editor'],
       disabled: false,
+      admittedAt: AT,
+      admittedBy: created.staffId,
     });
     const again = await fixture.staff.createMember(
       { email: 'lead@example.org', displayName: 'Other', roles: [] },

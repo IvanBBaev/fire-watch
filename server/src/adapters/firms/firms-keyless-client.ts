@@ -47,7 +47,8 @@ import type {
   FirmsAreaQuery,
   FirmsAreaResponse,
 } from '../../core/ports/firms-client.js';
-import { FIRMS_TIMEOUT_MS, FirmsHttpError } from './firms-http-client.js';
+import { readBoundedText } from '../http/read-bounded-text.js';
+import { FIRMS_MAX_CSV_BYTES, FIRMS_TIMEOUT_MS, FirmsHttpError } from './firms-http-client.js';
 
 export const FIRMS_KEYLESS_BASE_URL = 'https://firms.modaps.eosdis.nasa.gov/data/active_fire';
 
@@ -68,11 +69,16 @@ const CONFIDENCE_LETTERS: Readonly<Record<string, string>> = {
 };
 const BODY_EXCERPT_CHARS = 200;
 
+/** Up to four UTF-8 bytes per character of the diagnostic excerpt. */
+const ERROR_BODY_MAX_BYTES = BODY_EXCERPT_CHARS * 4;
+
 export interface FirmsKeylessClientOptions {
   /** Stamps `available_at`, and anchors the day-range window. */
   readonly clock: Clock;
   readonly baseUrl?: string;
   readonly timeoutMs?: number;
+  /** Largest regional file accepted. Defaults to {@link FIRMS_MAX_CSV_BYTES}. */
+  readonly maxCsvBytes?: number;
   /** Injected so the test never opens a socket. */
   readonly fetch?: typeof globalThis.fetch;
 }
@@ -86,6 +92,7 @@ interface CachedFile {
 export function createFirmsKeylessClient(options: FirmsKeylessClientOptions): FirmsAreaClient {
   const baseUrl = (options.baseUrl ?? FIRMS_KEYLESS_BASE_URL).replace(/\/+$/, '');
   const timeoutMs = options.timeoutMs ?? FIRMS_TIMEOUT_MS;
+  const maxCsvBytes = options.maxCsvBytes ?? FIRMS_MAX_CSV_BYTES;
   const doFetch = options.fetch ?? globalThis.fetch;
   const cache = new Map<string, CachedFile>();
 
@@ -129,12 +136,18 @@ export function createFirmsKeylessClient(options: FirmsKeylessClientOptions): Fi
       return cached.body;
     }
 
-    let body: string;
+    let body: string | null;
     try {
-      body = await httpResponse.text();
+      body = await readBoundedText(httpResponse, maxCsvBytes);
     } catch (error) {
       throw new FirmsHttpError(
         `FIRMS keyless file body was unreadable for ${label}: ${describe(error)}`,
+        httpResponse.status,
+      );
+    }
+    if (body === null) {
+      throw new FirmsHttpError(
+        `FIRMS keyless file for ${label} is over the ${String(maxCsvBytes)}-byte limit`,
         httpResponse.status,
       );
     }
@@ -261,7 +274,7 @@ function describe(error: unknown): string {
 
 async function readBodySafely(httpResponse: Response): Promise<string> {
   try {
-    return await httpResponse.text();
+    return (await readBoundedText(httpResponse, ERROR_BODY_MAX_BYTES, 'excerpt')) ?? '';
   } catch {
     return '<unreadable body>';
   }

@@ -1,11 +1,15 @@
 import {
   CLIENT_POLL_INTERVAL_MAX_MS,
   CLIENT_POLL_INTERVAL_MIN_MS,
+  LAUNCH_TOOLS,
   type ClientImageryBlock,
+  type LaunchTool,
   isImageryApiKey,
   isImageryTileUrlTemplate,
+  isLaunchTool,
 } from '@fire-watch/contracts';
 import { isAbsolute } from 'node:path';
+import { trustedPeers } from '../adapters/http/client-key.js';
 import { assertPingBaseUrl } from '../adapters/monitoring/healthchecks-heartbeat.js';
 import { ARCGIS_FREE_TIER_TILES_PER_PERIOD } from '../core/imagery/imagery-meter.js';
 import { type Environment, ConfigError, readHttpBaseUrl } from './config-values.js';
@@ -72,6 +76,20 @@ export function readClientPollInterval(raw: string | undefined): number {
     );
   }
   return ms;
+}
+
+/** A misspelt tool refuses to start: silently hiding it would look like a broken switch. */
+export function readLaunchTools(raw: string | undefined): readonly LaunchTool[] {
+  const tokens = (raw ?? '')
+    .split(',')
+    .map((token) => token.trim())
+    .filter((token) => token !== '');
+  return [...new Set(tokens)].map((token) => {
+    if (isLaunchTool(token)) return token;
+    throw new ConfigError(
+      `FIRE_WATCH_LAUNCH_TOOLS: unknown tool "${token}"; known: ${LAUNCH_TOOLS.join(', ')}`,
+    );
+  });
 }
 
 /**
@@ -164,6 +182,37 @@ export function readClientIpHeader(raw: string | undefined): string | undefined 
     );
   }
   return header;
+}
+
+/**
+ * The peers allowed to name the client: a comma-separated list of CIDR ranges. Required with
+ * the header, because a header believed from anyone is a rate-limit key anyone can pick, and
+ * refused without it, because a list that guards nothing reads as protection.
+ */
+export function readClientIpTrustedPeers(
+  raw: string | undefined,
+  header: string | undefined,
+): readonly string[] {
+  const name = 'FIRE_WATCH_CLIENT_IP_TRUSTED_PEERS';
+  const ranges = (raw ?? '')
+    .split(',')
+    .map((range) => range.trim())
+    .filter((range) => range !== '');
+  if (header === undefined) {
+    if (ranges.length > 0) throw new ConfigError(`${name} needs FIRE_WATCH_CLIENT_IP_HEADER`);
+    return [];
+  }
+  if (ranges.length === 0) {
+    throw new ConfigError(
+      `FIRE_WATCH_CLIENT_IP_HEADER needs ${name}: the CIDR ranges of the proxy that sets it`,
+    );
+  }
+  try {
+    trustedPeers(ranges);
+  } catch (error) {
+    throw new ConfigError(`${name}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  return ranges;
 }
 
 /**

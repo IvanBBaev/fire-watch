@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import { ConfigError } from './config.js';
-import { describeZonesConfig, loadZonesConfig } from './zones-config.js';
+import { assertZonesRecoverable, describeZonesConfig, loadZonesConfig } from './zones-config.js';
 
 const KEY = randomBytes(32).toString('base64');
 const OLD = randomBytes(32).toString('base64');
@@ -97,5 +97,27 @@ describe('describeZonesConfig', () => {
     const described = JSON.stringify(describeZonesConfig(keyring));
     expect(described).toBe('{"zone_key_active":"k2026b","zone_keys_retired":["k2026a"]}');
     expect(describeZonesConfig(null)).toEqual({ zone_keys: 'unset' });
+  });
+});
+
+describe('assertZonesRecoverable', () => {
+  const zones = { FIRE_WATCH_ZONE_KEY_ID: 'k1', FIRE_WATCH_ZONE_KEY: KEY };
+  const check = (env: Record<string, string>) => () => {
+    assertZonesRecoverable(env, loadZonesConfig(env));
+  };
+
+  it.each([undefined, 'off', ''])('refuses production zones with WAL archiving %j', (wal) => {
+    const env = { ...zones, FIRE_WATCH_ENVIRONMENT: 'production' };
+    expect(check(wal === undefined ? env : { ...env, FIRE_WATCH_WAL_ARCHIVE: wal })).toThrow(
+      /FIRE_WATCH_WAL_ARCHIVE=on/,
+    );
+  });
+
+  it('accepts archived zones, production without zones, and other environments', () => {
+    expect(
+      check({ ...zones, FIRE_WATCH_ENVIRONMENT: 'production', FIRE_WATCH_WAL_ARCHIVE: 'on' }),
+    ).not.toThrow();
+    expect(check({ FIRE_WATCH_ENVIRONMENT: 'production' })).not.toThrow();
+    expect(check(zones)).not.toThrow();
   });
 });

@@ -34,6 +34,13 @@
  * was written". The row never pages (context only).
  */
 
+import type {
+  MeteoalarmCountryState,
+  MeteoalarmWarning,
+  WarningKind,
+  WarningLevel,
+} from '@fire-watch/contracts';
+
 import { canonicalJson } from '../determinism/canonical-json.js';
 import { isoFromEpochMs, epochMsFromIso, type Clock, type EpochMs } from '../ports/clock.js';
 import type { FeedStatusStore } from '../ports/feed-status-store.js';
@@ -44,9 +51,7 @@ import {
   METEOALARM_CURRENT_PATH,
   METEOALARM_SCHEMA_VERSION,
   compareWarnings,
-  type MeteoalarmCountryState,
   type MeteoalarmDocument,
-  type MeteoalarmWarning,
 } from './meteoalarm-document.js';
 import {
   METEOALARM_COUNTRIES,
@@ -58,8 +63,6 @@ import {
   type AtomEntry,
   type CapClassification,
   type MeteoalarmCountry,
-  type WarningKind,
-  type WarningLevel,
 } from './meteoalarm-feed.js';
 
 export const METEOALARM_REFRESH_INTERVAL_MS = 15 * 60_000;

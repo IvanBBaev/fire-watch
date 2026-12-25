@@ -23,6 +23,8 @@ const retentionsArb = fc.record({
   alert_decision_log: retentionArb,
   alert_digest_log: retentionArb,
   webhook_deliveries: retentionArb,
+  staff_audit_ips: retentionArb,
+  staff_audit_log: retentionArb,
 }) as fc.Arbitrary<PurgeRetention>;
 const atArb = fc.integer({ min: 0, max: 3 * 365 }).map((days) => START + days * DAY_MS);
 
@@ -65,6 +67,8 @@ describe('planPurge, for any retention', () => {
             alert_decision_log: null,
             alert_digest_log: null,
             webhook_deliveries: null,
+            staff_audit_ips: null,
+            staff_audit_log: null,
             [target]: days,
           } as PurgeRetention;
           const belowFloor = days < 0 || days * DAY_MS < PURGE_TARGET_SPECS[target].floorMs;

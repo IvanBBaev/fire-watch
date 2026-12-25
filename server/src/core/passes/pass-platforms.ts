@@ -18,13 +18,16 @@
  * number this file adds is that divisor, and a test pins it against the table's own prose.
  */
 
-import { SOURCE_REGISTRY, type SourceId } from '@fire-watch/contracts';
+import {
+  SOURCE_REGISTRY,
+  type PassInstrument,
+  type PassPlatformId,
+  type SourceId,
+} from '@fire-watch/contracts';
 
 import { PASS_TABLE } from '../lifecycle/static-pass-predictor.js';
 
-export type PassPlatformId = 'snpp' | 'noaa20' | 'noaa21' | 's3a' | 's3b';
-
-export type PassInstrument = 'viirs' | 'slstr';
+export type { PassInstrument, PassPlatformId };
 
 export interface PassPlatform {
   readonly id: PassPlatformId;

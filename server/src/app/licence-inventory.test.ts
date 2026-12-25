@@ -17,7 +17,7 @@ const records: Record<
     sources: ['firms:viirs:snpp', 'firms:viirs:noaa20', 'firms:viirs:noaa21', 'firms:modis'],
     adapters: ['firms', 'backfill'],
   },
-  'nasa-gibs': { credits: ['gibs', 'gibs-short'] },
+  'nasa-gibs': { credits: ['gibs', 'gibs-short'], adapters: ['imagery'] },
   'eumetsat-lsa-saf': {
     credits: ['eumetsat-meteosat', 'lsa-saf-short', 'lsa-saf-long'],
     sources: ['lsasaf:seviri:frp-pixel', 'lsasaf:fci:frp-pixel'],

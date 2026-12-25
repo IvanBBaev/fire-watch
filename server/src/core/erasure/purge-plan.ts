@@ -2,13 +2,18 @@
  * The retention purge planner (TASKS I4): which rows past their retention the purge job
  * deletes this run, and which targets are not armed.
  *
- * **Six retentions are armed; the ledger's stays null, on purpose.** Founder decision
+ * **Every retention is armed except the ledger's, on purpose.** Founder decision
  * 2026-10-30 (`docs/decisions/founder-2026-10-30/thresholds-ops.md`, I4) set the six
  * operational retentions by data minimisation: each row is kept as long as an operational
  * question can still need it, and no longer. They are provisional, sit at or above their
  * floors, and move only by PR. The erasure ledger's lifetime is an accountability question
  * for the founder and counsel, so it stays null — reported `armed: false`, deleting
  * nothing — until counsel answers. The planner holds every armed value to its floor.
+ *
+ * **The staff trail has two clocks** (decided 2026-12-24,
+ * `docs/decisions/founder-2026-12-24/security.md`): `staff_audit_ips` nulls the address and
+ * keeps the row, `staff_audit_log` deletes the row at the 24 months of 05 §5.4.3. For the
+ * first, "deleted" in a report counts addresses, not rows.
  *
  * **`alert_digest_log` (migration 018) is purged only around its watermark.** Its newest
  * spent window per account *is* the digest watermark, so a plain age cutoff would reset it
@@ -40,6 +45,8 @@ export const PURGE_TARGETS = [
   'alert_decision_log',
   'alert_digest_log',
   'webhook_deliveries',
+  'staff_audit_ips',
+  'staff_audit_log',
 ] as const;
 
 export type PurgeTarget = (typeof PURGE_TARGETS)[number];
@@ -69,6 +76,11 @@ export const PURGE_RETENTION: PurgeRetention = {
   // `webhook_params_v1.deliveryLogRetentionDays` (30 days, TASKS V2-G2): the owner's
   // debugging aid, long after the retry schedule has given up.
   webhook_deliveries: WEBHOOK_PARAMS.values.deliveryLogRetentionDays,
+  // 90 days (review 28 E-4): long enough to investigate a stolen staff session, after which
+  // the actor and the action still say who did what.
+  staff_audit_ips: 90,
+  // 24 months (05 §5.4.3's register), as whole days including a leap day.
+  staff_audit_log: 731,
 };
 
 export interface PurgeTargetSpec {
@@ -117,6 +129,16 @@ export const PURGE_TARGET_SPECS: Readonly<Record<PurgeTarget, PurgeTargetSpec>> 
     floorMs: DELIVERY_PARAMS.values.queueExpirySeconds * 1000,
     floorReason:
       'the newest attempt of a delivery is its retry schedule until the outbox row expires',
+  },
+  staff_audit_ips: {
+    anchor: 'at',
+    floorMs: 30 * DAY_MS,
+    floorReason: 'migration 063 refuses to blank an address less than 30 days old',
+  },
+  staff_audit_log: {
+    anchor: 'at',
+    floorMs: 90 * DAY_MS,
+    floorReason: 'a row must outlive the address it carries',
   },
 };
 
@@ -176,13 +198,28 @@ export interface PurgeReport {
 }
 
 export interface PurgeExecutor {
-  /** Deletes up to `limit` rows of `target` anchored before `cutoffIso`; resolves the count. */
+  /** Deletes (for `staff_audit_ips`, redacts) up to `limit` rows of `target` anchored before `cutoffIso`; resolves the count. */
   purge(target: PurgeTarget, cutoffIso: string, limit: number): Promise<number>;
 }
 
 export const PURGE_ROW_LIMIT = 1_000;
 
-/** Runs a plan against an executor, target by target, and reports every target. */
+/** Thrown after every other target has run, so one broken target cannot hold up the rest. */
+export class PurgeRunError extends Error {
+  constructor(failures: readonly { readonly target: PurgeTarget; readonly error: unknown }[]) {
+    const detail = failures.map(
+      ({ target, error }) => `${target}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    super(`purge failed for ${detail.join('; ')}`, { cause: failures[0]?.error });
+    this.name = 'PurgeRunError';
+  }
+}
+
+/**
+ * Runs a plan against an executor, target by target, and reports every target. A target
+ * that fails does not stop the ones after it; the run then rejects with
+ * {@link PurgeRunError}.
+ */
 export async function runPurge(
   at: EpochMs,
   executor: PurgeExecutor,
@@ -191,13 +228,24 @@ export async function runPurge(
 ): Promise<PurgeReport> {
   const steps = planPurge(at, retention);
   const targets = {} as Record<PurgeTarget, PurgeStepReport>;
+  const failures: { target: PurgeTarget; error: unknown }[] = [];
   for (const step of steps) {
     if (!step.armed) {
       targets[step.target] = { armed: false };
       continue;
     }
-    const deleted = await executor.purge(step.target, step.cutoffIso, limit);
-    targets[step.target] = { armed: true, cutoff: step.cutoffIso, deleted, more: deleted >= limit };
+    try {
+      const deleted = await executor.purge(step.target, step.cutoffIso, limit);
+      targets[step.target] = {
+        armed: true,
+        cutoff: step.cutoffIso,
+        deleted,
+        more: deleted >= limit,
+      };
+    } catch (error) {
+      failures.push({ target: step.target, error });
+    }
   }
+  if (failures.length > 0) throw new PurgeRunError(failures);
   return { at: isoFromEpochMs(at), targets };
 }

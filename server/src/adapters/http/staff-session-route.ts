@@ -50,6 +50,7 @@ import {
 } from '../../core/staff/staff-session.js';
 import { STAFF_SESSION_POLICY } from '../../core/staff/staff-session-policy.js';
 import { INVALID_BODY, refuseForeignOrigin, stringMember } from './auth-route.js';
+import { clientAddress } from './client-key.js';
 import {
   createProblemHandler,
   ProblemError,
@@ -169,6 +170,8 @@ export interface StaffSessionRouteDeps extends StaffSessionDeps {
   readonly allowedOrigins: readonly string[];
   readonly clock: Clock;
   readonly onProblem?: ProblemObserver | undefined;
+  /** The edge-owned client-IP header; see `HealthServerDeps.clientIpHeader`. */
+  readonly clientIpHeader?: string | undefined;
 }
 
 /** The longest base64url member accepted: a 4 KiB attestation object, encoded. */
@@ -211,7 +214,12 @@ export function registerStaffSessionRoutes(
       if (found.kind !== 'authenticated') throw signedOut(reply, deps.cookie);
       // Max-Age follows the slid row, as on the public cookie.
       setCookie(reply, deps.cookie.set(token, found.session.idleExpiresAt, at));
-      return { session: found.session, state: found.state, at, ip: request.ip };
+      return {
+        session: found.session,
+        state: found.state,
+        at,
+        ip: clientAddress(request, deps.clientIpHeader),
+      };
     };
 
     scope.get(STAFF_SESSION_PATH, async (request, reply) => {
@@ -301,7 +309,10 @@ export function registerStaffSessionRoutes(
       if (token !== undefined) {
         const found = await authenticateStaffSession(deps, token, at);
         if (found.kind === 'authenticated') {
-          await signOutStaff(deps, found.session.id, { at, ip: request.ip });
+          await signOutStaff(deps, found.session.id, {
+            at,
+            ip: clientAddress(request, deps.clientIpHeader),
+          });
         }
       }
       setCookie(reply, deps.cookie.clear());

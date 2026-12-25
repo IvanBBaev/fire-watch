@@ -102,6 +102,31 @@ describe('createR2ObjectStore.put', () => {
     );
   });
 
+  it('reads only the start of an oversized error body', async () => {
+    let cancelled = false;
+    let pulls = 0;
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          pulls += 1;
+          if (pulls === 1) {
+            controller.enqueue(new TextEncoder().encode('<Error><Code>SlowDown</Code>'));
+          } else if (pulls === 2) controller.enqueue(new Uint8Array(4096));
+          else controller.close();
+        },
+        cancel() {
+          cancelled = true;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const fake = fakeFetch(() => new Response(stream, { status: 503 }));
+    await expect(store(fake.fetch).put(OBJECT)).rejects.toThrow(
+      /^R2 PUT snapshot.json failed: HTTP 503 SlowDown$/,
+    );
+    expect({ cancelled, pulls }).toEqual({ cancelled: true, pulls: 2 });
+  });
+
   it('wraps a network failure without leaking the request', async () => {
     const failing = (() => Promise.reject(new TypeError('fetch failed'))) as typeof fetch;
     await expect(store(failing).put(OBJECT)).rejects.toThrow(

@@ -1,3 +1,4 @@
+import type { MeteoalarmWarning } from '@fire-watch/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { epochMsFromIso } from '../ports/clock.js';
@@ -7,7 +8,6 @@ import {
   parseMeteoalarmDocument,
   selectActiveWarnings,
   type MeteoalarmDocument,
-  type MeteoalarmWarning,
 } from './meteoalarm-document.js';
 
 function warning(overrides: Partial<MeteoalarmWarning>): MeteoalarmWarning {

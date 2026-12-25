@@ -22,12 +22,12 @@
 
 import { createHash } from 'node:crypto';
 
+import { HISTORY_SCHEMA_VERSION } from '@fire-watch/contracts';
 import type { FastifyInstance } from 'fastify';
 
 import {
   buildHistoryDocument,
   DEFAULT_MAX_HISTORY_DETECTIONS,
-  HISTORY_SCHEMA_VERSION,
   historyWindow,
   parseHistoryQuery,
 } from '../../core/history/history-frame.js';

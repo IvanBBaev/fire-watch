@@ -1,14 +1,9 @@
+import { SNAPSHOT_SCHEMA_VERSION } from '@fire-watch/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { epochMsFromIso } from '../ports/clock.js';
 import type { ActiveEventRow, ActiveSetRead } from '../ports/snapshot-reader.js';
-import {
-  PRODUCT_NAME,
-  SNAPSHOT_SCHEMA_VERSION,
-  attributionFor,
-  buildSnapshot,
-  snapshotEtag,
-} from './snapshot-builder.js';
+import { PRODUCT_NAME, attributionFor, buildSnapshot, snapshotEtag } from './snapshot-builder.js';
 
 const GENERATED_AT = epochMsFromIso('2026-07-14T10:15:00Z');
 

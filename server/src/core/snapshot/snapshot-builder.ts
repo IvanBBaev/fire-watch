@@ -15,8 +15,14 @@
  * schema change can never validate against a cached representation of the old one.
  */
 
-import type { Credit, LifecycleState, ScoreBucket } from '@fire-watch/contracts';
-import { creditSource, creditsFor, renderCredit, scoreBucket } from '@fire-watch/contracts';
+import type { Credit, LifecycleState, ScoreBucket, WireAttribution } from '@fire-watch/contracts';
+import {
+  SNAPSHOT_SCHEMA_VERSION,
+  creditSource,
+  creditsFor,
+  renderCredit,
+  scoreBucket,
+} from '@fire-watch/contracts';
 
 import { isoFromEpochMs, type EpochMs } from '../ports/clock.js';
 import type {
@@ -24,27 +30,6 @@ import type {
   ActiveSetRead,
   SourceObservationRow,
 } from '../ports/snapshot-reader.js';
-
-/**
- * Bumped only with a change the web parser would reject; folded into every ETag.
- *
- * History: 1 — first wire shape (E1). 2 — `properties.uuid` removed (2026-09-26): it was a
- * byte-for-byte duplicate of the public id, kept only because the web store keyed on it.
- * A v1 parser requires `uuid`, so a v1 bundle would reject a v2 body; the bump moves the
- * ETag so no cache can validate a v1 representation against a v2 client or vice versa.
- *
- * Not bumped for `properties.source_ids` (2026-09-30, Track F): the member is additive and
- * every v2 parser ignores properties it does not read, so no deployed bundle rejects the
- * new body. The one cost is a cache still holding a pre-`source_ids` body under the same
- * `"v2-<max_seq>"` tag — it revalidates until the next `seq` moves, and meanwhile the web
- * counts those events as "sources not reported", which is the fail-open it was built for.
- * A bump would have bought nothing but a cold cache on every tier.
- *
- * Not bumped for `properties.static_source_verdict` (2026-10-02, TASKS F16) either, for
- * the same reason (ADR-003 A1.3): additive, and an older body without it reads as "not
- * reported", which leaves the client on its own bundled-mask caveat.
- */
-export const SNAPSHOT_SCHEMA_VERSION = 2;
 
 /** The product name the licence strings' `[Product]` placeholder resolves to. */
 export const PRODUCT_NAME = 'Fire Watch';
@@ -119,17 +104,11 @@ export interface SnapshotSource {
   readonly last_observed_at: string | null;
 }
 
-/** One verbatim licence string the payload's data is owed to (A1.3, credits registry). */
-export interface SnapshotAttribution {
-  readonly id: string;
-  readonly source: string;
-  readonly text: string;
-  readonly href?: string;
-}
+export type SnapshotAttribution = WireAttribution;
 
 export interface SnapshotDocument {
   readonly type: 'FeatureCollection';
-  readonly schema_version: number;
+  readonly schema_version: typeof SNAPSHOT_SCHEMA_VERSION;
   readonly generated_at: string;
   /** The global seq high-water mark the ETag is derived from (A1.4). */
   readonly max_seq: number;

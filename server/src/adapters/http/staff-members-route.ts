@@ -36,6 +36,7 @@ import {
   type StaffRequestContext,
 } from '../../core/staff/staff-session.js';
 import { INVALID_BODY, refuseForeignOrigin } from './auth-route.js';
+import { clientAddress } from './client-key.js';
 import {
   createProblemHandler,
   ProblemError,
@@ -116,6 +117,8 @@ export interface StaffMembersRouteDeps {
   readonly allowedOrigins: readonly string[];
   readonly clock: Clock;
   readonly onProblem?: ProblemObserver | undefined;
+  /** The edge-owned client-IP header; see `HealthServerDeps.clientIpHeader`. */
+  readonly clientIpHeader?: string | undefined;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -226,12 +229,12 @@ export function registerStaffMembersRoutes(
 
 async function requireStaff(
   request: FastifyRequest,
-  deps: Pick<StaffMembersRouteDeps, 'authenticate' | 'clock'>,
+  deps: Pick<StaffMembersRouteDeps, 'authenticate' | 'clock' | 'clientIpHeader'>,
 ): Promise<{ readonly actor: StaffPrincipal; readonly context: StaffRequestContext }> {
   const at = deps.clock.now();
   const actor = await deps.authenticate(request.headers.cookie, at);
   if (actor === null) throw new ProblemError(STAFF_NOT_SIGNED_IN);
-  return { actor, context: { at, ip: request.ip } };
+  return { actor, context: { at, ip: clientAddress(request, deps.clientIpHeader) } };
 }
 
 /** Member ids are uuids (026); anything else names nobody. */

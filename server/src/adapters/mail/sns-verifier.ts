@@ -51,6 +51,7 @@
 import { createVerify, X509Certificate } from 'node:crypto';
 
 import type { EpochMs } from '../../core/ports/clock.js';
+import { readBoundedText } from '../http/read-bounded-text.js';
 
 /**
  * The certificate and confirmation fetches. Declared here rather than taken from the
@@ -130,19 +131,22 @@ export function createSnsVerifier(options: SnsVerifierOptions): SnsVerifier {
   async function certificate(url: string): Promise<X509Certificate | null> {
     const cached = certs.get(url);
     if (cached !== undefined) return cached;
-    let pem: string;
+    let pem: string | null;
     try {
       const response = await options.fetch(url, {
         method: 'GET',
         redirect: 'error',
         signal: AbortSignal.timeout(timeoutMs),
       });
-      if (!response.ok) return null;
-      pem = await response.text();
+      if (!response.ok) {
+        await response.body?.cancel();
+        return null;
+      }
+      pem = await readBoundedText(response, MAX_CERT_BYTES);
     } catch {
       return null;
     }
-    if (pem.length > MAX_CERT_BYTES) return null;
+    if (pem === null) return null;
     let cert: X509Certificate;
     try {
       cert = new X509Certificate(pem);

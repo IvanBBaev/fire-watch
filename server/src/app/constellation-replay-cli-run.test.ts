@@ -222,6 +222,7 @@ describe('constellation replay CLI — end-to-end synthetic replay', () => {
     const markdown = await readFile(join(outDir, CONSTELLATION_REPORT_MD), 'utf8');
     expect(markdown).toContain('PASS_UNPROVEN');
     expect(markdown).toContain('S-NPP anticipated end of life');
+    expect(markdown).toContain('NOAA-20 stands in for NOAA-21');
     expect(markdown).toContain('source:firms:viirs:noaa20|pooled');
     expect(markdown).not.toContain('source:firms:viirs:snpp');
 

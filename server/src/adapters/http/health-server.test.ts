@@ -416,6 +416,29 @@ describe('the rate limit', () => {
     expect(first.statusCode).toBe(200);
     expect(second.statusCode).toBe(429);
   });
+
+  it('ignores the header from a peer that is not the edge (R5-SEC-7)', async () => {
+    const app = server({
+      rateLimit: { limit: 1, windowMs: 60_000 },
+      clientIpHeader: 'cf-connecting-ip',
+      clientIpTrustedPeers: ['172.16.0.0/12'],
+    });
+    const from = (remoteAddress: string, client: string) =>
+      app.inject({
+        method: 'GET',
+        url: '/readyz',
+        remoteAddress,
+        headers: { 'cf-connecting-ip': client },
+      });
+
+    // Around the edge: a new header value per request buys nothing.
+    expect((await from('198.51.100.9', '203.0.113.1')).statusCode).toBe(200);
+    expect((await from('198.51.100.9', '203.0.113.2')).statusCode).toBe(429);
+    // Through the proxy, IPv4-mapped as a dual-stack listener reports it.
+    expect((await from('::ffff:172.18.0.3', '203.0.113.1')).statusCode).toBe(200);
+    expect((await from('172.18.0.3', '203.0.113.2')).statusCode).toBe(200);
+    expect((await from('172.18.0.3', '203.0.113.2')).statusCode).toBe(429);
+  });
 });
 
 describe('the in-flight cap', () => {

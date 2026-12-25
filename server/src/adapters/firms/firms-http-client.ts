@@ -23,6 +23,7 @@ import type {
   FirmsAvailabilityQuery,
   FirmsAvailabilityResponse,
 } from '../../core/ports/firms-client.js';
+import { readBoundedText } from '../http/read-bounded-text.js';
 
 export const FIRMS_BASE_URL = 'https://firms.modaps.eosdis.nasa.gov/api/area/csv';
 
@@ -33,8 +34,23 @@ export const FIRMS_AVAILABILITY_BASE_URL =
 /** Long enough for a slow day at NASA, short enough that a cycle cannot pile up. */
 export const FIRMS_TIMEOUT_MS = 60_000;
 
+/**
+ * The most one detection CSV may weigh, in either mode. A row is about 90 bytes, so this
+ * is some 700,000 rows: more than the ~600,000 estimated for Bulgaria plus the 100 km
+ * buffer over a whole extreme year on every VIIRS sensor (reviews/03-geodata §5.7), where
+ * the largest request here is ten days of one sensor. For scale, the file of one sensor
+ * for the entire world was 5 MB for "24h" and 32 MB for seven days on 2026-12-23.
+ */
+export const FIRMS_MAX_CSV_BYTES = 64 * 1024 * 1024;
+
+/** One short row per product; this only has to stop a body that is something else. */
+export const FIRMS_MAX_AVAILABILITY_BYTES = 1024 * 1024;
+
 /** How much of an unexpected body an error carries, in characters. */
 const BODY_EXCERPT_CHARS = 200;
+
+/** Up to four UTF-8 bytes per character of the diagnostic excerpt. */
+const ERROR_BODY_MAX_BYTES = BODY_EXCERPT_CHARS * 4;
 
 export interface FirmsHttpClientOptions {
   readonly mapKey: string;
@@ -49,6 +65,8 @@ export interface FirmsHttpClientOptions {
    */
   readonly availabilityBaseUrl?: string;
   readonly timeoutMs?: number;
+  /** Largest area CSV accepted. Defaults to {@link FIRMS_MAX_CSV_BYTES}. */
+  readonly maxCsvBytes?: number;
   /** Injected so the test never opens a socket. */
   readonly fetch?: typeof globalThis.fetch;
 }
@@ -71,6 +89,7 @@ export function createFirmsHttpClient(options: FirmsHttpClientOptions): FirmsAre
     '',
   );
   const timeoutMs = options.timeoutMs ?? FIRMS_TIMEOUT_MS;
+  const maxCsvBytes = options.maxCsvBytes ?? FIRMS_MAX_CSV_BYTES;
   const doFetch = options.fetch ?? globalThis.fetch;
   const redact = (text: string): string => text.split(mapKey).join('<MAP_KEY>');
 
@@ -78,7 +97,7 @@ export function createFirmsHttpClient(options: FirmsHttpClientOptions): FirmsAre
    * One GET, one CSV body, every failure redacted. `label` is what the operator sees —
    * the product, never the URL, because the URL is the key.
    */
-  const fetchCsv = async (url: string, label: string): Promise<string> => {
+  const fetchCsv = async (url: string, label: string, maxBytes: number): Promise<string> => {
     let httpResponse: Response;
     try {
       httpResponse = await doFetch(url, {
@@ -95,26 +114,35 @@ export function createFirmsHttpClient(options: FirmsHttpClientOptions): FirmsAre
     }
 
     if (!httpResponse.ok) {
-      const body = await readBodySafely(httpResponse);
+      // Redact before the excerpt: a key cut in half no longer matches the key.
+      const body = dropCutKey(redact(await readBodySafely(httpResponse)), mapKey);
       throw new FirmsHttpError(
-        `FIRMS returned ${String(httpResponse.status)} for ${label}: ${redact(excerpt(body))}`,
+        `FIRMS returned ${String(httpResponse.status)} for ${label}: ${excerpt(body)}`,
         httpResponse.status,
       );
     }
 
+    let csv: string | null;
     try {
-      return await httpResponse.text();
+      csv = await readBoundedText(httpResponse, maxBytes);
     } catch (error) {
       throw new FirmsHttpError(
         `FIRMS response body was unreadable for ${label}: ${redact(describe(error))}`,
         httpResponse.status,
       );
     }
+    if (csv === null) {
+      throw new FirmsHttpError(
+        `FIRMS response body for ${label} is over the ${String(maxBytes)}-byte limit`,
+        httpResponse.status,
+      );
+    }
+    return csv;
   };
 
   return {
     async fetchArea(query: FirmsAreaQuery): Promise<FirmsAreaResponse> {
-      const csv = await fetchCsv(areaUrl(baseUrl, mapKey, query), query.product);
+      const csv = await fetchCsv(areaUrl(baseUrl, mapKey, query), query.product, maxCsvBytes);
 
       // Read the clock only once the body is complete: `available_at` is when the rows
       // were in our hands, and on a slow transfer the gap is minutes, not milliseconds.
@@ -125,6 +153,7 @@ export function createFirmsHttpClient(options: FirmsHttpClientOptions): FirmsAre
       const csv = await fetchCsv(
         availabilityUrl(availabilityBaseUrl, mapKey, query.product),
         `${query.product} availability`,
+        FIRMS_MAX_AVAILABILITY_BYTES,
       );
 
       return { csv, fetchedAt: options.clock.now() };
@@ -209,10 +238,22 @@ function describe(error: unknown): string {
 
 async function readBodySafely(httpResponse: Response): Promise<string> {
   try {
-    return await httpResponse.text();
+    return (await readBoundedText(httpResponse, ERROR_BODY_MAX_BYTES, 'excerpt')) ?? '';
   } catch {
     return '<unreadable body>';
   }
+}
+
+/**
+ * Drops the start of a key that the byte limit cut off at the end of the body. Collapsing
+ * whitespace can pull the end of the body into the excerpt, so its distance from the
+ * excerpt is no protection. A whole body that happens to end like this loses a few characters.
+ */
+function dropCutKey(body: string, mapKey: string): string {
+  for (let length = mapKey.length - 1; length > 0; length -= 1) {
+    if (body.endsWith(mapKey.slice(0, length))) return body.slice(0, -length);
+  }
+  return body;
 }
 
 function excerpt(body: string): string {

@@ -1,4 +1,4 @@
-import type { FreshnessRowId } from '@fire-watch/contracts';
+import { SNAPSHOT_SCHEMA_VERSION, type FreshnessRowId } from '@fire-watch/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { VirtualClock, epochMsFromIso } from '../../core/ports/clock.js';
@@ -9,7 +9,7 @@ import type {
   SnapshotReader,
   SourceObservationRow,
 } from '../../core/ports/snapshot-reader.js';
-import { SNAPSHOT_SCHEMA_VERSION, snapshotEtag } from '../../core/snapshot/snapshot-builder.js';
+import { snapshotEtag } from '../../core/snapshot/snapshot-builder.js';
 import { createHealthServer } from './health-server.js';
 import type { ProblemLogEntry } from './problem.js';
 import {

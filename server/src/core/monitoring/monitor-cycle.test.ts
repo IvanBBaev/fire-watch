@@ -192,7 +192,11 @@ describe('createMonitorCycle', () => {
       status: 'ok',
       page_above: 600,
     });
-    expect(injected).toEqual([T0, T0 + 120_000]);
+    expect(injected).toEqual([T0]);
+
+    clock.advanceMinutes(58);
+    await cycle.runOnce();
+    expect(injected).toEqual([T0, T0 + HOUR]);
   });
 
   it('retries a failed replacement without observing the completed probe again', async () => {
@@ -211,14 +215,14 @@ describe('createMonitorCycle', () => {
     };
     const { clock, cycle, pager } = setup({ canary });
     await cycle.runOnce();
-    clock.advanceMinutes(1);
+    clock.advanceMinutes(60);
     await expect(cycle.runOnce()).rejects.toThrow('queue down');
     expect(pager.reports).toHaveLength(1);
 
     clock.advanceMinutes(1);
     const recovered = await cycle.runOnce();
     expect(recovered.readings.canary_round_trip_seconds.value).toBe(5);
-    expect(injected).toEqual([T0, T0 + MINUTE, T0 + 2 * MINUTE]);
+    expect(injected).toEqual([T0, T0 + HOUR, T0 + HOUR + MINUTE]);
 
     clock.advanceMinutes(1);
     expect((await cycle.runOnce()).readings.canary_round_trip_seconds.value).toBe(60);

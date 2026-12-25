@@ -388,6 +388,23 @@ export const EVENT_LOOP_LAG_P99: MetricDescriptor = {
 
 export const PROCESS_METRICS: readonly MetricDescriptor[] = [EVENT_LOOP_LAG_P99];
 
+// --- WAL archive (the WAL CLI's textfiles, R5-SRE-11) -----------------------------------
+
+export const WAL_RECOVERY_POINT: MetricDescriptor = {
+  name: 'fw_wal_archive_recovery_point_timestamp_seconds',
+  kind: 'gauge',
+  help: 'Unix time a point-in-time restore from the WAL archive would reach; absent before the first upload.',
+  labels: [],
+};
+export const WAL_BASE_BACKUP: MetricDescriptor = {
+  name: 'fw_wal_base_backup_timestamp_seconds',
+  kind: 'gauge',
+  help: 'Unix time the last uploaded base backup finished.',
+  labels: [],
+};
+
+export const WAL_METRICS: readonly MetricDescriptor[] = [WAL_RECOVERY_POINT, WAL_BASE_BACKUP];
+
 /** The whole catalogue. Validated at module load: a malformed descriptor is a boot failure. */
 export const METRIC_CATALOG: readonly MetricDescriptor[] = [
   ...FRESHNESS_METRICS,
@@ -396,6 +413,7 @@ export const METRIC_CATALOG: readonly MetricDescriptor[] = [
   ...META_ALERT_METRICS,
   ...ALERT_DEFERRAL_METRICS,
   ...BACKUP_TABLE_METRICS,
+  ...WAL_METRICS,
   ...TRANSPORT_METRICS,
   ...AUTH_MAIL_METRICS,
   ...PROCESS_METRICS,

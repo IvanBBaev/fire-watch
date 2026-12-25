@@ -23,16 +23,21 @@
  * will look" differently without re-deriving time.
  */
 
+import {
+  SWATHS_SCHEMA_VERSION,
+  type SwathFeature,
+  type SwathPlatformWire,
+  type SwathsDocument,
+  type WirePosition,
+} from '@fire-watch/contracts';
+
 import type { EpochMs } from '../ports/clock.js';
 import { isoFromEpochMs } from '../ports/clock.js';
 import type { BoundingBox } from '../config/polling-bbox.js';
 import { satrecFromOmm } from './omm.js';
 import type { GroundPoint } from './pass-compute.js';
-import type { PassInstrument, PassPlatformId } from './pass-platforms.js';
-import { elementsState, type ElementsState, type PlatformElements } from './passes-document.js';
+import { elementsState, type PlatformElements } from './passes-document.js';
 import { computeSwathPasses, type SwathPass } from './swath-geometry.js';
-
-export const SWATHS_SCHEMA_VERSION = 1;
 
 /** "Where they looked": long enough to cover the last day or night overpass group. */
 export const SWATH_RECENT_MS = 6 * 3_600_000;
@@ -43,61 +48,13 @@ export const SWATH_UPCOMING_MS = 12 * 3_600_000;
 /** ~100 m: far below what a 3 000 km swath drawn at country scale can show. */
 const COORDINATE_DECIMALS = 3;
 
-export type SwathKind = 'recent' | 'next';
-
-export type SwathPart = 'swath' | 'track' | 'label';
-
-export interface SwathFeatureProperties {
-  readonly platform: PassPlatformId;
-  readonly instrument: PassInstrument;
-  readonly kind: SwathKind;
-  readonly part: SwathPart;
-  readonly start: string;
-  readonly mid: string;
-  readonly end: string;
-}
-
-type Position = readonly [number, number];
-
-export type SwathGeometry =
-  | { readonly type: 'Polygon'; readonly coordinates: readonly (readonly Position[])[] }
-  | { readonly type: 'LineString'; readonly coordinates: readonly Position[] }
-  | { readonly type: 'Point'; readonly coordinates: Position };
-
-export interface SwathFeature {
-  readonly type: 'Feature';
-  readonly properties: SwathFeatureProperties;
-  readonly geometry: SwathGeometry;
-}
-
-export interface SwathPlatformWire {
-  readonly id: PassPlatformId;
-  readonly instrument: PassInstrument;
-  readonly swath_km: number;
-  readonly elements: ElementsState;
-  readonly elements_epoch: string | null;
-}
-
-export interface SwathsDocument {
-  readonly type: 'FeatureCollection';
-  readonly schema_version: typeof SWATHS_SCHEMA_VERSION;
-  readonly computed_for: string;
-  readonly window: { readonly from: string; readonly to: string };
-  readonly predicted: true;
-  readonly elements_provider: 'celestrak';
-  /** `[west, south, east, north]` — the box the passes were selected against. */
-  readonly bbox: readonly [number, number, number, number];
-  readonly platforms: readonly SwathPlatformWire[];
-  readonly features: readonly SwathFeature[];
-}
-
 export function swathWindowFor(bucketMs: EpochMs): { fromMs: EpochMs; toMs: EpochMs } {
   return { fromMs: bucketMs - SWATH_RECENT_MS, toMs: bucketMs + SWATH_UPCOMING_MS };
 }
 
 const SCALE = 10 ** COORDINATE_DECIMALS;
 const round = (value: number): number => Math.round(value * SCALE) / SCALE;
-const position = (point: GroundPoint): Position => [round(point.lon), round(point.lat)];
+const position = (point: GroundPoint): WirePosition => [round(point.lon), round(point.lat)];
 
 function featuresOf(
   pass: SwathPass,

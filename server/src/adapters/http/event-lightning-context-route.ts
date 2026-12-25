@@ -20,6 +20,11 @@
  * ETag over what the answer depends on, and no query parameters.
  */
 
+import {
+  EVENT_LIGHTNING_CONTEXT_SCHEMA_VERSION,
+  type EventLightningContextDocument,
+  type EventLightningContextStatus,
+} from '@fire-watch/contracts';
 import type { FastifyInstance } from 'fastify';
 
 import { PUBLIC_ID_RE } from '../../core/clustering/public-id.js';
@@ -31,7 +36,6 @@ import type {
   LightningContextRead,
   LightningContextReader,
 } from '../../core/ports/lightning-context-store.js';
-import type { SnapshotAttribution } from '../../core/snapshot/snapshot-builder.js';
 import { clientKey } from './client-key.js';
 import {
   DEFAULT_DETECTIONS_RATE_LIMIT,
@@ -47,8 +51,6 @@ export const EVENT_LIGHTNING_CONTEXT_PATH = '/api/v1/events/:publicId/lightning-
 /** The web client's `lightningContextUrlTemplate` for this route; `{id}` is the public id. */
 export const EVENT_LIGHTNING_CONTEXT_URL_TEMPLATE = '/api/v1/events/{id}/lightning-context';
 
-export const EVENT_LIGHTNING_CONTEXT_SCHEMA_VERSION = 1;
-
 const HOUR_MS = 3_600_000;
 const OVERLOADED_RETRY_AFTER_SECONDS = 1;
 const UNAVAILABLE_RETRY_AFTER_SECONDS = 5;
@@ -60,25 +62,6 @@ export interface EventLightningContextRouteDeps {
   readonly maxInFlight?: number;
   readonly rateLimit?: { readonly limit: number; readonly windowMs: number };
   readonly clientIpHeader?: string | undefined;
-}
-
-export type EventLightningContextStatus = 'complete' | 'pending' | 'no_data';
-
-export interface EventLightningContextDocument {
-  readonly schema_version: number;
-  readonly event_id: string;
-  readonly status: EventLightningContextStatus;
-  readonly radius_km: number;
-  readonly window_hours: number;
-  readonly window_from: string;
-  readonly window_to: string;
-  /** Present exactly when `complete`. */
-  readonly flash_count?: number;
-  /** Present only when at least one flash was counted. */
-  readonly nearest_km?: number;
-  readonly generated_at: string;
-  /** The EUMETSAT credit when a count is shown; empty otherwise. */
-  readonly attribution: readonly SnapshotAttribution[];
 }
 
 /** The answer for a read, as of `now`. Exported for the tests and the fixtures. */

@@ -1,3 +1,4 @@
+import { SNAPSHOT_SCHEMA_VERSION } from '@fire-watch/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { epochMsFromIso } from '../ports/clock.js';
@@ -8,7 +9,7 @@ import {
   MIRROR_CONTENT_TYPE,
   planMirrorObject,
 } from './mirror-plan.js';
-import { SNAPSHOT_SCHEMA_VERSION, buildSnapshot } from './snapshot-builder.js';
+import { buildSnapshot } from './snapshot-builder.js';
 
 const GENERATED_AT = epochMsFromIso('2026-07-14T10:15:00Z');
 

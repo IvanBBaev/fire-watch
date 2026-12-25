@@ -24,6 +24,7 @@ import {
   runEffisRefresh,
 } from '../../core/effis/effis-refresh.js';
 import { VirtualClock } from '../../core/ports/clock.js';
+import { unitDeadline } from '../../../../packages/contracts/src/unit-deadline.js';
 import { createEffisHttpClient } from '../effis/effis-http-client.js';
 import { zlibInflate } from '../effis/zlib-inflate.js';
 import { createFsFeedStatusStore } from '../storage/fs-feed-status-store.js';
@@ -120,85 +121,92 @@ function readFeedRow(row: string): Record<string, unknown> {
 
 const sha = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
-describe('G4 done-when — a 200 with an error body never poisons the overlay cache', () => {
-  it('keeps serving the last good copy, byte-identical and under its true date, through every poisoned refresh', async () => {
-    const clock = new VirtualClock('2026-08-13T10:15:00Z');
-    const refresh = refresher(clock);
-    const { app } = overlayApp();
+// One full refresh of every layer per poisoned fixture, with real PNG decoding.
+const REFRESH_TIMEOUT = unitDeadline(60_000);
 
-    const seeded = await refresh(GOOD);
-    expect(seeded.layers.find((layer) => layer.layer === 'fwi')).toMatchObject({
-      outcome: 'stored',
-      sanity: 'good',
-    });
-    const goodAt = new Date('2026-08-13T10:15:00Z').toUTCString();
+describe(
+  'G4 done-when — a 200 with an error body never poisons the overlay cache',
+  { timeout: REFRESH_TIMEOUT },
+  () => {
+    it('keeps serving the last good copy, byte-identical and under its true date, through every poisoned refresh', async () => {
+      const clock = new VirtualClock('2026-08-13T10:15:00Z');
+      const refresh = refresher(clock);
+      const { app } = overlayApp();
 
-    const first = await app.inject({ method: 'GET', url: '/overlays/effis/fwi.png' });
-    expect(first.statusCode).toBe(200);
-    expect(sha(first.rawPayload)).toBe(sha(GOOD_BYTES));
-    expect(first.headers['last-modified']).toBe(goodAt);
-
-    for (const poisoned of POISONED) {
-      clock.advanceHours(6);
-      const at = clock.now();
-      const report = await refresh(poisoned);
-      const fwi = report.layers.find((layer) => layer.layer === 'fwi');
-      expect(fwi, poisoned.file).toMatchObject({
-        outcome: poisoned.expected_verdict === 'reject' ? 'rejected' : 'suspect',
-        sanity: poisoned.expected_verdict,
-        sanityRule: poisoned.expected_rule,
-        staleAvailable: true,
+      const seeded = await refresh(GOOD);
+      expect(seeded.layers.find((layer) => layer.layer === 'fwi')).toMatchObject({
+        outcome: 'stored',
+        sanity: 'good',
       });
+      const goodAt = new Date('2026-08-13T10:15:00Z').toUTCString();
 
-      // The cache is not poisoned: `current` is the good fixture, byte for byte.
-      expect(sha(readFileSync(join(stateDir, effisCurrentPath(FWI)))), poisoned.file).toBe(
-        sha(GOOD_BYTES),
-      );
-      const response = await app.inject({ method: 'GET', url: '/overlays/effis/fwi.png' });
-      expect(response.statusCode, poisoned.file).toBe(200);
-      expect(sha(response.rawPayload), poisoned.file).toBe(sha(GOOD_BYTES));
-      expect(response.headers['x-fire-watch-overlay-state']).toBe('current');
-      // True age: the date of the good copy, not of this refresh or this request.
-      expect(response.headers['last-modified'], poisoned.file).toBe(goodAt);
-      expect(response.headers['x-fire-watch-overlay-available-at']).toBe('2026-08-13T10:15:00Z');
+      const first = await app.inject({ method: 'GET', url: '/overlays/effis/fwi.png' });
+      expect(first.statusCode).toBe(200);
+      expect(sha(first.rawPayload)).toBe(sha(GOOD_BYTES));
+      expect(first.headers['last-modified']).toBe(goodAt);
 
-      // The status store recorded the refusal, rule name and all.
-      const feedRow = readFeedRow('effis:layers');
-      expect(feedRow['last_attempt_at']).toBe(at);
-      expect(feedRow['consecutive_failures']).toBeGreaterThan(0);
-      expect(String(feedRow['last_error'])).toContain(`fwi: ${String(poisoned.expected_rule)}: `);
+      for (const poisoned of POISONED) {
+        clock.advanceHours(6);
+        const at = clock.now();
+        const report = await refresh(poisoned);
+        const fwi = report.layers.find((layer) => layer.layer === 'fwi');
+        expect(fwi, poisoned.file).toMatchObject({
+          outcome: poisoned.expected_verdict === 'reject' ? 'rejected' : 'suspect',
+          sanity: poisoned.expected_verdict,
+          sanityRule: poisoned.expected_rule,
+          staleAvailable: true,
+        });
 
-      // And the body is kept as evidence, on the shelf its verdict names.
-      const shelf =
-        poisoned.expected_verdict === 'reject'
-          ? `rejected/${payloadStamp(at)}/payload.bin`
-          : `suspect/${payloadStamp(at)}/payload.png`;
-      const evidence = readFileSync(join(stateDir, 'overlays/effis/fwi', shelf));
-      expect(sha(evidence)).toBe(sha(readFileSync(join(FIXTURE_DIR, poisoned.file))));
-    }
+        // The cache is not poisoned: `current` is the good fixture, byte for byte.
+        expect(sha(readFileSync(join(stateDir, effisCurrentPath(FWI)))), poisoned.file).toBe(
+          sha(GOOD_BYTES),
+        );
+        const response = await app.inject({ method: 'GET', url: '/overlays/effis/fwi.png' });
+        expect(response.statusCode, poisoned.file).toBe(200);
+        expect(sha(response.rawPayload), poisoned.file).toBe(sha(GOOD_BYTES));
+        expect(response.headers['x-fire-watch-overlay-state']).toBe('current');
+        // True age: the date of the good copy, not of this refresh or this request.
+        expect(response.headers['last-modified'], poisoned.file).toBe(goodAt);
+        expect(response.headers['x-fire-watch-overlay-available-at']).toBe('2026-08-13T10:15:00Z');
 
-    // A good refresh afterwards moves `current` and clears the failure streak.
-    clock.advanceHours(6);
-    await refresh(GOOD);
-    expect(readFeedRow('effis:layers')['consecutive_failures']).toBe(0);
-    await app.close();
-  });
+        // The status store recorded the refusal, rule name and all.
+        const feedRow = readFeedRow('effis:layers');
+        expect(feedRow['last_attempt_at']).toBe(at);
+        expect(feedRow['consecutive_failures']).toBeGreaterThan(0);
+        expect(String(feedRow['last_error'])).toContain(`fwi: ${String(poisoned.expected_rule)}: `);
 
-  it('ships a fixture for each poisoning shape the task names', () => {
-    expect(POISONED.map((entry) => entry.expected_rule)).toEqual([
-      'content_type_mismatch',
-      'content_type_mismatch',
-      'png_dimensions_mismatch',
-      'png_fully_transparent',
-    ]);
-    expect(POISONED.map((entry) => entry.content_type)).toEqual([
-      'text/xml; charset=UTF-8',
-      'text/html',
-      'image/png',
-      'image/png',
-    ]);
-  });
-});
+        // And the body is kept as evidence, on the shelf its verdict names.
+        const shelf =
+          poisoned.expected_verdict === 'reject'
+            ? `rejected/${payloadStamp(at)}/payload.bin`
+            : `suspect/${payloadStamp(at)}/payload.png`;
+        const evidence = readFileSync(join(stateDir, 'overlays/effis/fwi', shelf));
+        expect(sha(evidence)).toBe(sha(readFileSync(join(FIXTURE_DIR, poisoned.file))));
+      }
+
+      // A good refresh afterwards moves `current` and clears the failure streak.
+      clock.advanceHours(6);
+      await refresh(GOOD);
+      expect(readFeedRow('effis:layers')['consecutive_failures']).toBe(0);
+      await app.close();
+    });
+
+    it('ships a fixture for each poisoning shape the task names', () => {
+      expect(POISONED.map((entry) => entry.expected_rule)).toEqual([
+        'content_type_mismatch',
+        'content_type_mismatch',
+        'png_dimensions_mismatch',
+        'png_fully_transparent',
+      ]);
+      expect(POISONED.map((entry) => entry.content_type)).toEqual([
+        'text/xml; charset=UTF-8',
+        'text/html',
+        'image/png',
+        'image/png',
+      ]);
+    });
+  },
+);
 
 describe('effis overlay route — headers and refusals', () => {
   it('serves the good copy with honest cache headers and nothing from upstream', async () => {

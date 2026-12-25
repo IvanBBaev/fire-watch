@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import { VirtualClock } from '../../core/ports/clock.js';
 import type { EffisLayerRequest } from '../../core/ports/effis-client.js';
-import { createEffisHttpClient } from './effis-http-client.js';
+import {
+  EFFIS_MAX_RASTER_BYTES,
+  EFFIS_MAX_VECTOR_BYTES,
+  createEffisHttpClient,
+} from './effis-http-client.js';
 
 const REQUEST: EffisLayerRequest = {
   layer: 'ecmwf007.fwi',
@@ -23,6 +27,61 @@ function fetchAnswering(response: () => Response): { calls: Captured[]; fetch: t
   };
   return { calls, fetch: fake };
 }
+
+/** Two chunks, `notice ` then `size` zero bytes, that record whether the reader stopped. */
+function oversized(size: number) {
+  const state = { pulls: 0, cancelled: false };
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        if (++state.pulls === 1) controller.enqueue(new TextEncoder().encode('notice '));
+        else if (state.pulls === 2) controller.enqueue(new Uint8Array(size));
+        else controller.close();
+      },
+      cancel() {
+        state.cancelled = true;
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  return { stream, state };
+}
+
+describe('EFFIS response limits', () => {
+  it.each([
+    ['WMS', 200, EFFIS_MAX_RASTER_BYTES],
+    ['WFS', 200, EFFIS_MAX_VECTOR_BYTES],
+    ['WMS', 502, 2048],
+  ] as const)(
+    'stops reading an oversized %s body with status %i',
+    async (service, status, size) => {
+      const { stream, state } = oversized(size);
+      const { fetch } = fetchAnswering(() => new Response(stream, { status }));
+      const client = createEffisHttpClient({ clock: new VirtualClock(0), fetch });
+
+      const fetched = await client.fetchLayer({ ...REQUEST, query: { SERVICE: service } });
+
+      expect(fetched).toMatchObject({ status, bytes: null, availableAt: null });
+      expect(fetched.error).toContain(status === 200 ? `${String(size)}-byte cap` : 'notice');
+      expect(fetched.error?.length).toBeLessThan(300);
+      expect(state).toEqual({ pulls: 2, cancelled: true });
+      expect(stream.locked).toBe(false);
+    },
+  );
+
+  it.each([
+    ['WMS', EFFIS_MAX_RASTER_BYTES],
+    ['WFS', EFFIS_MAX_RASTER_BYTES + 1], // a burnt-area layer is not held to the raster cap
+  ])('accepts a %s body of %i bytes', async (service, size) => {
+    const { fetch } = fetchAnswering(() => new Response(new Uint8Array(size)));
+    const client = createEffisHttpClient({ clock: new VirtualClock(0), fetch });
+
+    const fetched = await client.fetchLayer({ ...REQUEST, query: { SERVICE: service } });
+
+    expect(fetched.error).toBeNull();
+    expect(fetched.bytes?.byteLength).toBe(size);
+  });
+});
 
 describe('createEffisHttpClient', () => {
   it('builds the query URL against the base and refuses redirects', async () => {

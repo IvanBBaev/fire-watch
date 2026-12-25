@@ -10,14 +10,15 @@
  * logs its readings but pages nobody. The check must exist in healthchecks.io before the
  * first deploy that carries this loop, or every ping 404s (logged, never fatal).
  *
- * No canary: its probe needs an operator channel through the gateway, which is a founder
- * decision (see `core/ports/canary-probe.ts`). The reading reports `null` until then.
+ * The canary runs only with the operator channel configured and dispatch enabled: with
+ * nothing to drain its row, a probe would age until it paged. Otherwise it reads `null`.
  */
 
 import { WORKER_POOLS } from './pool-budget.js';
 import { systemClock } from '../adapters/clock/system-clock.js';
 import { createPgMetaAlertStateStore } from '../adapters/db/pg-meta-alert-state-store.js';
 import { createPgMonitorReader } from '../adapters/db/pg-monitor-reader.js';
+import { createPgOperatorOutbox } from '../adapters/db/pg-operator-outbox.js';
 import { createPgPool } from '../adapters/db/pg-pool.js';
 import { createHealthchecksMetaPager } from '../adapters/monitoring/healthchecks-meta-pager.js';
 import { activeWindowMs, CLUSTERING_PARAMS } from '../core/clustering/clustering-params.js';
@@ -74,7 +75,10 @@ export function wireMonitors(
     stateStore: createPgMetaAlertStateStore(pool),
     intervalMs: MONITOR_INTERVAL_MS,
     identityWindowMs: activeWindowMs(CLUSTERING_PARAMS.values),
-    canary: null,
+    canary:
+      config.operatorAlerts != null && config.alertDispatchEnabled
+        ? createPgOperatorOutbox(pool)
+        : null,
   });
   return { cycle, paging: pager !== noopMetaAlertPager, close: () => pool.end() };
 }

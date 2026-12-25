@@ -69,6 +69,8 @@ import {
   LOOP_LAST_DURATION,
   LOOP_LAST_FINISHED,
   LOOP_STARTED,
+  WAL_BASE_BACKUP,
+  WAL_RECOVERY_POINT,
   LOOP_INTERVAL,
   LOOP_LAST_SUCCESS,
   LOOP_RUNS,
@@ -399,9 +401,29 @@ export async function writeBackupTextfile(
   gauges: readonly TableGauge[],
   finishedAtMs: number,
 ): Promise<string> {
-  const text = formatExposition(METRIC_CATALOG, backupSamples(gauges, finishedAtMs));
-  const target = join(dir, 'fire_watch_backup.prom');
-  const temporary = join(dir, `.fire_watch_backup.prom.${randomBytes(6).toString('hex')}.tmp`);
+  return writeTextfile(dir, 'fire_watch_backup.prom', backupSamples(gauges, finishedAtMs));
+}
+
+/** One WAL archive gauge per file: shipping and base backups run on separate timers. */
+export async function writeWalTextfile(
+  dir: string,
+  metric: 'recovery_point' | 'base_backup',
+  atMs: number,
+): Promise<string> {
+  const { name } = metric === 'recovery_point' ? WAL_RECOVERY_POINT : WAL_BASE_BACKUP;
+  return writeTextfile(dir, `fire_watch_wal_${metric}.prom`, [
+    { name, labels: {}, value: Math.floor(atMs / 1000) },
+  ]);
+}
+
+async function writeTextfile(
+  dir: string,
+  fileName: string,
+  samples: readonly MetricSample[],
+): Promise<string> {
+  const text = formatExposition(METRIC_CATALOG, samples);
+  const target = join(dir, fileName);
+  const temporary = join(dir, `.${fileName}.${randomBytes(6).toString('hex')}.tmp`);
   try {
     await writeFile(temporary, text, { encoding: 'utf8', mode: 0o644 });
     await rename(temporary, target);

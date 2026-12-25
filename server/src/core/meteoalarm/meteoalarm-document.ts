@@ -10,9 +10,16 @@
  * panel always means "no warnings in force", never "nobody has looked for an hour".
  */
 
-import { epochMsFromIso, type EpochMs } from '../ports/clock.js';
-import type { WarningKind, WarningLevel } from './meteoalarm-feed.js';
+import {
+  METEOALARM_OVERLAY_SCHEMA_VERSION,
+  type MeteoalarmCountryState,
+  type MeteoalarmOverlayDocument,
+  type MeteoalarmWarning,
+} from '@fire-watch/contracts';
 
+import { epochMsFromIso, type EpochMs } from '../ports/clock.js';
+
+/** The *stored* document's version; the served body has its own (`METEOALARM_OVERLAY_SCHEMA_VERSION`). */
 export const METEOALARM_SCHEMA_VERSION = 1;
 
 export const METEOALARM_DIR = 'meteoalarm';
@@ -22,36 +29,6 @@ export const METEOALARM_CURRENT_META_PATH = `${METEOALARM_DIR}/current.meta.json
 /** Four missed 15-minute cycles: past this the route says "unavailable", not "none". */
 export const METEOALARM_MAX_STALENESS_MS = 60 * 60_000;
 
-export interface MeteoalarmCountryState {
-  readonly country: string;
-  /** When this country's feed was last read successfully; `null` if never in this process. */
-  readonly checked_at: string | null;
-  /** Whether the last attempt succeeded. A failed country keeps its last-known warnings. */
-  readonly ok: boolean;
-}
-
-export interface MeteoalarmWarning {
-  /** MeteoAlarm's Atom entry id — stable across cycles. */
-  readonly id: string;
-  readonly country: string;
-  readonly region: string;
-  readonly emma_id: string | null;
-  readonly kind: WarningKind;
-  readonly level: WarningLevel;
-  /** The issuer's event name as MeteoAlarm relays it (e.g. "Moderate forest-fire warning"). */
-  readonly event: string | null;
-  readonly headline: string | null;
-  readonly onset: string | null;
-  readonly expires: string;
-  readonly sent: string | null;
-  /** MeteoAlarm's page for the region — the official source link. */
-  readonly source_url: string | null;
-  /** The issuing national service's page, from the CAP `<web>`. */
-  readonly issuer_url: string | null;
-  /** True when the kind came from the CAP alert itself, false when from the Atom title. */
-  readonly cap_confirmed: boolean;
-}
-
 export interface MeteoalarmDocument {
   readonly schema_version: number;
   readonly generated_at: string;
@@ -59,8 +36,8 @@ export interface MeteoalarmDocument {
   readonly warnings: readonly MeteoalarmWarning[];
 }
 
-/** The served view: the same shape, holding only warnings in force at `now`, fire first. */
-export type MeteoalarmOverlayBody = MeteoalarmDocument;
+/** The served view, before the credit: only warnings in force at `now`, fire first. */
+export type MeteoalarmOverlayBody = Omit<MeteoalarmOverlayDocument, 'attribution'>;
 
 export type MeteoalarmSelection =
   | { readonly ok: true; readonly body: MeteoalarmOverlayBody; readonly expiresAt: EpochMs }
@@ -86,7 +63,7 @@ export function selectActiveWarnings(
     ok: true,
     expiresAt,
     body: {
-      schema_version: document.schema_version,
+      schema_version: METEOALARM_OVERLAY_SCHEMA_VERSION,
       generated_at: document.generated_at,
       countries: document.countries,
       warnings,

@@ -14,6 +14,13 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { AUTH_MAIL_BUDGET } from '../core/auth/auth-mail-budget.js';
+import {
+  BASE_BACKUP_CRITICAL_SECONDS,
+  BASE_BACKUP_WARN_SECONDS,
+  WAL_LAG_CRITICAL_SECONDS,
+  WAL_LAG_WARN_SECONDS,
+  WAL_RETENTION_DAYS,
+} from '../core/backup/wal-archive.js';
 import { ALERT_BUDGETS } from '../core/config/alert-budgets.js';
 import { FRESHNESS_BUDGETS } from '../core/config/freshness-budgets.js';
 import { OUTBOX_QUEUE_PAGE_SECONDS } from '../core/monitoring/meta-alert-params.js';
@@ -102,6 +109,7 @@ describe('infra/metrics/rules', () => {
         'queue.yaml',
         'shrinkage.yaml',
         'targets.yaml',
+        'wal.yaml',
       ]),
     );
     for (const r of RULES) {
@@ -110,6 +118,18 @@ describe('infra/metrics/rules', () => {
       expect(['true', 'false'], r.alert).toContain(r.labels['page']);
     }
     expect(new Set(RULES.map((r) => r.alert)).size).toBe(RULES.length);
+  });
+
+  it('pages on the WAL archive at the ratified lag and before the last base expires', () => {
+    expect(threshold('WalArchiveLagWarn')).toBe(WAL_LAG_WARN_SECONDS);
+    expect(threshold('WalArchiveLagCritical')).toBe(WAL_LAG_CRITICAL_SECONDS);
+    expect(budget('wal-archive')).toMatchObject({
+      warnSeconds: WAL_LAG_WARN_SECONDS,
+      criticalSeconds: WAL_LAG_CRITICAL_SECONDS,
+    });
+    expect(threshold('WalBaseBackupLate')).toBe(BASE_BACKUP_WARN_SECONDS);
+    expect(threshold('WalBaseBackupCritical')).toBe(BASE_BACKUP_CRITICAL_SECONDS);
+    expect(BASE_BACKUP_CRITICAL_SECONDS).toBeLessThan(WAL_RETENTION_DAYS * 86_400);
   });
 
   it('references only series the metric catalogue declares', () => {

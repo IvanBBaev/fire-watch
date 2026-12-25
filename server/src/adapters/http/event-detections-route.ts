@@ -30,6 +30,7 @@
  * URL into an origin hit per request.
  */
 
+import { EVENT_DETECTIONS_SCHEMA_VERSION } from '@fire-watch/contracts';
 import type { FastifyInstance } from 'fastify';
 
 import { PUBLIC_ID_RE } from '../../core/clustering/public-id.js';
@@ -49,9 +50,6 @@ export const EVENT_DETECTIONS_PATH = '/api/v1/events/:publicId/detections';
 
 /** The web client's `detectionsUrlTemplate` for this route; `{id}` is the public id. */
 export const EVENT_DETECTIONS_URL_TEMPLATE = '/api/v1/events/{id}/detections';
-
-/** Bumped when the document's shape changes incompatibly; part of the ETag. */
-export const EVENT_DETECTIONS_SCHEMA_VERSION = 1;
 
 /**
  * The body bound. A large multi-day fire runs to hundreds of VIIRS pixels; a thousand
@@ -96,7 +94,7 @@ export interface DetectionFeature {
 
 export interface EventDetectionsDocument {
   readonly type: 'FeatureCollection';
-  readonly schema_version: number;
+  readonly schema_version: typeof EVENT_DETECTIONS_SCHEMA_VERSION;
   /** The id the request named. For a tombstone, not the survivor's. */
   readonly event_id: string;
   /** The final survivor's public id for a merge tombstone, `null` otherwise. */

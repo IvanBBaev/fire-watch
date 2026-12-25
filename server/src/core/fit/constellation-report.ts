@@ -25,6 +25,7 @@ export const CONSTELLATION_DECISIONS: readonly string[] = [
   'The constellation-specific re-fit is always computed (full D7 grid, plateau, calibrate, spread) so a miss arrives with its candidate; it is written under refit/ and never wired.',
   'Restriction removes rows of dropped sources from DS-1 and DS-4 and changes nothing else; GEO attach-only rows are kept unchanged.',
   'A live source with no rows in any acceptance season has no per-source metrics, so thresholds that hold without it are pass_unproven, not pass. So is a pass with one acceptance split missing.',
+  'NOAA-20 stands in for NOAA-21 (GATES L-14, GV-10): the same instrument family is assumed to perform alike, because no NOAA-21 archive exists to test it. This is an assumption and not a measurement. It never upgrades pass_unproven, and it is re-checked on the first full live month of NOAA-21.',
   'A threshold miss on any acceptance split with data is a fail and sets refit_required.',
   'The MODIS ε axes of the grid are inert on a stream without MODIS: their cells are duplicates, which the plateau rule tolerates.',
 ];

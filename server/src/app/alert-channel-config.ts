@@ -44,6 +44,12 @@ export interface TelegramConfig {
   readonly botToken: string;
 }
 
+/** The operator bot and its chat (GP-20): the canary's destination, never a user's. */
+export interface OperatorAlertsConfig {
+  readonly botToken: string;
+  readonly chatId: string;
+}
+
 export interface EmailConfig {
   readonly region: string;
   readonly accessKeyId: string;
@@ -78,12 +84,37 @@ const WEB_PUSH_VARIABLES = [
   'FIRE_WATCH_VAPID_SUBJECT',
 ] as const;
 const TELEGRAM_VARIABLES = ['FIRE_WATCH_TELEGRAM_BOT_TOKEN'] as const;
+const OPERATOR_VARIABLES = [
+  'FIRE_WATCH_OPERATOR_TELEGRAM_BOT_TOKEN',
+  'FIRE_WATCH_OPERATOR_TELEGRAM_CHAT_ID',
+] as const;
 const EMAIL_VARIABLES = [
   'FIRE_WATCH_SES_REGION',
   'FIRE_WATCH_SES_ACCESS_KEY_ID',
   'FIRE_WATCH_SES_SECRET_ACCESS_KEY',
   'FIRE_WATCH_SES_FROM_ADDRESS',
 ] as const;
+
+/**
+ * Both variables or neither. The user bot's token is refused: OPERATIONS §3 rule 3 keeps the
+ * operator bot separate so that a revoked or throttled user bot cannot silence the pager.
+ */
+export function readOperatorAlerts(env: Environment): OperatorAlertsConfig | null {
+  const group = readGroup(env, OPERATOR_VARIABLES);
+  if (group === null) return null;
+  const botToken = group.FIRE_WATCH_OPERATOR_TELEGRAM_BOT_TOKEN;
+  const chatId = group.FIRE_WATCH_OPERATOR_TELEGRAM_CHAT_ID;
+  if (botToken === env['FIRE_WATCH_TELEGRAM_BOT_TOKEN']?.trim()) {
+    throw new ConfigError(
+      'FIRE_WATCH_OPERATOR_TELEGRAM_BOT_TOKEN must not be the user bot of ' +
+        'FIRE_WATCH_TELEGRAM_BOT_TOKEN; the operator channel is a separate bot.',
+    );
+  }
+  if (!/^-?[1-9]\d{0,19}$/.test(chatId)) {
+    throw new ConfigError('FIRE_WATCH_OPERATOR_TELEGRAM_CHAT_ID must be an integer chat id');
+  }
+  return { botToken, chatId };
+}
 
 export function readSelfAddresses(raw: string | undefined): readonly string[] {
   if (!raw?.trim()) return [];

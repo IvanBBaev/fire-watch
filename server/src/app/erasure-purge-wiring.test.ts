@@ -31,6 +31,8 @@ const UNARMED: PurgeRetention = {
   alert_decision_log: null,
   alert_digest_log: null,
   webhook_deliveries: null,
+  staff_audit_ips: null,
+  staff_audit_log: null,
 };
 
 const REPORT: PurgeReport = {
@@ -43,6 +45,8 @@ const REPORT: PurgeReport = {
     alert_decision_log: { armed: false },
     alert_digest_log: { armed: false },
     webhook_deliveries: { armed: false },
+    staff_audit_ips: { armed: false },
+    staff_audit_log: { armed: false },
   },
 };
 

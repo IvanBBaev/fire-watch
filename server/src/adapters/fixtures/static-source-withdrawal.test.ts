@@ -26,13 +26,18 @@ it('S10 previews a correction for the original zone alert without sending again 
   expect(withdrawn).toBeGreaterThan(sameZone.indexOf(original));
   expect(sameZone.slice(withdrawn).every((row) => row.outcome === 'suppress')).toBe(true);
   // Replay records decisions, not delivery receipts. Only preview the copy.
-  const preview = renderAlertTemplate({
-    templateId: 'static_source_withdrawal.v1',
-    templateParams: { invalidationReason, alertedAt: original.atIso },
-    channel: 'push',
-    locale: 'en',
-    timeZone: 'Europe/Sofia',
-  });
-  expect(preview.body).toContain('We withdrew the alert from 13/08/2026, 13:50.');
-  expect(lintAlert(preview, { voice: 'own' })).toEqual([]);
+  for (const [locale, line] of [
+    ['en', 'We withdrew the alert from 13/08/2026, 13:50.'],
+    ['bg', 'Оттеглихме известието от 13.08.2026'],
+  ] as const) {
+    const preview = renderAlertTemplate({
+      templateId: 'static_source_withdrawal.v1',
+      templateParams: { invalidationReason, alertedAt: original.atIso },
+      channel: 'push',
+      locale,
+      timeZone: 'Europe/Sofia',
+    });
+    expect(preview.body).toContain(line);
+    expect(lintAlert(preview, { voice: 'own' })).toEqual([]);
+  }
 });

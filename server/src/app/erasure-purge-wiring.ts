@@ -5,7 +5,7 @@
  * hookup stays a handful of lines, and what one run prints sits where a test can reach it.
  * Nothing here connects: `createPgPool` opens a socket only when a query asks for one.
  *
- * Six targets are armed since founder decision 2026-10-30 (`PURGE_RETENTION`); the erasure
+ * Every target but one is armed (`PURGE_RETENTION`); the erasure
  * ledger stays unarmed until counsel rules, and its line says `armed: false`. Changing a
  * retention is a one-line change to the core rather than a change to the worker, and the
  * daily line is visible evidence of what was purged.

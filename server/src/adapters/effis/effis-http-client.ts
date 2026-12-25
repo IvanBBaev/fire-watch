@@ -21,6 +21,7 @@ import type {
   EffisLayerFetch,
   EffisLayerRequest,
 } from '../../core/ports/effis-client.js';
+import { readBoundedBytes, readBoundedText } from '../http/read-bounded-text.js';
 
 /** The open EFFIS mapserver endpoint (DATA-SOURCES §D1); WMS and WFS share it. */
 export const EFFIS_BASE_URL = 'https://maps.effis.emergency.copernicus.eu/effis';
@@ -33,6 +34,19 @@ export const GWIS_BASE_URL = 'https://maps.effis.emergency.copernicus.eu/gwis';
 
 /** GetMap over an 11°×7° box can be slow on a bad day; a refresh is never in a hurry. */
 export const EFFIS_TIMEOUT_MS = 60_000;
+
+/**
+ * A GetMap raster. We ask for 1100×700 (`effis_layers_v3`), which is 6.2 MB of raw pixels
+ * even at 16-bit RGBA, before PNG compression; recorded answers are under 100 KB.
+ */
+export const EFFIS_MAX_RASTER_BYTES = 8 * 1024 * 1024;
+
+/**
+ * A GetFeature answer. No size is recorded for the weekly burnt-area layer, so this is
+ * bounded by whole seasons over the same box: the largest, 2020, is 70,074,089 bytes
+ * (DATASETS DS-6). Perimeter detail, not fire count, drives the size, so keep it generous.
+ */
+export const EFFIS_MAX_VECTOR_BYTES = 128 * 1024 * 1024;
 
 /** How much of an unexpected body an error carries, in characters. */
 const BODY_EXCERPT_CHARS = 200;
@@ -77,12 +91,21 @@ export function createEffisHttpClient(options: EffisHttpClientOptions): EffisCli
         );
       }
 
-      let buffer: ArrayBuffer;
+      const maxBytes =
+        request.query['SERVICE'] === 'WMS' ? EFFIS_MAX_RASTER_BYTES : EFFIS_MAX_VECTOR_BYTES;
+      let bytes: Uint8Array | null;
       try {
-        buffer = await httpResponse.arrayBuffer();
+        bytes = await readBoundedBytes(httpResponse, maxBytes);
       } catch (error) {
         return failure(
           `EFFIS response body was unreadable for ${request.layer}: ${describe(error)}`,
+          httpResponse.status,
+        );
+      }
+
+      if (bytes === null) {
+        return failure(
+          `EFFIS response body for ${request.layer} is over the ${String(maxBytes)}-byte cap`,
           httpResponse.status,
         );
       }
@@ -91,7 +114,7 @@ export function createEffisHttpClient(options: EffisHttpClientOptions): EffisCli
       // hands, and a slow raster transfer can take real time.
       return {
         status: httpResponse.status,
-        bytes: new Uint8Array(buffer),
+        bytes,
         contentType: httpResponse.headers.get('content-type'),
         availableAt: options.clock.now(),
         error: null,
@@ -114,7 +137,7 @@ function describe(error: unknown): string {
 
 async function readBodySafely(httpResponse: Response): Promise<string> {
   try {
-    return await httpResponse.text();
+    return (await readBoundedText(httpResponse, BODY_EXCERPT_CHARS * 4, 'excerpt')) ?? '';
   } catch {
     return '<unreadable body>';
   }

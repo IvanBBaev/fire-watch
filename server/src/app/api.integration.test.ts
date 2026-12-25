@@ -83,6 +83,7 @@ function baseEnv(databaseUrl: string, apiPort: number): Record<string, string> {
     FIRE_WATCH_API_HOST: '127.0.0.1',
     FIRE_WATCH_API_PORT: String(apiPort),
     FIRE_WATCH_CLIENT_IP_HEADER: CLIENT_HEADER,
+    FIRE_WATCH_CLIENT_IP_TRUSTED_PEERS: '127.0.0.0/8',
   };
 }
 

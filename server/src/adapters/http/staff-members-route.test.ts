@@ -34,6 +34,7 @@ afterEach(async () => {
 
 function build() {
   const calls: string[] = [];
+  const ips: (string | undefined)[] = [];
   const removal = (staffId: string) =>
     Promise.resolve(
       staffId === GONE
@@ -91,8 +92,9 @@ function build() {
       };
       return Promise.resolve({ kind: kind[staffId] ?? 'readmitted' });
     },
-    setRoles: (staffId: string, roles: readonly string[]) => {
+    setRoles: (staffId: string, roles: readonly string[], context: { readonly ip?: string }) => {
       calls.push(`setRoles:${roles.join(',')}`);
+      ips.push(context.ip);
       return Promise.resolve({ kind: staffId === GONE ? 'not_found' : 'changed' });
     },
   } as unknown as StaffStore;
@@ -106,6 +108,7 @@ function build() {
     staff,
     tokens: createAuthTokens(),
     allowedOrigins: [ORIGIN],
+    clientIpHeader: 'cf-connecting-ip',
     clock: new VirtualClock('2026-10-27T08:00:00Z'),
   });
   const call = (
@@ -118,10 +121,14 @@ function build() {
     app.inject({
       method,
       url: `${STAFF_MEMBERS_PATH}${path}`,
-      headers: { origin, ...(who === null ? {} : { cookie: `staff=${who}` }) },
+      headers: {
+        origin,
+        'cf-connecting-ip': '203.0.113.7',
+        ...(who === null ? {} : { cookie: `staff=${who}` }),
+      },
       ...(payload === undefined ? {} : { payload }),
     });
-  return { call, calls };
+  return { call, calls, ips };
 }
 
 describe('staff member routes', () => {
@@ -226,12 +233,14 @@ describe('staff member routes', () => {
   });
 
   it('replaces a role set', async () => {
-    const { call, calls } = build();
+    const { call, calls, ips } = build();
     const changed = await call('admin', 'PUT', `/${EDITOR}/roles`, {
       roles: ['editor', 'moderator'],
     });
     expect(changed.json()).toEqual({ changed: true });
     expect(calls).toEqual(['setRoles:editor,moderator']);
+    // The audit row must hold the person's address, not the proxy's.
+    expect(ips).toEqual(['203.0.113.7']);
     const missing = await call('admin', 'PUT', `/${GONE}/roles`, { roles: [] });
     expect(missing.json()).toMatchObject({ code: 'staff_member_not_found' });
   });

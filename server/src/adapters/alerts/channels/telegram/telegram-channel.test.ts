@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { PROVIDER_MAX_BODY_BYTES } from '../provider-http.js';
+
 import type { OutboundMessage } from '../../../../core/ports/alert-channel.js';
 import { TELEGRAM_TEXT_MAX_CHARS, createTelegramChannel } from './telegram-channel.js';
 
@@ -244,6 +246,50 @@ describe('createTelegramChannel', () => {
       kind: 'transient',
       error: 'telegram request failed: TypeError: fetch failed: ENOTFOUND',
     });
+  });
+
+  // OPS-6: the send may have happened. A repeated alert is better than a lost one.
+  it('retries a 200 whose body is oversized or breaks off', async () => {
+    const huge = stubFetch(
+      () => new Response(`{"ok":true,"x":"${'a'.repeat(PROVIDER_MAX_BODY_BYTES)}"}`),
+    );
+    await expect(channel(huge).deliver(message())).resolves.toEqual({
+      kind: 'transient',
+      error: 'telegram returned 200: <oversized body>',
+    });
+
+    const broken = stubFetch(
+      () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.error(new Error('socket hang up'));
+            },
+          }),
+        ),
+    );
+    await expect(channel(broken).deliver(message())).resolves.toEqual({
+      kind: 'transient',
+      error: 'telegram returned 200: <unreadable body>',
+    });
+  });
+
+  it('sends without a sound only when asked to', async () => {
+    const bodies: unknown[] = [];
+    const recording: typeof globalThis.fetch = (_url, init) => {
+      bodies.push(JSON.parse(init?.body as string));
+      return Promise.resolve(new Response('{"ok":true}'));
+    };
+    for (const silent of [false, true]) {
+      await createTelegramChannel({
+        botToken: '1:a',
+        now: () => 0,
+        fetch: recording,
+        silent,
+      }).deliver(message());
+    }
+    expect(bodies[0]).not.toHaveProperty('disable_notification');
+    expect(bodies[1]).toMatchObject({ disable_notification: true });
   });
 
   it('scrubs the bot token from anything fetch or Telegram echoes back', async () => {

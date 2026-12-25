@@ -74,6 +74,31 @@ describe('DS-3 EFFIS archive', () => {
     await writeFile(join(root, 'effis', 'extra.geojson'), body);
     await expect(checkEffisArchive(root)).rejects.toThrow('unexpected');
   });
+  it('stops an oversized layer early, keeps nothing, and accepts one of exactly the cap', async () => {
+    const limit = Buffer.byteLength(body);
+    let pulls = 0;
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          pulls += 1;
+          controller.enqueue(new Uint8Array(limit));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    await expect(
+      fetchEffisArchive(root, () => Promise.resolve(new Response(stream)), clock, limit),
+    ).rejects.toThrow('modis.ba.poly.2020.geojson is over the');
+    expect({ pulls, cancelled }).toEqual({ pulls: 2, cancelled: true });
+    expect(await readdir(root)).toEqual([]);
+
+    const { sources } = await fetchEffisArchive(root, ok, clock, limit);
+    expect(sources.map((source) => source.bytes)).toEqual(Array(6).fill(limit));
+  });
   it.each([
     [503, body],
     [200, '<ServiceException/>'],

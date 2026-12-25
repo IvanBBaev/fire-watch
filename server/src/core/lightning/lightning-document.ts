@@ -26,7 +26,11 @@
  */
 
 import type { BoundingBox } from '../config/polling-bbox.js';
-import { utcDayStartMs } from '@fire-watch/contracts';
+import {
+  LIGHTNING_OVERLAY_SCHEMA_VERSION,
+  utcDayStartMs,
+  type LightningOverlayDocument,
+} from '@fire-watch/contracts';
 
 import {
   LIGHTNING_FILTER,
@@ -52,8 +56,6 @@ import {
  */
 export const LIGHTNING_DOCUMENT_SCHEMA_VERSION = 2;
 export const LIGHTNING_RECORD_SCHEMA_VERSION = 2;
-/** The route's body is unchanged by the storage bump; the web parser pins this. */
-export const LIGHTNING_OVERLAY_SCHEMA_VERSION = 1;
 
 export const LIGHTNING_RECORD_DIR = 'lightning/mtg-li/lfl';
 export const LIGHTNING_CURRENT_PATH = 'overlays/lightning/current.json';
@@ -382,18 +384,8 @@ export function parseLightningRecord(text: string): LightningRecord | null {
   return raw as unknown as LightningRecord;
 }
 
-/** The body the route serves: the document's flashes as of `now`, inside `box`. */
-export interface LightningOverlayBody {
-  readonly schema_version: number;
-  readonly source: typeof LIGHTNING_SOURCE;
-  readonly covered_from: string;
-  readonly covered_through: string;
-  readonly available_at: string;
-  /** Products merged; with the window it lets a reader see a gap in coverage. */
-  readonly products: number;
-  readonly retention_hours: number;
-  readonly flashes: readonly LightningDocumentFlash[];
-}
+/** The body the route serves, before it adds the credit: the flashes as of `now`, inside `box`. */
+export type LightningOverlayBody = Omit<LightningOverlayDocument, 'attribution'>;
 
 export type LightningSelection =
   | { readonly ok: true; readonly body: LightningOverlayBody; readonly expiresAt: EpochMs }

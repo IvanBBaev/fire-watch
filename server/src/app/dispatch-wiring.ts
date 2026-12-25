@@ -46,7 +46,12 @@
  */
 
 import { WORKER_POOLS } from './pool-budget.js';
-import { createAlertGateway, createLiveChannels, type LiveChannels } from './alert-wiring.js';
+import {
+  createAlertGateway,
+  createLiveChannels,
+  createOperatorAlertGateway,
+  type LiveChannels,
+} from './alert-wiring.js';
 import { ConfigError, type ServerConfig } from './config.js';
 import { reportDispatch } from './dispatch-reporter.js';
 import type {
@@ -64,9 +69,16 @@ import {
   createPgAlertDispatchQueue,
   createPgSendRateReader,
 } from '../adapters/db/pg-alert-dispatch-queue.js';
+import { createPgOperatorOutbox } from '../adapters/db/pg-operator-outbox.js';
 import { createPgWebhookDeliveryStore } from '../adapters/db/pg-webhook-store.js';
 import { createPgPool } from '../adapters/db/pg-pool.js';
 import { createPgRecipientResolver } from '../adapters/db/pg-recipient-resolver.js';
+import type {
+  OperatorGateway,
+  OperatorSendResult,
+} from '../adapters/alerts/gateway/operator-gateway.js';
+import { createHealthchecksCanaryPing } from '../adapters/monitoring/healthchecks-canary-ping.js';
+import { canonicalJson } from '../core/determinism/canonical-json.js';
 import { systemSleeper } from '../adapters/scheduler/system-sleeper.js';
 import { createFsDispatchControlStore } from '../adapters/storage/fs-dispatch-control-store.js';
 import {
@@ -239,6 +251,29 @@ export function createDispatchCycle(deps: DispatchCycleDeps): () => Promise<Disp
   };
 }
 
+/**
+ * The dispatch cycle, then one operator-outbox send (J1). After, so a canary never delays a
+ * user alert in the same cycle; only when the cycle succeeded, so a canary proves that the
+ * loop works; and caught, because a canary must never fail a dispatch cycle.
+ */
+export function withOperatorOutbox<T>(
+  cycle: () => Promise<T>,
+  operator: OperatorGateway,
+  writeLine: (line: string) => void,
+): () => Promise<T> {
+  return async () => {
+    const report = await cycle();
+    let result: OperatorSendResult | { readonly kind: 'errored'; readonly error: string };
+    try {
+      result = await operator.runOnce();
+    } catch (error) {
+      result = { kind: 'errored', error: describeError(error) };
+    }
+    if (result.kind !== 'idle') writeLine(canonicalJson({ operator_outbox: result }));
+    return report;
+  };
+}
+
 export interface DispatchJobDeps {
   /** One canonical-JSON line per cycle, newline excluded; the worker adds it. */
   writeLine(line: string): void;
@@ -298,6 +333,7 @@ export function startDispatchJob(
     applicationName: `${config.applicationName}-dispatch`,
   });
   let channels: LiveChannels['channels'];
+  let operator: OperatorGateway | null = null;
   try {
     ({ channels } = createLiveChannels({
       config: config.alertChannels,
@@ -313,6 +349,23 @@ export function startDispatchJob(
               selfAddresses: config.webhookSelfAddresses ?? [],
             },
     }));
+    if (config.operatorAlerts != null) {
+      operator = createOperatorAlertGateway({
+        config: config.operatorAlerts,
+        queue: createPgOperatorOutbox(pool),
+        now,
+        ...(config.heartbeatPingBaseUrl === null
+          ? {}
+          : {
+              onDelivered: createHealthchecksCanaryPing({
+                pingBaseUrl: config.heartbeatPingBaseUrl,
+                onError: (reason) => {
+                  deps.writeLine(canonicalJson({ canary_ping_failed: { reason } }));
+                },
+              }),
+            }),
+      });
+    }
   } catch (error) {
     void pool.end();
     throw error;
@@ -340,7 +393,12 @@ export function startDispatchJob(
         clock: systemClock,
         sleeper: systemSleeper,
         signal,
-        run: cycle,
+        run:
+          operator === null
+            ? cycle
+            : withOperatorOutbox(cycle, operator, (line) => {
+                deps.writeLine(line);
+              }),
         report: deps.observe === undefined ? report : deps.observe(report),
         ...(deps.lock === undefined ? {} : { lock: deps.lock }),
         ...(deps.skipped === undefined ? {} : { skipped: deps.skipped }),

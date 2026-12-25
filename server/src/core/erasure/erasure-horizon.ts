@@ -8,7 +8,7 @@
  *
  * **Where the 30 days go.** OPERATIONS §6.2 splits the nightly dump: the personal set
  * (`fw-personal/`) keeps 28 daily artifacts and no weeklies (rule 5), and from v1 the WAL
- * archive and its base backups are bound to the same 28 days (rule 9). The main set keeps
+ * archive and its base backups keep 14 days, under the same ceiling (rule 9). The main set keeps
  * 14 daily + 8 weekly — 56 days — and is allowed to, because it carries personal tables'
  * DDL but not their rows, and the outbox only as the pseudonymized projection of rule 7.
  * Rule 5 states the 2-day gap between 28 and 30 as margin for a lifecycle sweep that runs
@@ -61,9 +61,9 @@ export const ERASURE_HORIZON: ErasureHorizon = {
     {
       tier: 'wal-pitr',
       holdsPersonalData: true,
-      retentionDays: 28,
+      retentionDays: 14,
       from: 'v1',
-      spec: 'OPERATIONS §6.2 rule 9: the WAL archive and base backups share the 28-day ceiling',
+      spec: 'OPERATIONS §6.2 rule 9: 14 days for the WAL archive and its base backups, which copy physical pages',
     },
     {
       tier: 'fw-main',

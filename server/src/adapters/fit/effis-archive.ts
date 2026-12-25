@@ -6,6 +6,14 @@ import { isDeepStrictEqual } from 'node:util';
 import { parseEffisPerimeters } from '../../core/fit/effis-perimeters.js';
 import { EFFIS_PLAN } from '../../core/fit/effis-plan.js';
 import { isoFromEpochMs, type Clock } from '../../core/ports/clock.js';
+import { readBoundedBytes } from '../http/read-bounded-text.js';
+
+/**
+ * One season layer. The largest recorded, 2020, is 70,074,089 bytes (DATASETS DS-6); the
+ * cap leaves over three times that and stays below V8's ~512 MiB string limit, which
+ * `describeLayer` needs to parse the file.
+ */
+export const EFFIS_ARCHIVE_MAX_LAYER_BYTES = 256 * 1024 * 1024;
 
 const {
   version,
@@ -67,6 +75,7 @@ export async function fetchEffisArchive(
   root: string,
   fetchFn: (url: string) => Promise<Response>,
   clock: Clock,
+  maxLayerBytes = EFFIS_ARCHIVE_MAX_LAYER_BYTES,
 ) {
   await mkdir(root, { recursive: true });
   if ((await readdir(root)).includes('effis'))
@@ -78,7 +87,10 @@ export async function fetchEffisArchive(
       const response = await fetchFn(layer.url);
       if (response.status !== 200)
         throw new Error(layer.fileName + ' HTTP ' + String(response.status));
-      const bytes = Buffer.from(await response.arrayBuffer());
+      const body = await readBoundedBytes(response, maxLayerBytes);
+      if (body === null)
+        throw new Error(layer.fileName + ' is over the ' + String(maxLayerBytes) + '-byte cap');
+      const bytes = Buffer.from(body.buffer);
       sources.push(describeLayer(layer, bytes));
       await writeFile(join(dir, layer.fileName), bytes);
     }

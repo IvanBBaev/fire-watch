@@ -32,12 +32,16 @@
  * event holds.
  */
 
+import {
+  HISTORY_RANGES,
+  HISTORY_SCHEMA_VERSION,
+  type HistoryDocument,
+  type HistoryRange,
+  type WireAttribution,
+} from '@fire-watch/contracts';
+
 import { isoFromEpochMs, type EpochMs } from '../ports/clock.js';
 import type { HistoryDetectionRow } from '../ports/history-reader.js';
-
-/** The ranges a reader can ask for, shortest first. Order is the UI's order too. */
-export const HISTORY_RANGES = ['24h', '3d', '7d'] as const;
-export type HistoryRange = (typeof HISTORY_RANGES)[number];
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -53,9 +57,6 @@ export const HISTORY_BUCKET_MS = 10 * MINUTE_MS;
 
 /** About 110 m at the equator, less in longitude at Bulgaria's latitude. */
 export const COORDINATE_DECIMALS = 3;
-
-/** Bumped when the document's shape changes incompatibly; part of the ETag. */
-export const HISTORY_SCHEMA_VERSION = 1;
 
 /**
  * The default body bound: about 30 bytes a row, so a full body stays near 300 KB before
@@ -101,45 +102,6 @@ export function parseHistoryQuery(query: unknown): HistoryQueryVerdict {
   return isHistoryRange(range) ? { ok: true, range } : { ok: false, reason: 'bad_range' };
 }
 
-export interface HistoryAttribution {
-  readonly id: string;
-  readonly source: string;
-  readonly text: string;
-  readonly href?: string;
-}
-
-/** The columnar detections: index `i` across every array is one detection. */
-export interface HistoryColumns {
-  /** Minutes from `window_from`, ascending. */
-  readonly t: readonly number[];
-  readonly lon: readonly number[];
-  readonly lat: readonly number[];
-  /** Fire radiative power in MW to one decimal, `null` where the product has none. */
-  readonly frp: readonly (number | null)[];
-  /** Index into `sources`. */
-  readonly s: readonly number[];
-  /** Index into `events`, or `-1` when no live event holds the detection. */
-  readonly e: readonly number[];
-}
-
-export interface HistoryDocument {
-  readonly schema_version: number;
-  readonly range: HistoryRange;
-  readonly window_from: string;
-  readonly window_to: string;
-  /** The window's end: the body depends on nothing later. */
-  readonly generated_at: string;
-  /** True when older detections were left out to keep the body bounded. */
-  readonly truncated: boolean;
-  readonly count: number;
-  /** Registry source ids, sorted. */
-  readonly sources: readonly string[];
-  /** Live event public ids, sorted. */
-  readonly events: readonly string[];
-  readonly detections: HistoryColumns;
-  readonly attribution: readonly HistoryAttribution[];
-}
-
 export function quantiseCoordinate(value: number): number {
   const scale = 10 ** COORDINATE_DECIMALS;
   // `+ 0` folds a negative zero, which JSON would otherwise print as `0` anyway.
@@ -163,7 +125,7 @@ export function buildHistoryDocument(input: {
   readonly window: HistoryWindow;
   readonly rows: readonly HistoryDetectionRow[];
   readonly maxDetections: number;
-  readonly attribution: readonly HistoryAttribution[];
+  readonly attribution: readonly WireAttribution[];
 }): HistoryDocument {
   const { window, maxDetections } = input;
   if (!Number.isSafeInteger(maxDetections) || maxDetections < 1) {
