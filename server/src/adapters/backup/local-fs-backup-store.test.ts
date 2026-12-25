@@ -38,7 +38,9 @@ describe('local-fs backup store', () => {
     const artifact = staged('main-bytes');
     await store.upload(key, artifact, { sha256: artifact.sha256, 'backup-set': 'main' });
 
-    expect(await store.list('fw-main/')).toEqual([{ key, lastModifiedMs: null, sizeBytes: null }]);
+    expect(await store.list('fw-main/')).toEqual([
+      { key, lastModifiedMs: expect.any(Number) as number, sizeBytes: artifact.bytes },
+    ]);
     expect(await store.list('fw-personal/')).toEqual([]);
     expect(statSync(join(root, key)).mode & 0o777).toBe(0o600);
     expect(statSync(join(root, 'fw-main')).mode & 0o777).toBe(0o700);

@@ -51,7 +51,7 @@ const ARTIFACT_NAME_RE = /^fire-watch-(main|personal)-\d{8}T\d{6}Z\.dump\.age$/;
 /** One Postgres client tool, through the prefix. */
 export function pgCommand(
   connection: PgConnection,
-  tool: 'psql' | 'pg_dump' | 'pg_restore',
+  tool: 'psql' | 'pg_dump' | 'pg_restore' | 'pg_basebackup',
   args: readonly string[],
 ): CommandSpec {
   const [head, ...rest] = connection.execPrefix;

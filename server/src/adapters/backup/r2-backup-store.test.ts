@@ -7,7 +7,7 @@ import type { Readable } from 'node:stream';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { VirtualClock } from '../../core/ports/clock.js';
-import { createR2BackupStore, parseListObjectsV2 } from './r2-backup-store.js';
+import { createR2BackupStore, MAX_LIST_PAGE_BYTES, parseListObjectsV2 } from './r2-backup-store.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'fw-r2-backup-'));
 afterAll(() => {
@@ -58,6 +58,26 @@ function store(fetch: typeof globalThis.fetch) {
     clock: new VirtualClock('2026-09-24T02:25:00Z'),
     fetch,
   });
+}
+
+/** Sends `first`, then `size` more bytes, and would keep going if it were not cancelled. */
+function oversizedStream(first: string, size: number) {
+  const seen = { cancelled: false, pulls: 0 };
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        seen.pulls += 1;
+        if (seen.pulls === 1) controller.enqueue(new TextEncoder().encode(first));
+        else if (seen.pulls === 2) controller.enqueue(new Uint8Array(size).fill(0x20));
+        else controller.close();
+      },
+      cancel() {
+        seen.cancelled = true;
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  return { seen, stream };
 }
 
 describe('upload', () => {
@@ -148,6 +168,72 @@ describe('list', () => {
       () => new Response('<Error><Code>NoSuchBucket</Code></Error>', { status: 404 }),
     );
     await expect(store(f.fetch).list('fw-main/')).rejects.toThrow('HTTP 404 NoSuchBucket');
+  });
+
+  it('reads only the start of an oversized error body', async () => {
+    const { seen, stream } = oversizedStream('<Error><Code>SlowDown</Code>', 4096);
+    const f = fakeFetch(() => new Response(stream, { status: 503 }));
+    await expect(store(f.fetch).list('fw-main/')).rejects.toThrow(/HTTP 503 SlowDown$/);
+    expect(seen).toEqual({ cancelled: true, pulls: 2 });
+  });
+
+  it('throws on an oversized page instead of returning a partial list', async () => {
+    const { seen, stream } = oversizedStream(
+      `<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>${KEY}</Key></Contents>`,
+      MAX_LIST_PAGE_BYTES,
+    );
+    const f = fakeFetch(() => new Response(stream));
+    await expect(store(f.fetch).list('fw-main/')).rejects.toThrow(
+      `R2 list fw-main/ page exceeded ${String(MAX_LIST_PAGE_BYTES)} bytes`,
+    );
+    expect(seen).toEqual({ cancelled: true, pulls: 2 });
+  });
+
+  it.each([
+    [
+      'a truncated page without a token',
+      '<ListBucketResult><IsTruncated>true</IsTruncated></ListBucketResult>',
+      /no continuation token/,
+    ],
+    [
+      'a body that is not a listing',
+      '<html>maintenance</html>',
+      /without a complete ListBucketResult/,
+    ],
+    ['an empty body', '', /without a complete ListBucketResult/],
+    [
+      'a listing cut short',
+      `<ListBucketResult><Contents><Key>${KEY}</Key></Contents>`,
+      /without a complete ListBucketResult/,
+    ],
+  ])('throws on %s instead of returning what it has', async (_name, body, message) => {
+    const f = fakeFetch(() => new Response(body));
+    await expect(store(f.fetch).list('fw-main/')).rejects.toThrow(message);
+    expect(f.calls).toHaveLength(1);
+  });
+
+  it('returns nothing for an empty prefix, with the namespace R2 sends', async () => {
+    const f = fakeFetch(
+      () =>
+        new Response(
+          '<?xml version="1.0"?><ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><IsTruncated>false</IsTruncated></ListBucketResult>\n',
+        ),
+    );
+    await expect(store(f.fetch).list('fw-main/')).resolves.toEqual([]);
+  });
+
+  it('accepts a full page of the longest keys, every byte escaped', async () => {
+    const entry =
+      `<Contents><Key>${'&quot;'.repeat(1024)}</Key>` +
+      '<LastModified>2026-09-24T02:30:00.000Z</LastModified>' +
+      `<ETag>&quot;${'a'.repeat(32)}-10000&quot;</ETag><Size>5497558138880</Size>` +
+      '<StorageClass>STANDARD_IA</StorageClass></Contents>';
+    const f = fakeFetch(
+      () => new Response(`<ListBucketResult>${entry.repeat(1000)}</ListBucketResult>`),
+    );
+    const listed = await store(f.fetch).list('');
+    expect(listed).toHaveLength(1000);
+    expect(listed[999]?.key).toBe('"'.repeat(1024));
   });
 });
 

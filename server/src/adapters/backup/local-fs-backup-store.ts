@@ -15,7 +15,7 @@
  */
 
 import { createReadStream } from 'node:fs';
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, sep } from 'node:path';
 
 import { parseBackupObjectKey } from '../../core/backup/backup-keys.js';
@@ -31,6 +31,7 @@ import {
   type BackupRetentionPolicy,
   type ListedObject,
 } from '../../core/backup/retention.js';
+import { parseWalArchiveKey } from '../../core/backup/wal-archive.js';
 import type { Clock } from '../../core/ports/clock.js';
 import { writeHashed } from './r2-backup-store.js';
 
@@ -56,7 +57,7 @@ export function createLocalFsBackupStore(options: LocalFsBackupStoreOptions): Lo
   const policy = options.policy ?? BACKUP_RETENTION;
 
   function pathOf(key: string): string {
-    if (parseBackupObjectKey(key) === null) {
+    if (parseBackupObjectKey(key) === null && parseWalArchiveKey(key) === null) {
       throw new RangeError(`${JSON.stringify(key)} is not a backup object key`);
     }
     return join(options.root, ...key.split('/'));
@@ -73,8 +74,10 @@ export function createLocalFsBackupStore(options: LocalFsBackupStoreOptions): Lo
     }
     for (const entry of entries) {
       if (!entry.isFile() || entry.name.endsWith(META_SUFFIX)) continue;
-      const key = relative(options.root, join(entry.parentPath, entry.name)).split(sep).join('/');
-      out.push({ key, lastModifiedMs: null, sizeBytes: null });
+      const path = join(entry.parentPath, entry.name);
+      const key = relative(options.root, path).split(sep).join('/');
+      const { mtimeMs, size } = await stat(path);
+      out.push({ key, lastModifiedMs: mtimeMs, sizeBytes: size });
     }
     return out;
   }

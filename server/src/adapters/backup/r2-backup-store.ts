@@ -37,6 +37,7 @@ import type {
 } from '../../core/backup/ports.js';
 import type { ListedObject } from '../../core/backup/retention.js';
 import type { Clock } from '../../core/ports/clock.js';
+import { readBoundedText } from '../http/read-bounded-text.js';
 import {
   canonicalQueryString,
   EMPTY_PAYLOAD_SHA256,
@@ -51,6 +52,13 @@ export const BACKUP_TRANSFER_TIMEOUT_MS = 30 * 60_000;
 export const BACKUP_LIST_TIMEOUT_MS = 30_000;
 /** A runaway listing is a bug or a foreign bucket; the real one holds ~100 objects. */
 export const MAX_LIST_PAGES = 50;
+/**
+ * A page holds at most 1000 keys of at most 1024 bytes. XML escaping can grow a byte to six
+ * (`&quot;`), so about 6 MiB of keys plus some 400 bytes of other fields per object.
+ */
+export const MAX_LIST_PAGE_BYTES = 8 * 1024 * 1024;
+/** An S3 error document is a few hundred bytes, with `<Code>` near its start. */
+const MAX_ERROR_BODY_BYTES = 4096;
 
 const META_PREFIX = 'x-amz-meta-';
 const META_NAME_RE = /^[a-z0-9-]+$/;
@@ -173,9 +181,20 @@ export function createR2BackupStore(options: R2BackupStoreOptions): R2BackupStor
         if (!response.ok) {
           throw new Error(`R2 GET list ${prefix} failed: ${await describeFailure(response)}`);
         }
-        const parsed = parseListObjectsV2(await response.text());
+        const xml = await readBoundedText(response, MAX_LIST_PAGE_BYTES);
+        if (xml === null) {
+          // Never an empty or partial listing: retention is audited against the result.
+          throw new Error(`R2 list ${prefix} page exceeded ${String(MAX_LIST_PAGE_BYTES)} bytes`);
+        }
+        if (!/<ListBucketResult[\s>]/.test(xml) || !xml.trimEnd().endsWith('</ListBucketResult>')) {
+          throw new Error(`R2 list ${prefix} answered without a complete ListBucketResult`);
+        }
+        const parsed = parseListObjectsV2(xml);
         out.push(...parsed.objects);
-        if (!parsed.truncated || parsed.nextToken === null) return out;
+        if (!parsed.truncated) return out;
+        if (parsed.nextToken === null) {
+          throw new Error(`R2 list ${prefix} is truncated but has no continuation token`);
+        }
         token = parsed.nextToken;
       }
       throw new Error(`R2 list ${prefix} exceeded ${String(MAX_LIST_PAGES)} pages`);
@@ -304,7 +323,7 @@ function decodeXml(text: string): string {
 async function describeFailure(response: Response): Promise<string> {
   let code: string | null = null;
   try {
-    const text = (await response.text()).slice(0, 4096);
+    const text = (await readBoundedText(response, MAX_ERROR_BODY_BYTES, 'excerpt')) ?? '';
     code = /<Code>([A-Za-z0-9]{1,64})<\/Code>/.exec(text)?.[1] ?? null;
   } catch {
     // The status alone is still a useful line.

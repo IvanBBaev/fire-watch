@@ -34,6 +34,7 @@ import {
   type BackupSet,
   type BackupTierName,
 } from './backup-keys.js';
+import { parseWalArchiveKey, WAL_PREFIX, WAL_RETENTION_DAYS } from './wal-archive.js';
 
 const DAY_MS = 86_400_000;
 
@@ -175,7 +176,10 @@ export interface LifecycleRule {
   readonly expireNoncurrentAfterDays: number;
 }
 
-/** One rule per armed (set, tier). An unarmed tier emits nothing: nothing is written there. */
+/**
+ * One rule per armed (set, tier), and one for the WAL archive with its base backups. An
+ * unarmed tier emits nothing: nothing is written there.
+ */
 export function lifecycleRules(policy: BackupRetentionPolicy = BACKUP_RETENTION): LifecycleRule[] {
   const rules: LifecycleRule[] = [];
   for (const set of BACKUP_SETS) {
@@ -190,6 +194,12 @@ export function lifecycleRules(policy: BackupRetentionPolicy = BACKUP_RETENTION)
       });
     }
   }
+  rules.push({
+    id: `fire-watch-wal-${String(WAL_RETENTION_DAYS)}d`,
+    prefix: WAL_PREFIX,
+    expireCurrentAfterDays: WAL_RETENTION_DAYS,
+    expireNoncurrentAfterDays: policy.noncurrentVersionDays,
+  });
   return rules;
 }
 
@@ -223,7 +233,7 @@ export interface RetentionPlan {
 /**
  * What the policy says about each listed object at `nowMs`. The age is measured from the
  * snapshot instant in the key, not from `LastModified`: a re-upload must not reset an
- * artifact's clock. An object in an unarmed tier, or not in our key layout at all, is
+ * artifact's clock. A WAL segment's key has no instant, so its upload time is used. An object in an unarmed tier, or not in our key layout at all, is
  * `unrecognized` — reported, never treated as expired, never silently ignored.
  */
 export function planRetention(
@@ -235,6 +245,27 @@ export function planRetention(
   const verdicts: RetentionVerdict[] = [];
   let oldestPersonal: number | null = null;
   for (const object of [...objects].sort((a, b) => a.key.localeCompare(b.key))) {
+    const archived = parseWalArchiveKey(object.key);
+    if (archived !== null) {
+      const sinceMs = archived.kind === 'base' ? archived.takenAtMs : object.lastModifiedMs;
+      if (sinceMs === null) {
+        verdicts.push({ key: object.key, action: 'unrecognized', reason: 'no upload time' });
+        continue;
+      }
+      const ageDays = Math.floor((nowMs - sinceMs) / DAY_MS);
+      verdicts.push(
+        ageDays < WAL_RETENTION_DAYS
+          ? { key: object.key, action: 'keep', ageDays }
+          : {
+              key: object.key,
+              action: 'expire',
+              ageDays,
+              limitDays: WAL_RETENTION_DAYS,
+              pastErasureHorizon: ageDays >= horizon.horizonDays,
+            },
+      );
+      continue;
+    }
     const parsed = parseBackupObjectKey(object.key);
     if (parsed === null) {
       verdicts.push({ key: object.key, action: 'unrecognized', reason: 'not a backup key' });

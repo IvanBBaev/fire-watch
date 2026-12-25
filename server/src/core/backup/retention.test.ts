@@ -155,6 +155,12 @@ describe('lifecycleRules', () => {
         expireCurrentAfterDays: 28,
         expireNoncurrentAfterDays: 1,
       },
+      {
+        id: 'fire-watch-wal-14d',
+        prefix: 'fw-wal/',
+        expireCurrentAfterDays: 14,
+        expireNoncurrentAfterDays: 1,
+      },
     ]);
   });
 });
