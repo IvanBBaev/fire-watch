@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-All ADRs were written pre-code (July 2026) from the twelve-review design corpus in
+ADRs 001–005 were written pre-code (July 2026) from the twelve-review design corpus in
 [`../reviews/`](../reviews/00-summary.md). Each ADR names its input reviews and is the
 authoritative distillation: **where an ADR and a review conflict, the ADR wins.**
 Amendments are appended to the original file and win over the original text; those
@@ -14,7 +14,8 @@ recorded below come from the second-round audit
 | [002](002-fireevent-identity-and-clustering.md) | FireEvent identity & incremental clustering | 2026-07-30 | Accepted; Amendments A1, A2 — 2026-08 (reviews 13 §3.3(15), 14 H1/H2/M5) |
 | [003](003-read-path-tiers.md) | Read path — snapshot-first tiers, SSE as enhancement | 2026-07-30 | Accepted; Amendment A1 2026-08-02 (reviews 13 §3.5(25), 14 M1) |
 | [004](004-alert-pipeline.md) | Alert pipeline — outbox, gateway, state machine, fail-closed budgets | 2026-07-30 | Accepted; Amendment A1 2026-08-02 (reviews 13 §3.5(22)/C5, 14 H4/M3/M4) |
-| [005](005-frontend-stack.md) | Frontend stack — Preact + signals, framework-free core | 2026-07-30 | Accepted |
+| [005](005-frontend-stack.md) | Frontend stack — Preact + signals, framework-free core | 2026-07-30 | Accepted; contracts part of D3 superseded by 006 |
+| [006](006-contracts.md) | Contracts — plain TypeScript, wire versions in one place | 2026-12-24 | Accepted |
 
 One-line summaries:
 
@@ -62,8 +63,11 @@ One-line summaries:
   deterministic B-budget cutoff (A1.1–A1.12).
 - **005** — `core/` and `map/` are framework-free by construction
   (dependency-cruiser-enforced); Preact + signals only in `ui/`; Vite 8; CI-enforced
-  bundle budgets (entry ≤85 / map ≤290 / critical ≤350 / CSS ≤20 KB gz); contracts
-  consumed directly as TypeBox `Static<>`.
+  bundle budgets (entry ≤85 / map ≤290 / critical ≤350 / CSS ≤20 KB gz). Its
+  contracts clause is superseded by 006.
+- **006** — Wire documents are plain TypeScript in `packages/contracts`, with hand-written
+  parsers and no schema library; every `*_SCHEMA_VERSION` lives there, and a bump fails the
+  typecheck until the web and the server each restate it.
 
 **Companion, not an ADR:** [`../OPERATIONS.md`](../OPERATIONS.md) is the normative
 operations layer these ADRs assume — freshness budgets, the probe surface and
@@ -76,6 +80,8 @@ them.
 round 5, copy, thresholds and operations, data policy). Each row names the question, the
 decision, its rationale by §, where it was implemented, and when to revisit. Where a row
 changes an ADR-level contract, the ADR gets the amendment and the record points to it.
+[`founder-2026-12-24/`](founder-2026-12-24/) records, in the same format, the decisions the
+founder delegated on 2026-12-24.
 
 ## Conventions
 

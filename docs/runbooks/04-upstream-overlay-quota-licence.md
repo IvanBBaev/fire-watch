@@ -2,7 +2,7 @@
 
 > **PRE-SEASON DRAFT (2026-09-23).** Not yet exercised. EFFIS has been fetched only
 > against fixtures and development runs; the ArcGIS toggle (G6) is still being built;
-> no CDSE or GIBS server integration exists. Revise after season 1 and at every
+> no CDSE server integration exists; GIBS is only relayed (R5-SEC-8). Revise after season 1 and at every
 > pre-season drill (see [README](README.md)).
 
 **Class.** A free, no-SLA upstream that is *not* on the detection path fails or
@@ -47,9 +47,10 @@ Detection-path feeds (FIRMS, LSA SAF, EUMETSAT) going stale are
 Gaps:
 - `NOT YET BUILT (G6)`: ArcGIS usage metering and its 80% alarm. G6 is being built
   concurrently; update this row when it lands.
-- `NOT YET BUILT (no task yet)`: a CDSE quota dashboard alarm and any server-side GIBS
-  signal. GIBS and CDSE layers are not integrated server-side today, so there is
-  nothing to monitor.
+- `NOT YET BUILT (no task yet)`: a CDSE quota dashboard alarm. CDSE layers are not
+  integrated server-side today, so there is nothing to monitor.
+- `NOT YET BUILT (no task yet)`: a GIBS alarm. The API relays GIBS tiles with a cap of
+  1,200 upstream tiles an hour; past it the comparison shows no new images.
 - `NOT YET BUILT (G4 open point)`: a reject metric. Rejections show only in the
   refresh log line and in the evidence under `rejected/` in the state dir.
 - Known blind spot (G4): an error message drawn *into* an image of the requested size

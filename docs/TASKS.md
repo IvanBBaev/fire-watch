@@ -9,116 +9,127 @@ instead of writing.*
 <!-- release-progress:begin -->
 ## Release progress (Opus 5.5 hours)
 
-> Maintained by the `relase-opus-5-5-persentage` skill. Unit: wall-clock hours
-> of one autonomous Opus 5.5 session at this project's gate standard.
-> Numbers are computed by the skill's script from the table below.
+> The summary is generated from the ledger below by `scripts/release-progress.mjs`.
+> Unit: wall-clock hours of one autonomous Opus 5.5 session at this project's gate standard.
 
-| | |
+Release target: `public launch, May 2027`. It is reached when all GATES §3 launch gates are
+green and CP2 is recorded (IMPLEMENTATION-PLAN WP9). Current version: `0.0.0`.
+
+<!-- release-summary:begin -->
+
+| Signal | Value |
 |---|---|
-| Release target | `public launch, May 2027` — all GATES §3 launch gates green, CP2 recorded (IMPLEMENTATION-PLAN WP9) (current version `0.0.0`) |
-| Progress | **75.3 %** — 462.8 h of 615 h earned |
-| Remaining | **152.2 h** Opus 5.5 (9.1 h classified open, 143.1 h blocked) |
-| Blocked by | external accounts/hosts (FIRMS MAP_KEY, Hetzner VM + staging, R2/Cloudflare, EUMETSAT/LSA SAF, CORINE/CDS, VAPID, domain); founder decisions (copy keys, thresholds, withdrawal copy, beta criteria); legal (ЕООД, lawyer, DPAs); the live 2026/2027 seasons (CP1, live shadow, beta cohort) |
-| Calibration | WORKLOG 2026-10: C1 config digest ≈ 2–3 h, H5 SES/SNS hook ≈ 3–4 h, D7 fit machinery ≈ 6–8 h, wave-6/7 slices ≈ 1–2 h each; map items F14–F18 ≈ 4–8 h each |
-| Main CI | [50805345704](https://github.com/IvanBBaev/fire-watch/actions/runs/50805345704) succeeded at `30e2e1d` |
-| Updated | 2026-12-21 at `30e2e1d` |
+| Built | **75.3 %** (462.8 of 615.0 h) |
+| Proven on host | **0.0 %** (0.0 of 615.0 h) |
+| Founder-accepted | **0.0 %** (0.0 of 615.0 h) |
+| Not built | 9.1 h open, 90.6 h blocked-external, 52.5 h blocked-owner |
+| Release tasks | 210: 106 done, 66 landed but unproven, 38 not landed |
+| Off-release hours | V2 166 h (14 built), V3 44 h (5 built) |
+| Backlog | 2 unstruck founder entries, 127 pending copy keys, 18 fit decisions |
+| Main CI | [51386558477](https://github.com/IvanBBaev/fire-watch/actions/runs/51386558477) success at `e5fc7bc` (2026-12-23) |
 
-The percentage measures the estimated work recorded in this table. It excludes
-V2/V3 and does not establish host readiness or founder acceptance. The reporting
-proposal in [batch 1, Q7](decisions/batches/2026-11-02.md) remains open.
+<!-- release-summary:end -->
+
+- **Built** counts `done` rows. It says nothing about a host.
+- **Proven on host** and **Founder-accepted** count only rows whose cell holds a date and a
+  record. A dash means that no evidence is recorded.
+- V2 and V3 are outside the release hours.
+
+Calibration: C1 config digest ≈ 2–3 h, H5 SES/SNS hook ≈ 3–4 h, D7 fit machinery ≈ 6–8 h,
+wave-6/7 slices ≈ 1–2 h each, map items F14–F18 ≈ 4–8 h each (WORKLOG 2026-10).
 
 Partially built unticked tasks are split: their committed, green parts are earned in
 the per-track `*-built` rows; each task's remainder is its own row. `L*` rows are
 GATES §3 launch gates with no TASKS item yet.
 
-| ID | Item | Source | Status | Est h |
-|---|---|---|---|---|
-| A | Track A — corpus amendments A1–A23 | TASKS.md:219 | `done` | 35 |
-| B | Track B — WP0 scaffolding B1–B7 | TASKS.md:445 | `done` | 22 |
-| C2 | C2 — CSV validation, quarantine, anomaly breaker leg | TASKS.md:594 | `done` | 5 |
-| D-done | D2, D3, D9, D12 — identity, lifecycle, score, metrics base | TASKS.md:842–1328 | `done` | 26 |
-| E-done | E2, E5 — T0 snapshot path, safety banner contract | TASKS.md:1478, 1593 | `done` | 18 |
-| F-done | F1–F3, F5–F7, F9 — map frontend, a11y, keyless FIRMS | TASKS.md:1676–1970 | `done` | 42 |
-| G-done | G2, G4 — real Protomaps tiles + glyphs, style registry | TASKS.md:2049, 2070 | `done` | 8.5 |
-| H-done | H1–H3, H6 — alert engine, live evaluation, banner contract | TASKS.md:2142–2336 | `done` | 36 |
-| B-built | Built, committed and green parts of unticked B8, B9 | TASKS.md Track B status notes | `done` | 10.6 |
-| C-built | Built, committed and green parts of unticked C1, C3, C3a, C4, C5, C6, C7, C8, C9 | TASKS.md Track C status notes | `done` | 40.1 |
-| D-built | Built, committed and green parts of unticked D1, D4, D5, D6, D7, D8, D10 | TASKS.md Track D status notes | `done` | 43.3 |
-| E-built | Built, committed and green parts of unticked E1, E3, E4, E6 | TASKS.md Track E status notes | `done` | 20.5 |
-| F-built | Built, committed and green parts of unticked F4, F8, F10, F11, F12, F13, F14, F15, F16, F17, F18 | TASKS.md Track F status notes | `done` | 52.6 |
-| G-built | Built, committed and green parts of unticked G1, G3, G5, G6 | TASKS.md Track G status notes | `done` | 15.1 |
-| H-built | Built, committed and green parts of unticked H4, H5, H7, H8 | TASKS.md Track H status notes | `done` | 17 |
-| I-built | Built, committed and green parts of unticked I1, I2, I3, I4, I5, I6, I7 | TASKS.md Track I status notes | `done` | 30 |
-| J-built | Built, committed and green parts of unticked J1, J2, J3, J4, J5 | TASKS.md Track J status notes | `done` | 16.5 |
-| K-built | Built, committed and green parts of unticked K2 | TASKS.md Track K status notes | `done` | 4.2 |
-| L-built | Built, committed and green parts of L14 (constellation replay machinery, `pnpm constellation-replay`), L15 (docs/EDITORIAL-STANDARD.md draft, curated-statement rules in contracts, staff curation routes + `/staff/curation` form with two-person approval, `pnpm curation-rehearsal` + Postgres rehearsal test) and L16 (accessibility statement draft, AT protocol in docs/accessibility/, axe-core sweep) | GATES.md §3 L-14, L-15, L-16 | `done` | 13.5 |
-| B8 | B8 remainder: real archive download — FIRMS MAP_KEY + archive host | TASKS.md:522 | `blocked-external` | 0.7 |
-| B9 | B9 remainder: first real VM run — Hetzner account (host delivery verified locally in B9-F1) | TASKS.md:533 | `blocked-external` | 0.8 |
-| C1 | C1 remainder: run on deployed VM — MAP_KEY + VM | TASKS.md:549 | `blocked-external` | 0.2 |
-| C3 | C3 remainder: real LSA SAF GEO ingest — EUMETSAT/LSA SAF credentials | TASKS.md:599 | `blocked-external` | 2.7 |
-| C3a | C3a remainder: real LSA-502 granule + worker wiring — LSA SAF credentials | TASKS.md:610 | `blocked-external` | 1.3 |
-| C4 | C4 remainder: VM recording run, serve TTL, healthchecks slug — VM + hc account | TASKS.md:618 | `blocked-external` | 0.8 |
-| C5 | C5 remainder: monitoring accounts and WAL lag (approval sweep built) — host + accounts (thresholds decided 2026-10-30) | TASKS.md:633 | `blocked-external` | 1.4 |
-| C6 | C6 remainder: scratch-VM restore, R2, second copy — R2 + host; founder retention | TASKS.md:651 | `blocked-external` | 2.3 |
-| C7 | C7 remainder: dry-run on a real backfill month — needs B8 data | TASKS.md:674 | `blocked-external` | 0.4 |
-| C8 | C8 remainder: EFFIS/EUMETSAT licence text — Data Store registration; founder wording | TASKS.md:694 | `blocked-external` | 0.6 |
-| C9 | C9 remainder: week-one parity run — host + MAP_KEY; founder tolerances | TASKS.md:775 | `blocked-external` | 1 |
-| D1 | D1 remainder: fixture half — D5 fixtures; the 19 decisions ruled 2026-10-30 (data-policy D1-a..h) | TASKS.md:792 | `blocked-owner` | 1.2 |
-| D4 | D4 remainder: WP1 validation on real arrival times — live data | TASKS.md:887 | `blocked-external` | 0.8 |
-| D5 | D5 remainder: recut S1/S2/S6 to the picked candidates (data-policy D5), S3/S4 — measured lag | TASKS.md:950 | `blocked-owner` | 3 |
-| D6 | D6 remainder: English withdrawal draft implemented, localization and review pending | TASKS.md FD-6 | `blocked-owner` | 0.7 |
-| D7 | D7 remainder: real fit run, commit clustering_params_v2 — DS-1/DS-3 data (FIT_DECISIONS ratified 2026-10-30) | TASKS.md:1149 | `blocked-external` | 2.5 |
-| D8 | D8 remainder: shadow-PCR, real weekly report — EFFIS perimeters + live season | TASKS.md:1189 | `blocked-external` | 1.4 |
-| D10 | D10 remainder: CORINE, ERA5 cloud join, runtime consumer — CORINE/CDS accounts | TASKS.md:1310 | `blocked-external` | 7.2 |
-| E1 | E1 remainder: final verification + tick (no blocker) | TASKS.md:1424 | `done` | 0.4 |
-| E3 | E3 remainder: bucket/hostname/token, frozen-ingest check — R2/Cloudflare account | TASKS.md:1541 | `blocked-external` | 1 |
-| E4 | E4 remainder: fleet observation in staging — staging host | TASKS.md:1556 | `blocked-external` | 0.8 |
-| E6 | E6 remainder: staging + real R2 failover run — staging + R2 | TASKS.md:1652 | `blocked-external` | 1.4 |
-| F4 | F4 remainder: none — thresholds armed, copy cleared 2026-10-30 (thresholds-ops F4) | TASKS.md:1772 | `done` | 0.8 |
-| F8 | F8 remainder: real-basemap timing — G1 tile host | TASKS.md:1962 | `blocked-external` | 1 |
-| F10 | F10 remainder: none for copy — keys cleared 2026-10-30 (copy C-REG) | TASKS.md:1978 | `done` | 0.5 |
-| F11 | F11 remainder: none — EFFIS six classes, imagery in panel, keys cleared 2026-10-30 (copy C-FWI, C-F11) | TASKS.md:1984 | `done` | 0.9 |
-| F12 | F12 remainder: none — ON_DEMAND_DATA ratified, keys cleared 2026-10-30 | TASKS.md:1991 | `done` | 0.5 |
-| F13 | F13 remainder: none for copy — cleared 2026-10-30 (copy C-F13) | TASKS.md:1998 | `done` | 0.4 |
-| F14 | F14 remainder: none — ramp ratified, keys cleared 2026-10-30 | TASKS.md:2004 | `done` | 0.5 |
-| F15 | F15 remainder: CelesTrak commercial-use terms — lawyer (keys and thresholds settled 2026-10-30) | TASKS.md:2011 | `blocked-external` | 0.6 |
-| F16 | F16 remainder: S3 — annotate policy v3 implemented 2026-10-30 (data-policy F16-1..7); mask refresh sign-off is owner | TASKS.md:2018 | `blocked-owner` | 0.7 |
-| F17 | F17 remainder: none — okta 25/75 ratified, keys cleared 2026-10-30 | TASKS.md:2028 | `done` | 0.5 |
-| F18 | F18 remainder: real LFL lightning product — EUMETSAT account | TASKS.md:2034 | `blocked-external` | 1.1 |
-| G1 | G1 remainder: tile upload + full tiers — R2 bucket / tile host | TASKS.md:2046 | `blocked-external` | 1.8 |
-| G3 | G3 remainder: hosted DEM — DEM host; founder mirror location | TASKS.md:2053 | `blocked-external` | 1.3 |
-| G5 | G5 remainder: licence checks for Copernicus/OSM/OpenFreeMap/Terrarium/Protomaps (copy C-G5a..c) | TASKS.md:2089 | `blocked-external` | 0.6 |
-| G6 | G6 remainder: usage.json writer, tile endpoint — imagery provider key; owner sets the ceiling env (rule decided 2026-10-30) | TASKS.md:2111 | `blocked-external` | 1.3 |
-| H4 | H4 remainder: fixtures, rehearsal — staging; approval surface (floor armed 2026-10-30) | TASKS.md:2263 | `blocked-external` | 2.3 |
-| H5 | H5 remainder: L-5 physical-device test — VAPID keys + device (human act) | TASKS.md:2300 | `blocked-external` | 0.3 |
-| H7 | H7 owner explanation route (FD-1) | TASKS.md §H7 | `done` | 2.4 |
-| H8 | H8 remainder: nightly shadow report in staging — staging host | TASKS.md:2363 | `blocked-external` | 1 |
-| I1 | I1 remainder: OAuth, staff accounts, audit (mail sender/domain still founder; staff pure rules, staff storage, audit log and incident log (migration 026) WebAuthn (migration 027) and staff sessions, key removal and member changes (migration 029), TOTP sign-in, TOTP removal, wrong-code cap and off-boarding (migration 030), TOTP enrollment and the TOTP keyring env (migration 031) built 2026-10-22; re-admission of an off-boarded member built 2026-10-27) | TASKS.md:2382 | `open` | 6.3 |
-| I2 | I2 remainder: polygon edit, matcher — ЕООД before first stored zone (L-10) | TASKS.md:2395 | `blocked-owner` | 1.4 |
-| I3 | I3 remainder: delivery activation and Telegram bot wiring — founder bot identity + token | TASKS.md:2410 | `blocked-owner` | 2.5 |
-| I4 | I4 remainder: staging erasure drill; erasure-ledger retention — counsel (retentions armed 2026-10-30) | TASKS.md:2427 | `blocked-external` | 0.8 |
-| I5 | I5 remainder: 29 keys, legal review — lawyer + controller entity | TASKS.md:2469 | `blocked-owner` | 1 |
-| I6 | I6 remainder: sign-offs — lawyer, signed DPAs, ЕООД, DPO | TASKS.md:2484 | `blocked-owner` | 2.5 |
-| I7 | I7 remainder: staging drill run — staging host | TASKS.md:2500 | `blocked-external` | 0.6 |
-| J1 | J1 remainder: synthetic canary probe off-box (thresholds armed 2026-10-30); meta-alert route built 2026-10-22 | TASKS.md:2506 | `open` | 2.8 |
-| J2 | J2 remainder: real RTO runs — staging + R2 | TASKS.md:2517 | `blocked-external` | 0.8 |
-| J3 | J3 remainder: season-tested runbook revision — season experience | TASKS.md:2522 | `blocked-external` | 1.2 |
-| J4 | J4 remainder: run the deploy workflow with production host settings | TASKS.md:2532 | `blocked-external` | 1.8 |
-| J5 | J5 remainder: status hosting, DNS/DMARC — real domain + status host | TASKS.md:2542 | `blocked-external` | 2 |
-| K2 | K2 remainder: staging behind Cloudflare, measured baseline — staging + CF + generators | TASKS.md:2550 | `blocked-external` | 2.8 |
-| D11 | CP1 evaluation run and dated report | TASKS.md:1325 | `blocked-external` | 8 |
-| H9 | Live shadow Mar–Apr 2027 + staged enablement | TASKS.md:2375 | `blocked-external` | 12 |
-| K1 | Beta ≥ 500 users + CP2 instrumentation | TASKS.md:2548 | `blocked-owner` | 17 |
-| K3 | Launch checklist: fire drill L-11, legal L-10, Galileo | TASKS.md:2564 | `blocked-owner` | 10 |
-| K4 | Public launch (pre-season, May 2027) | TASKS.md:2566 | `blocked-owner` | 5 |
-| L4 | Per-season kill-switch rehearsal (no own task) | GATES.md §3 L-4 | `blocked-external` | 4 |
-| L6 | SES production-quota raise (human act) | GATES.md §3 L-6 | `blocked-owner` | 1 |
-| L7 | Correctness metrics as a launch gate (no own task) | GATES.md §3 L-7 | `blocked-external` | 4 |
-| L13 | v1 score calibration: ECE ≤ 0.07, Platt, bucket thresholds | GATES.md §3 L-13 | `blocked-external` | 8 |
-| L14 | L14 remainder: real reduced-stream run on DS-1/DS-3 + NOAA-21/SLSTR archive entries — data (NOAA-20 proxy ruled 2026-10-30, data-policy L14) | GATES.md §3 L-14 | `blocked-external` | 2 |
-| L15 | L15 remainder: founder sign-off of EDITORIAL-STANDARD.md (Bulgarian normative labels + correction copy, T2-alone rule, life_safety_relay/push, capture storage, quotation licence, named curator + second reviewer), staff host/cookie + mail sender so the routes register in api.ts, public rendering + machine-state reversion, staging rehearsal with two real people (L-17 profile) | GATES.md §3 L-15 | `blocked-owner` | 4 |
-| L16 | L16 remainder: dated manual AT pass M-1..M-3 (human), WCAG 2.1/2.2 choice + statement legal sign-off + reporting address (founder), CI-16 parity, alert-path items (statement draft /accessibility, protocol docs/accessibility/, axe-core e2e sweep built 2026-10-22) | GATES.md §3 L-16 | `blocked-owner` | 2.5 |
-| L17 | Restore-proven single deploy path (no own task) | GATES.md §3 L-17 | `blocked-external` | 4 |
+| ID | Item | Source | Status | Est h | Proven on host | Accepted |
+|---|---|---|---|---|---|---|
+| A | Track A — corpus amendments A1–A23 | TASKS.md:219 | `done` | 35 | — | — |
+| B | Track B — WP0 scaffolding B1–B7 | TASKS.md:445 | `done` | 22 | — | — |
+| C2 | C2 — CSV validation, quarantine, anomaly breaker leg | TASKS.md:594 | `done` | 5 | — | — |
+| D-done | D2, D3, D9, D12 — identity, lifecycle, score, metrics base | TASKS.md:842–1328 | `done` | 26 | — | — |
+| E-done | E2, E5 — T0 snapshot path, safety banner contract | TASKS.md:1478, 1593 | `done` | 18 | — | — |
+| F-done | F1–F3, F5–F7, F9 — map frontend, a11y, keyless FIRMS | TASKS.md:1676–1970 | `done` | 42 | — | — |
+| G-done | G2, G4 — real Protomaps tiles + glyphs, style registry | TASKS.md:2049, 2070 | `done` | 8.5 | — | — |
+| H-done | H1–H3, H6 — alert engine, live evaluation, banner contract | TASKS.md:2142–2336 | `done` | 36 | — | — |
+| B-built | Built, committed and green parts of unticked B8, B9 | TASKS.md Track B status notes | `done` | 10.6 | — | — |
+| C-built | Built, committed and green parts of unticked C1, C3, C3a, C4, C5, C6, C7, C8, C9 | TASKS.md Track C status notes | `done` | 40.1 | — | — |
+| D-built | Built, committed and green parts of unticked D1, D4, D5, D6, D7, D8, D10 | TASKS.md Track D status notes | `done` | 43.3 | — | — |
+| E-built | Built, committed and green parts of unticked E1, E3, E4, E6 | TASKS.md Track E status notes | `done` | 20.5 | — | — |
+| F-built | Built, committed and green parts of unticked F4, F8, F10, F11, F12, F13, F14, F15, F16, F17, F18 | TASKS.md Track F status notes | `done` | 52.6 | — | — |
+| G-built | Built, committed and green parts of unticked G1, G3, G5, G6 | TASKS.md Track G status notes | `done` | 15.1 | — | — |
+| H-built | Built, committed and green parts of unticked H4, H5, H7, H8 | TASKS.md Track H status notes | `done` | 17 | — | — |
+| I-built | Built, committed and green parts of unticked I1, I2, I3, I4, I5, I6, I7 | TASKS.md Track I status notes | `done` | 30 | — | — |
+| J-built | Built, committed and green parts of unticked J1, J2, J3, J4, J5 | TASKS.md Track J status notes | `done` | 16.5 | — | — |
+| K-built | Built, committed and green parts of unticked K2 | TASKS.md Track K status notes | `done` | 4.2 | — | — |
+| L-built | Built, committed and green parts of L14 (constellation replay machinery, `pnpm constellation-replay`), L15 (docs/EDITORIAL-STANDARD.md draft, curated-statement rules in contracts, staff curation routes + `/staff/curation` form with two-person approval, `pnpm curation-rehearsal` + Postgres rehearsal test) and L16 (accessibility statement draft, AT protocol in docs/accessibility/, axe-core sweep) | GATES.md §3 L-14, L-15, L-16 | `done` | 13.5 | — | — |
+| B8 | B8 remainder: real archive download — FIRMS MAP_KEY + archive host | TASKS.md:522 | `blocked-external` | 0.7 | — | — |
+| B9 | B9 remainder: first real VM run — Hetzner account (host delivery verified locally in B9-F1) | TASKS.md:533 | `blocked-external` | 0.8 | — | — |
+| C1 | C1 remainder: run on deployed VM — MAP_KEY + VM | TASKS.md:549 | `blocked-external` | 0.2 | — | — |
+| C3 | C3 remainder: real LSA SAF GEO ingest — EUMETSAT/LSA SAF credentials | TASKS.md:599 | `blocked-external` | 2.7 | — | — |
+| C3a | C3a remainder: real LSA-502 granule + worker wiring — LSA SAF credentials | TASKS.md:610 | `blocked-external` | 1.3 | — | — |
+| C4 | C4 remainder: VM recording run, serve TTL, healthchecks slug — VM + hc account | TASKS.md:618 | `blocked-external` | 0.8 | — | — |
+| C5 | C5 remainder: monitoring accounts and WAL lag (approval sweep built) — host + accounts (thresholds decided 2026-10-30) | TASKS.md:633 | `blocked-external` | 1.4 | — | — |
+| C6 | C6 remainder: scratch-VM restore, R2, second copy — R2 + host; founder retention | TASKS.md:651 | `blocked-external` | 2.3 | — | — |
+| C7 | C7 remainder: dry-run on a real backfill month — needs B8 data | TASKS.md:674 | `blocked-external` | 0.4 | — | — |
+| C8 | C8 remainder: EFFIS/EUMETSAT licence text — Data Store registration; founder wording | TASKS.md:694 | `blocked-external` | 0.6 | — | — |
+| C9 | C9 remainder: week-one parity run — host + MAP_KEY; founder tolerances | TASKS.md:775 | `blocked-external` | 1 | — | — |
+| D1 | D1 remainder: fixture half — D5 fixtures; the 19 decisions ruled 2026-10-30 (data-policy D1-a..h) | TASKS.md:792 | `blocked-owner` | 1.2 | — | — |
+| D4 | D4 remainder: WP1 validation on real arrival times — live data | TASKS.md:887 | `blocked-external` | 0.8 | — | — |
+| D5 | D5 remainder: recut S1/S2/S6 to the picked candidates (data-policy D5), S3/S4 — measured lag | TASKS.md:950 | `blocked-owner` | 3 | — | — |
+| D6 | D6 remainder: English withdrawal draft implemented, localization and review pending | TASKS.md FD-6 | `blocked-owner` | 0.7 | — | — |
+| D7 | D7 remainder: real fit run, commit clustering_params_v2 — DS-1/DS-3 data (FIT_DECISIONS ratified 2026-10-30) | TASKS.md:1149 | `blocked-external` | 2.5 | — | — |
+| D8 | D8 remainder: shadow-PCR, real weekly report — EFFIS perimeters + live season | TASKS.md:1189 | `blocked-external` | 1.4 | — | — |
+| D10 | D10 remainder: CORINE, ERA5 cloud join, runtime consumer — CORINE/CDS accounts | TASKS.md:1310 | `blocked-external` | 7.2 | — | — |
+| E1 | E1 remainder: final verification + tick (no blocker) | TASKS.md:1424 | `done` | 0.4 | — | — |
+| E3 | E3 remainder: bucket/hostname/token, frozen-ingest check — R2/Cloudflare account | TASKS.md:1541 | `blocked-external` | 1 | — | — |
+| E4 | E4 remainder: fleet observation in staging — staging host | TASKS.md:1556 | `blocked-external` | 0.8 | — | — |
+| E6 | E6 remainder: staging + real R2 failover run — staging + R2 | TASKS.md:1652 | `blocked-external` | 1.4 | — | — |
+| F4 | F4 remainder: none — thresholds armed, copy cleared 2026-10-30 (thresholds-ops F4) | TASKS.md:1772 | `done` | 0.8 | — | — |
+| F8 | F8 remainder: real-basemap timing — G1 tile host | TASKS.md:1962 | `blocked-external` | 1 | — | — |
+| F10 | F10 remainder: none for copy — keys cleared 2026-10-30 (copy C-REG) | TASKS.md:1978 | `done` | 0.5 | — | — |
+| F11 | F11 remainder: none — EFFIS six classes, imagery in panel, keys cleared 2026-10-30 (copy C-FWI, C-F11) | TASKS.md:1984 | `done` | 0.9 | — | — |
+| F12 | F12 remainder: none — ON_DEMAND_DATA ratified, keys cleared 2026-10-30 | TASKS.md:1991 | `done` | 0.5 | — | — |
+| F13 | F13 remainder: none for copy — cleared 2026-10-30 (copy C-F13) | TASKS.md:1998 | `done` | 0.4 | — | — |
+| F14 | F14 remainder: none — ramp ratified, keys cleared 2026-10-30 | TASKS.md:2004 | `done` | 0.5 | — | — |
+| F15 | F15 remainder: CelesTrak commercial-use terms — lawyer (keys and thresholds settled 2026-10-30) | TASKS.md:2011 | `blocked-external` | 0.6 | — | — |
+| F16 | F16 remainder: S3 — annotate policy v3 implemented 2026-10-30 (data-policy F16-1..7); mask refresh sign-off is owner | TASKS.md:2018 | `blocked-owner` | 0.7 | — | — |
+| F17 | F17 remainder: none — okta 25/75 ratified, keys cleared 2026-10-30 | TASKS.md:2028 | `done` | 0.5 | — | — |
+| F18 | F18 remainder: real LFL lightning product — EUMETSAT account | TASKS.md:2034 | `blocked-external` | 1.1 | — | — |
+| G1 | G1 remainder: tile upload + full tiers — R2 bucket / tile host | TASKS.md:2046 | `blocked-external` | 1.8 | — | — |
+| G3 | G3 remainder: hosted DEM — DEM host; founder mirror location | TASKS.md:2053 | `blocked-external` | 1.3 | — | — |
+| G5 | G5 remainder: licence checks for Copernicus/OSM/OpenFreeMap/Terrarium/Protomaps (copy C-G5a..c) | TASKS.md:2089 | `blocked-external` | 0.6 | — | — |
+| G6 | G6 remainder: usage.json writer, tile endpoint — imagery provider key; owner sets the ceiling env (rule decided 2026-10-30) | TASKS.md:2111 | `blocked-external` | 1.3 | — | — |
+| H4 | H4 remainder: fixtures, rehearsal — staging; approval surface (floor armed 2026-10-30) | TASKS.md:2263 | `blocked-external` | 2.3 | — | — |
+| H5 | H5 remainder: L-5 physical-device test — VAPID keys + device (human act) | TASKS.md:2300 | `blocked-external` | 0.3 | — | — |
+| H7 | H7 owner explanation route (FD-1) | TASKS.md §H7 | `done` | 2.4 | — | — |
+| H8 | H8 remainder: nightly shadow report in staging — staging host | TASKS.md:2363 | `blocked-external` | 1 | — | — |
+| I1 | I1 remainder: OAuth, staff accounts, audit (mail sender/domain still founder; staff pure rules, staff storage, audit log and incident log (migration 026) WebAuthn (migration 027) and staff sessions, key removal and member changes (migration 029), TOTP sign-in, TOTP removal, wrong-code cap and off-boarding (migration 030), TOTP enrollment and the TOTP keyring env (migration 031) built 2026-10-22; re-admission of an off-boarded member built 2026-10-27) | TASKS.md:2382 | `open` | 6.3 | — | — |
+| I2 | I2 remainder: polygon edit, matcher — ЕООД before first stored zone (L-10) | TASKS.md:2395 | `blocked-owner` | 1.4 | — | — |
+| I3 | I3 remainder: delivery activation and Telegram bot wiring — founder bot identity + token | TASKS.md:2410 | `blocked-owner` | 2.5 | — | — |
+| I4 | I4 remainder: staging erasure drill; erasure-ledger retention — counsel (retentions armed 2026-10-30) | TASKS.md:2427 | `blocked-external` | 0.8 | — | — |
+| I5 | I5 remainder: 29 keys, legal review — lawyer + controller entity | TASKS.md:2469 | `blocked-owner` | 1 | — | — |
+| I6 | I6 remainder: sign-offs — lawyer, signed DPAs, ЕООД, DPO | TASKS.md:2484 | `blocked-owner` | 2.5 | — | — |
+| I7 | I7 remainder: staging drill run — staging host | TASKS.md:2500 | `blocked-external` | 0.6 | — | — |
+| J1 | J1 remainder: synthetic canary probe off-box (thresholds armed 2026-10-30); meta-alert route built 2026-10-22 | TASKS.md:2506 | `open` | 2.8 | — | — |
+| J2 | J2 remainder: real RTO runs — staging + R2 | TASKS.md:2517 | `blocked-external` | 0.8 | — | — |
+| J3 | J3 remainder: season-tested runbook revision — season experience | TASKS.md:2522 | `blocked-external` | 1.2 | — | — |
+| J4 | J4 remainder: run the deploy workflow with production host settings | TASKS.md:2532 | `blocked-external` | 1.8 | — | — |
+| J5 | J5 remainder: status hosting, DNS/DMARC — real domain + status host | TASKS.md:2542 | `blocked-external` | 2 | — | — |
+| K2 | K2 remainder: staging behind Cloudflare, measured baseline — staging + CF + generators | TASKS.md:2550 | `blocked-external` | 2.8 | — | — |
+| D11 | CP1 evaluation run and dated report | TASKS.md:1325 | `blocked-external` | 8 | — | — |
+| H9 | Live shadow Mar–Apr 2027 + staged enablement | TASKS.md:2375 | `blocked-external` | 12 | — | — |
+| K1 | Beta ≥ 500 users + CP2 instrumentation | TASKS.md:2548 | `blocked-owner` | 17 | — | — |
+| K3 | Launch checklist: fire drill L-11, legal L-10, Galileo | TASKS.md:2564 | `blocked-owner` | 10 | — | — |
+| K4 | Public launch (pre-season, May 2027) | TASKS.md:2566 | `blocked-owner` | 5 | — | — |
+| L4 | Per-season kill-switch rehearsal (no own task) | GATES.md §3 L-4 | `blocked-external` | 4 | — | — |
+| L6 | SES production-quota raise (human act) | GATES.md §3 L-6 | `blocked-owner` | 1 | — | — |
+| L7 | Correctness metrics as a launch gate (no own task) | GATES.md §3 L-7 | `blocked-external` | 4 | — | — |
+| L13 | v1 score calibration: ECE ≤ 0.07, Platt, bucket thresholds | GATES.md §3 L-13 | `blocked-external` | 8 | — | — |
+| L14 | L14 remainder: real reduced-stream run on DS-1/DS-3 + NOAA-21/SLSTR archive entries — data (NOAA-20 proxy ruled 2026-10-30, data-policy L14) | GATES.md §3 L-14 | `blocked-external` | 2 | — | — |
+| L15 | L15 remainder: founder sign-off of EDITORIAL-STANDARD.md (Bulgarian normative labels + correction copy, T2-alone rule, life_safety_relay/push, capture storage, quotation licence, named curator + second reviewer), staff host/cookie + mail sender so the routes register in api.ts, public rendering + machine-state reversion, staging rehearsal with two real people (L-17 profile) | GATES.md §3 L-15 | `blocked-owner` | 4 | — | — |
+| L16 | L16 remainder: dated manual AT pass M-1..M-3 (human), WCAG 2.1/2.2 choice + statement legal sign-off + reporting address (founder), CI-16 parity, alert-path items (statement draft /accessibility, protocol docs/accessibility/, axe-core e2e sweep built 2026-10-22) | GATES.md §3 L-16 | `blocked-owner` | 2.5 | — | — |
+| L17 | Restore-proven single deploy path (no own task) | GATES.md §3 L-17 | `blocked-external` | 4 | — | — |
 
 ### History
 - 2026-10-13 `fb97640` — 71.9 %, 172.6 h left (first run; baseline 50/109 TASKS ticked plus built parts of the unticked; 8 GATES §3 launch gates without a TASKS item added as L-rows)
@@ -142,7 +153,8 @@ context beyond this file and the task's **Spec** pointers.
    repo is first initialized (task B1), AI-harness exclusions go into
    `.git/info/exclude` before anything else.
 5. **Done means checked:** on completion, tick the task's checkbox in this file and
-   append a short entry to `WORKLOG.md` (worklog format).
+   append a short entry to `WORKLOG.md` (worklog format). `[~]` means that code has
+   landed on `main` but "Done when" is not yet demonstrated. It is not done.
 6. **Acceptance is testable:** every task has a **Done when** — if you cannot
    demonstrate it, the task is not done.
 7. Track A tasks *apply* the recommendations of reviews 13/14 to the corpus.
@@ -190,9 +202,8 @@ when deferred → due; struck through or moved to the WORKLOG when taken):**
 
 [Decision batch 1](decisions/batches/2026-11-02.md) reconciles the overdue
 items below with review 26 Q1–Q7. Q1 and Q3 follow R5-1, R5-6 and R5-2.
-Q2 still needs Day 0 evidence. GP-12 settles the 2026 call only. The 2027
-target (Q6), default policy (Q4), proposed CP2 amendment (Q5) and reporting
-format (Q7) remain open. [Batch procedure](decisions/batches/README.md).
+Q2 still needs Day 0 evidence. Q4 to Q7 were decided on 2026-12-24 under the founder's
+second delegation ([records](decisions/founder-2026-12-24/)). [Batch procedure](decisions/batches/README.md).
 
 - ~~ADR-002 A2.3(3)'s FER exclusion contradicts itself: removing the 14-day
   unobservability closures from the numerator **only**, while leaving them in the
@@ -247,7 +258,7 @@ format (Q7) remain open. [Batch procedure](decisions/batches/README.md).
     the command is in `docs/ENGINEERING-PRACTICE.md` — still owner action.*
   - MAP_KEY and the DS-1 backfill → 30 → by 2026-11-20 (the winter fit window). Start by
     **2026-11-15**: that date decides whether CP1′ is 18 Dec or 15 Jan (R5-2). Still owner action.
-  - ~~Record CP1 as missed and date CP1′ (18 Dec vs 15 Jan) → 26, 30, 32 → before 2026-11-15.~~ → **decided 2026-10-30**: missed (`docs/reports/cp1-2026-10-31.md`); CP1′ 18 Dec if MAP_KEY + DS-1 start by 2026-11-15, else 15 Jan, on 2024 (R5-2, GATES §4).
+  - ~~Record CP1 as missed and date CP1′ (18 Dec vs 15 Jan) → 26, 30, 32 → before 2026-11-15.~~ → **decided 2026-10-30**: missed (`docs/reports/cp1-2026-10-31.md`); CP1′ 18 Dec if MAP_KEY + DS-1 start by 2026-11-15, else 15 Jan, on 2024 (R5-2, GATES §4). The condition was not met, so CP1′ is **2027-01-15** (GV-4).
   - Day 0 accounts (host, R2, domain, mail sender) → 26, 27 → by 2026-11-30.
   - ЕООД filing and a lawyer → 32 → by 2026-11-30; the L-10 chain is 10–14 weeks.
   - ~~Repository licence (proposed AGPL-3.0 code, CC BY 4.0 data) → 32 → by 2026-12-31.~~ → **decided 2026-10-30**: AGPL-3.0-only + CC BY 4.0 + trademark policy, applied after the dependency sweep and the lawyer's check (R5-3, R5-BIZ-5).
@@ -494,7 +505,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   `.editorconfig`, LICENSE decision, README kept as-is. **Done when:** first
   commit contains no harness files.
 - [x] **B2 — pnpm workspace + TS baseline.** Spec: IP WP0; ADR-005 D3. Needs: B1.
-  `packages/contracts` (TypeBox), `server/`, `web/`; TS `strict`,
+  `packages/contracts` (plain TypeScript, ADR-006), `server/`, `web/`; TS `strict`,
   `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`,
   `verbatimModuleSyntax`; Vite 8 pinned exact. **Done when:** `pnpm -r typecheck`
   green on the empty workspace.
@@ -563,7 +574,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   combined: `transformStyle` merge on theme swaps + idempotent
   `applyFireLayers` on every `style.load` (which also re-pushes source data and
   re-applies feature-state).*
-- [ ] **B8 — FIRMS 2020–2025 SP backfill kickoff.** Spec: IP WP0 week-1. Needs: B1. Register entry: DS-1 in `docs/data/DATASETS.md` — the manifest sha256 and the first `--check` date are filled in there, not here.
+- [~] **B8 — FIRMS 2020–2025 SP backfill kickoff.** Spec: IP WP0 week-1. Needs: B1. Register entry: DS-1 in `docs/data/DATASETS.md` — the manifest sha256 and the first `--check` date are filled in there, not here.
   Start the download (long lead time); resumable script + integrity manifest;
   archive layout documented. **Done when:** download running unattended with
   progress logging; feeds D7.
@@ -574,7 +585,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   OPERATIONS §6.4 documents layout + start command. The download itself cannot
   start without a real FIRMS MAP_KEY and a host with the archive volume
   (EXTERNAL-ACCOUNTS) — that is all that separates this from done.*
-- [ ] **B9 — `infra/cloud-init.yaml` + VM provisioning script.** Spec: A22
+- [~] **B9 — `infra/cloud-init.yaml` + VM provisioning script.** Spec: A22
   (OPERATIONS). Needs: B1, A22. VM class, host tuning, Postgres+PostGIS install,
   restore path stub. **Done when:** a fresh VM reaches "migrations applied" from
   one command.
@@ -593,7 +604,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
 
 ## Track C — WP1 ingestion in shadow mode (Aug–Sep 2026) — THE PRIORITY
 
-- [ ] **C1 — FIRMS Area API poller (hard deadline: recording by early Sep).** The first recorded day is DS-2's "first recorded day" in `docs/data/DATASETS.md`.
+- [~] **C1 — FIRMS Area API poller (hard deadline: recording by early Sep).** The first recorded day is DS-2's "first recorded day" in `docs/data/DATASETS.md`.
   Spec: DATA-SOURCES wave 1; ADR-002 D1; A18 pitfall table. Needs: B4, B5.
   Poller with the versioned bbox config, canonical source ids (A10), full
   provenance + reserved footprint fields, `available_at` capture. **Done when:**
@@ -652,7 +663,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   `available_at < acq_ts` clamp/flag), raw bytes retained on quarantine, batch
   size > N× baseline → quarantine + skip alerting. **Done when:** malformed
   fixture rows quarantine instead of landing.
-- [ ] **C3 — LSA SAF LSA-502 adapter + sandboxed netCDF worker.** Spec:
+- [~] **C3 — LSA SAF LSA-502 adapter + sandboxed netCDF worker.** Spec:
   DATA-SOURCES wave 1; A23. Needs: C1 pattern. SEVIRI FRP + CLM cloud mask;
   netCDF parsing in a sandboxed worker (E3). **Done when:** recording; a poisoned
   netCDF cannot crash the ingest process.
@@ -663,7 +674,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   credentials for the fetch adapter (EXTERNAL-ACCOUNTS), and C3a below — nothing
   yet turns HDF5 bytes into the payload the reader expects.*
   *2026-09-25 — the decoder for the second blocker exists (C3a, `createH5wasmDecoder`) but is not wired into the worker; it waits on a real granule to confirm the layout, and on bzip2 unpacking.*
-- [ ] **C3a — Spike: granule decode implementation.** Spec: 02 R-9; 05 §5.6.2 E3.
+- [~] **C3a — Spike: granule decode implementation.** Spec: 02 R-9; 05 §5.6.2 E3.
   Needs: C3 boundary (landed). h5wasm in-process vs a Python sidecar behind the
   existing `GranuleDecoder` port: LSA-502 HDF5 and LSA-509 netCDF-4, decode time
   per slot, image size, and what each does to the E3 containment argument.
@@ -671,7 +682,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   granule decodes to a `fire-watch.granule.v1` payload.
   *2026-09-25 — outcome doc `docs/spikes/c3a-granule-decode.md`: h5wasm 0.10.3 (pinned; NIST + HDF5 BSD licence) inside the existing child-process wall under the Node permission model (fs-read allowlist, no writes/child processes/eval, 512 MiB wasm + 256 MiB heap caps); Python sidecar is Plan B behind the same port. `createH5wasmDecoder` (`server/src/adapters/sandbox/`) reads the LSA-502 list product into `fire-watch.granule.v1`; 35 tests on synthetic granules (payload passes `parseGranulePayload`; ~0.2 s per slot end to end; a 3712² full-disk gzip grid reads in 0.3–0.5 s under the caps; sandbox escapes refused). Done-when NOT met: no real LSA-502 granule decoded (no LSA SAF credentials); dataset names/scaling/time attribute unverified and fail as refusals. Open: bzip2 unpacking, per-pixel time (slot time used), provisional 0.8/0.5 confidence thresholds, libhdf5 2.0.0 advisories, HDF5-DIAG stderr can truncate the child's reason, image size, network denial must be in the container, no software-licence register.*
   *2026-09-25 (wave C) — bzip2 and stderr open points closed (code only; done-when still NOT met, no real granule). `.bz2` is unpacked inside the sandboxed child before h5wasm by an in-repo bounded bunzip2 (`server/src/adapters/sandbox/bunzip2.ts`, no new dependency; seek-bzip accepts a stream missing its end-of-stream marker, bz2 cannot stop a bomb part-way, compressjs is GPL, @foxglove/wasm-bz2 needs its output size up front). Caps: `FW_DECODE_MAX_UNPACKED_BYTES` 128 MiB absolute, `FW_DECODE_MAX_UNPACK_RATIO` 1000x above a 32 MiB floor; a bomb exits 65 with the cap as the reason. Block and stream CRCs checked, every truncation refused, multistream decodes like `bzip2 -d` against one cap, trailing garbage refused; round-trip tested against system bzip2 1.0.8. The child reports its reason as a `fw-decoder-reason:` stderr line that the wall puts ahead of HDF5-DIAG noise (tested with a real DIAG stack). Remaining: real-granule layout, acquisition time, confidence thresholds, libhdf5 2.0 advisories, image pruning, network, licence register.*
-- [ ] **C4 — EFFIS + weather adapters.** Spec: DATA-SOURCES; ADR-001 A1.2; A19.
+- [~] **C4 — EFFIS + weather adapters.** Spec: DATA-SOURCES; ADR-001 A1.2; A19.
   Needs: C1 pattern. FWI + BA perimeters via our proxy (serve-stale + content
   sanity); weather per the A19 source-of-record decision. **Done when:**
   recording with freshness tracked.
@@ -686,7 +697,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   (EFFIS 6 h, weather 1 h) inside C5 budgets. Remaining for done-when: deployed
   VM with `FIRE_WATCH_STATE_DIR` + live endpoints, the G4 serving route +
   edge-cache TTL, and the healthchecks.io `effis-refresh` slug.*
-- [ ] **C5 — Freshness budgets + health endpoint + meta-alerting.** Spec: A22.
+- [~] **C5 — Freshness budgets + health endpoint + meta-alerting.** Spec: A22.
   Needs: C1. Per-source budget table live, canonical freshness endpoint,
   three-leg meta-alerting (healthchecks.io heartbeat), 500-on-stale. **Done
   when:** killing a poller pages within budget.
@@ -706,7 +717,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   *2026-09-26 (wave E) — `fw_alert_sends_deferred_total{reason=over_budget_b|manual_approval}` produced: every outbox write goes through `core/alerts/outbox-enqueue.ts`, which enqueues `awaiting_approval` drafts in one call per reason and counts only newly inserted rows (A1.12 "rows entering"; an A1.11 redelivery is not counted; a decision-log `defer` writes no outbox row and is not a deferral). The evaluation cycle reports `deferred`; the worker wires the loop through `observeAlertEvaluation` (series at zero from the first cycle), guarded by a source test in `metrics-wiring.test.ts`. It reads 0 until D5's budget B or the manual broadcast is armed (founder decisions, unchanged). No Mimir rule — A1.12 pages on the deadline and on drops, not on a deferral. Still open: `dropped{reason="expired_unapproved"}` — needs the deadline sweeper (UPDATE past `queueExpirySeconds` in `adapters/db`; the predicate exists in `dispatch-decision.ts`), listed as a founder decision; WAL archive lag — needs WAL archiving itself (wal-g → R2, OPERATIONS §5 / U-8), a `pg_stat_archiver` read in `adapters/db` feeding the existing `wal-archive` freshness row (15 / 60 min) or a gauge, and a founder call on paging.*
   *2026-10-30 — WAL lag 15/60 min and the `expired_unapproved` sweeper rule decided (thresholds-ops C5-a..c); both unbuilt (no archiver, sweeper not written).*
   *2026-12-21 — C5-b implemented in the opt-in dispatch loop. Each cycle expires up to 100 approvals at the six-hour deadline, skipping locked rows. The drop counter and dispatch page flag cover both expiry reasons. Local PostGIS verified the runtime role and lock handling. Dispatch remains off by default. Hosted monitoring and WAL lag remain open.*
-- [ ] **C6 — Backups + paging (shadow season protection, B2 blocker).** Spec: A22;
+- [~] **C6 — Backups + paging (shadow season protection, B2 blocker).** Spec: A22;
   13 B2. Needs: B9. Nightly encrypted pg_dump to R2, restore script tested once,
   uptime paging. **Done when:** a restore onto a scratch VM succeeds; the season
   archive is no longer single-copy.
@@ -729,7 +740,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   holder, bucket/EU, backup hour, R2 versioning, the `alert_outbox` projection, ledger
   backup class, sign-off on the manual promotion rename.*
   *2026-09-25 — remainder built, still unticked (no host): migration **013** classifies `schema_migrations` as `main` in `table_backup_class`. The nightly backup counts exact rows + `pg_total_relation_size` per table inside the dump snapshot, emits `fw_backup_table_rows`/`fw_backup_table_bytes` (`relation`, `set`) as a `table_gauges` line and a `table_shrinkage` line against the last good night (ledger `<staging>/table-gauges.json`); gauge/ledger failures never fail the backup. Integration assertions written, unrun (no Docker). Open: gauges as an R2 sidecar per artifact, classification read inside the snapshot, shrinkage paging thresholds, partition churn as `vanished`, no exporter yet.*
-- [ ] **C7 — NRT→SP partition-swap machinery (stub).** Every run, swap or dry-run, is a dated history line under DS-1 and DS-2 in `docs/data/DATASETS.md`. Spec: ADR-002 D7 as amended
+- [~] **C7 — NRT→SP partition-swap machinery (stub).** Every run, swap or dry-run, is a dated history line under DS-1 and DS-2 in `docs/data/DATASETS.md`. Spec: ADR-002 D7 as amended
   by A13. Needs: B4. Staging load + sanity counts + swap + month-scoped
   re-cluster hook (no-op until D-track exists). **Done when:** dry-run on a
   backfill month passes sanity checks.
@@ -749,7 +760,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   `server/package.json` now carries `promote` (`dist/app/sp-promotion-cli.js`)
   and `replay` (`dist/adapters/fixtures/replay-cli.js`), so neither CLI is
   reachable only by typing a `dist/` path from memory.*
-- [ ] **C8 — Licence pinning + log redaction.** Spec: A23. Needs: C1–C4.
+- [~] **C8 — Licence pinning + log redaction.** Spec: A23. Needs: C1–C4.
   `docs/licenses/` per adapter with text + date; pino redact covering MAP_KEY as
   URL path segment. **Done when:** grep for the key in logs finds nothing.
   *Status: the redaction leg is done and executably proven; the licence leg has
@@ -830,7 +841,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   and the absence of an ECMWF section in review 09). Nothing was invented —
   every unestablished term is an Open item rather than a guess.*
   *2026-09-26 (wave D) — redaction leg extended to personal data (gap found 2026-09-25: an arbitrary error string such as a pg `Key (email)=(…)` echo reached the log verbatim). New `core/observability/free-text.ts`, run by `redact.ts` `text()` after the secret and URL legs, so it covers messages, cause chains, stacks, nested values and `log.line`: e-mail addresses (incl. `%40`) → `<email address>`; Telegram chat ids only behind a `chat_id` label, plus a `*chat_id` field-name leg in `value()` → `<chat id>`; `Bearer`/`Basic` credentials, JWTs and Telegram bot tokens → `<N characters>`. Rejected with reasons in the module: bare integers, lat/lon pairs (public detections share the shape; 05 §5.3.2 is enforced at source by logging zone ids), IPs (LIA-1), phone/name/address. Negatives pinned: ISO timestamps, UUIDs, metric names, SQL states, paths, digests, detection coordinates, pnpm `pkg@x.y.z`. Fixed a pre-existing quadratic rescan in `URL_LIKE` (200 000 letters ≈ 1 min → ms); 13 adversarial 200 kB inputs are time-bounded in tests. `SECRET_ENV_VARS` gained the Telegram bot token, VAPID private key, ArcGIS key, R2 mirror pair and metrics token file path. End-to-end test through a real `createProcessLog` sink. `telegram-channel.ts` no longer prints the migrated chat id (the error says "migrated to a supergroup").*
-- [ ] **C9 — Ingestion-parity + lag monitors.** Spec: A23. Needs: C1.
+- [~] **C9 — Ingestion-parity + lag monitors.** Spec: A23. Needs: C1.
   Week-one parity check vs the FIRMS map; NRT-lag histograms feeding
   `availability.json` (D-track fixture input). **Done when:** parity report
   produced; histograms persisted.
@@ -851,7 +862,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
 > **Paused 2026-10-30** (GP-6): no new D item is dispatched until a provisioned host records
 > live detections. An item already in flight may finish.
 
-- [ ] **D1 — Incremental clustering core.** Spec: ADR-002 D2/D3 + A14 tie-break
+- [~] **D1 — Incremental clustering core.** Spec: ADR-002 D2/D3 + A14 tie-break
   appendix. Needs: B5, C1. Per-batch algorithm, eps per source, T_LINK, GEO
   attach-only with pinned tie-break. **Done when:** S1/S4/S5 fixtures pass;
   double-run byte-identical (CI-2).
@@ -956,7 +967,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   happening to land low. FER is not asserted: nothing in the replay report
   carries it, and inventing the field would be the plausible-constant mistake
   the register exists to prevent.*
-- [ ] **D4 — Lifecycle E-accumulator + PassPredictor.** Spec: ADR-002 D6 as
+- [~] **D4 — Lifecycle E-accumulator + PassPredictor.** Spec: ADR-002 D6 as
   amended by A14; A6. Needs: D1, C3 (cloud mask), C9 (lag data).
   PassPredictor port + static pass-time table v0 validated against WP1 data;
   per-source weights, cloud gating, per-source freeze, retired-source exclusion,
@@ -1019,7 +1030,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   ticks and every event closes `no_longer_detected/unobservable` 14–16 days after its
   last acquisition, leaves the map 48 h later and archives at 7 days. Goldens unchanged.
   Still unticked for the WP1 validation reason above.*
-- [ ] **D5 — Golden fixture suite S1–S6.** Spec: GATES CI-1 (as re-scoped by A1);
+- [~] **D5 — Golden fixture suite S1–S6.** Spec: GATES CI-1 (as re-scoped by A1);
   A6 fixture-sourcing. Needs: B5. Pin fire dates from EFFIS BA archive, build
   `availability.json`, author manifests + expected outputs. **Done when:** CI-1
   wired: clustering merges blocked unless S1–S6 green.
@@ -1112,7 +1123,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   "agricultural" means WorldCover cropland (then no candidate fits as cut, and the
   selection needs a stricter rule) or cropland + grassland.*
   *2026-10-30 — candidates picked (data-policy D5: S1 239071, S2 41712 + 41713, S6 233724). The recut is FD-2.*
-- [ ] **D6 — Fixture suite S7–S16.** Spec: A4 register. Needs: D5 harness.
+- [~] **D6 — Fixture suite S7–S16.** Spec: A4 register. Needs: D5 harness.
   S7–S10 (per GATES) + S11 (retired source), S12 (officially_* re-detection),
   S16 (bbox-edge fire); S13–S15 stubs handed to their owner tracks. **Done
   when:** all pre-season fixtures green or explicitly stubbed with owner noted.
@@ -1220,7 +1231,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   `TZ=UTC`/`en_US` and `TZ=Pacific/Kiritimati`/`tr_TR`, byte-identical (45,365 B). Both
   runs exit 0, and `--gate=suite` and `--gate=pre-merge` also exit 0.*
   *2026-10-30 — S10 re-authored to annotate-not-override (data-policy F16, `b3a0e5f`). The withdrawn-alert copy is FD-6.*
-- [ ] **D7 — Parameter fit.** Spec: GATES §2; ADR-002 D2. Inputs by register id: DS-1 (detections), DS-3 (labels), DS-4 (eps_geo only) in `docs/data/DATASETS.md`; does not start until DS-1 and DS-3 carry a `--check` date (23 E1). Needs: B8 (backfill),
+- [~] **D7 — Parameter fit.** Spec: GATES §2; ADR-002 D2. Inputs by register id: DS-1 (detections), DS-3 (labels), DS-4 (eps_geo only) in `docs/data/DATASETS.md`; does not start until DS-1 and DS-3 carry a `--check` date (23 E1). Needs: B8 (backfill),
   D1. Grid search (~600 configs) vs EFFIS BA labels; plateau rule; fitted params
   land as versioned config-as-data. **Done when:** GATES §2 acceptance thresholds
   met and the chosen config committed with its fit report.
@@ -1261,7 +1272,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   decisions it lists (`FIT_DECISIONS`), one `--touch-test-season` run, and committing
   the selected config as `clustering_params_v2` with its report — the step that ticks
   this item.*
-- [ ] **D8 — QA metrics harness + weekly report.** Spec: A2 (shadow definitions);
+- [~] **D8 — QA metrics harness + weekly report.** Spec: A2 (shadow definitions);
   A11 formulas. Needs: D1. Shadow-PCR/PLB + FER/FLR/DAR computed from the shadow
   pipeline; weekly job. **Done when:** one real weekly report generated.
   *2026-09-03, landed (the pure half): `server/src/core/qa/` — `qa-metrics-params.ts`
@@ -1383,7 +1394,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   runs thirteen fixtures and exits 0, `--gate=pre-merge` and `--gate=pre-season` too,
   and the CI-2 pair (`TZ=UTC LC_ALL=C` vs `TZ=Pacific/Kiritimati LC_ALL=tr_TR.UTF-8`)
   is byte-identical; `pnpm run verify` exits 0 at 140 test files / 2238 tests.*
-- [ ] **D10 — Data prep: masks + land cover + cloud join.** Spec: A6. Needs: B8.
+- [~] **D10 — Data prep: masks + land cover + cloud join.** Spec: A6. Needs: B8.
   Static hot-source mask (backfill + curated seed), WorldCover/CORINE prep,
   hourly cloud-cover join. **Done when:** S3/S4 use real mask data.
   *2026-10-10 — land-cover half built (WorldCover only). `pnpm run geodata:worldcover`
@@ -1638,7 +1649,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   until a short page visits every row exactly once across `seq` holes, an even split ends
   with an empty page). Run on colima `fwtest`: 2 files (with the snapshot reader's suite),
   29/29 passed. No bug found.*
-- [ ] **E3 — R2 static mirror (T2) + age monitor.** Spec: ADR-003 D1 (T2 row) as
+- [~] **E3 — R2 static mirror (T2) + age monitor.** Spec: ADR-003 D1 (T2 row) as
   amended by A15 (A1.2 — the flip is client-side, never a Worker route);
   14 E-minor. Needs: E1. Upload job, second hostname, object-age monitor.
   **Done when:** killing origin in staging leaves T2 serving fresh-enough data
@@ -1653,7 +1664,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   `FIRE_WATCH_R2_*` group is set. Open: bucket-bound hostname and its header echo, bucket
   and EU jurisdiction, token, budgets (300/900 s), no T2 copy of the freshness report,
   and a live push hiding a frozen ingest (the F4 open point).*
-- [ ] **E4 — `/api/client-config` fleet control.** Spec: ADR-003 D1 (server-side
+- [~] **E4 — `/api/client-config` fleet control.** Spec: ADR-003 D1 (server-side
   transport control) as amended by A15 (A1.1 demotion triggers; A1.3 renames the
   route `/api/v1/client-config`). Needs: E1. Poll intervals, tier demotion flags,
   Esri-toggle kill. **Done when:** changing config moves the test fleet without
@@ -1749,7 +1760,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   and that `EventSource` was never constructed, at the network log and at the browser
   API. What CI-7 covers is therefore every feature that exists today — the suite must
   grow with each F-track surface; visual regression (08 §5.7.4) is not in it.*
-- [ ] **E6 — Polling-only e2e + T2 failover demo.** Spec: IP WP3 DoD. Needs:
+- [~] **E6 — Polling-only e2e + T2 failover demo.** Spec: IP WP3 DoD. Needs:
   E1–E5. **Done when:** both demonstrated in staging and recorded.
   *2026-09-22 — first half landed, deliberately unticked: the polling-only e2e suite
   is green (see E5's note and CI-7), but the done-when is "both demonstrated in
@@ -2091,7 +2102,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   `web/src/ui/status/status-contrast.test.ts` (no literals in status.css, dark blocks
   agree, every read token overridden in dark, every pair ≥ 4.5:1 in both themes) over
   a new `contrastRatio` in `web/src/core/color/color.ts`. Open: the skip-to-list copy.*
-- [ ] **F8 — Budgets + Lighthouse + fire-owns-red.** Spec: IP WP4 DoD. Needs:
+- [~] **F8 — Budgets + Lighthouse + fire-owns-red.** Spec: IP WP4 DoD. Needs:
   F1–F7. CI-12 real budgets, map-ready ≤6 s 4G / ≤15 s 3G, CI-14. **Done when:**
   all three green in CI.
   *2026-09-25 — timing half built: `pnpm run test:timing` (vitest project `timing`, `web/e2e/map-ready.timing.ts`) measures `fw:map-ready` (first MapLibre idle after a non-empty snapshot reached the fire source; `map-controller.ts`) under CDP throttling — DevTools Fast 4G / Fast 3G, 412×823 @1.75 DPR, CPU throttle calibrated per run to 4× an idle fast host — median of 5 runs vs 6 s / 15 s; all numbers are data in `web/e2e/timing/map-ready-budget.ts`; basemap is a local stand-in (24 KiB raster tiles) until G1. The gate found two product defects, both fixed: (1) the production build never shipped MapLibre's worker (404 → map never ready) — fixed with `?worker&url` + `setWorkerUrl` on the lazy map chunk, and CI-12 now charges emitted workers to the chunk that names them; (2) `fire-dot` / `selected-ring` nested a zoom interpolate inside `*`, which MapLibre rejects, so fire dots never drew — restructured with the zoom interpolate top-level (same radius at every zoom), guarded by `web/src/map/layer-registry.style-spec.test.ts` (style-spec validator over every registry layer). `fw:map-ready` now coincides with painted dots (screenshot check). Timing: Fast 4G median 3129 ms / 6000, Fast 3G median 11698 ms / 15000, both pass (load ≈ 6). CI-12 bytes now over: map 363.46 KiB / 290, critical path 403.81 KiB / 350 (the worker carries a second copy of MapLibre's shared module), recorded in `KNOWN_OVER_BUDGET` pending a founder decision. Not ticked: the byte overage decision, `test:timing` not yet a CI step, stand-in basemap until G1.*
@@ -2147,7 +2158,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   tested, CI-13/14 recorded, CI-7 e2e green.
   *2026-09-30 — built, unticked (5 `layers.wind*` keys pending copy review). Pure GRIB2 + CCSDS/AEC decoder (`server/src/core/weather/{grib2,aec}.ts`, no eccodes), `wind-overlay.ts` (0.5° grid, 23×15), `GET /overlays/wind/latest.json` (ETag `"w1-…"`, 503 when absent or >6 h old). Web `core/wind.ts`, `map/wind-layer.ts` (arrows downwind, teal→violet ramp, no fire hues), fixture from the real 2026-09-30 00z run, e2e `wind-layer.e2e.ts`, CI-13 `wind-on`. Founder: speed ramp, credit placement (ECMWF terms say "prominently" — arrows stay when the panel is closed), note copy.*
   *2026-10-30 — ticked: keys cleared (copy C-F14), speed ramp ratified (thresholds-ops F14).*
-- [ ] **F15 — Satellite passes.** Spec: DATA-SOURCES §F15; 2026-09-28 competitor
+- [~] **F15 — Satellite passes.** Spec: DATA-SOURCES §F15; 2026-09-28 competitor
   review. Needs: F11. Last/next look per platform over the selected event or map
   centre, from CelesTrak elements + SGP4 server-side; predicted and honestly
   labelled; lifecycle's `pass_table_v0` untouched. **Done when:** SGP4 checked
@@ -2155,7 +2166,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   *2026-09-30 — built, unticked (16 `passes.*` keys pending copy review). Server `core/passes/*` (OMM parse, SGP4 via satellite.js, 0.5° cells), CelesTrak refresh every 12 h with provenance and a halt latch, `/api/v1/passes/{cell}`; web `core/passes.ts`, `ui/passes.ts`, `ui/satellite-passes.tsx` (Layers panel, nothing fetched while closed), e2e `satellite-passes.e2e.ts`. Founder: 72 h stale threshold, 0.5° privacy, out-of-swath passes hidden, CelesTrak terms (paraphrased, no ToU page found). Gaps: no swaths drawn, no FeedStatus row for elements, fixture window ends 2026-10-01T13:10Z.*
   *2026-10-01 — gaps closed, still unticked (5 `layers.swaths*` keys pending). Swath product `GET /overlays/passes/swaths.json` (track + swath edges, −6 h…+12 h, content-addressed ETag), `celestrak:elements` FeedStatus row, stored-copy problems logged once per change; web `core/pass-swaths.ts`, `map/pass-swaths-layer.ts` (blue next / violet recent, below fire), `ov=swaths`. Fixture stays real SGP4 output for one moment; e2e pins page + origin clocks to `computed_for` (`initialClockOffsetMs`), so nothing is time-bombed. Founder: duplicated CelesTrak credit, corner credit vs `required: false`.*
   *2026-10-30 — keys cleared (copy C-REG), 72 h TLE and 0.5° cells ratified (thresholds-ops F15). Left: CelesTrak commercial-use terms (lawyer, data-policy).*
-- [ ] **F16 — Static hot-source / solar mask.** Spec: IP WP2 (A6 "static
+- [~] **F16 — Static hot-source / solar mask.** Spec: IP WP2 (A6 "static
   hot-source mask + solar seed"); scoring §3.4; 2026-09-28 competitor review.
   Needs: C-track scoring. Versioned OSM-derived mask of solar parks and industrial
   heat sources; scoring invalidation per spec; reader-facing caveat and a map
@@ -2173,7 +2184,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   CI-13/14 recorded, CI-7 e2e green.
   *2026-10-01 — built, unticked (5 `passes.cloud*` keys pending). `config/cloud-cover.ts` (`cloud_cover_v1`: linear in time between steps ≤6 h apart, never extrapolated), `weather/cloud-cover.ts` (`runWeatherJob`), additive `cloud_forecast_pct` + document `cloud` block (passes schema stays 1, ADR-003 A1.3); web `core/pass-cloud.ts`, `ui/pass-cloud.tsx` (neutral chip, ECMWF credit), e2e `pass-cloud.e2e.ts`. No raster cloud layer (deliberate). Also: wind layer refetches after its step's `valid_at` (`planStepRevalidation`, 30 min retry). Founder: 25/75 % okta thresholds, copy, credit prominence.*
   *2026-10-30 — ticked: keys cleared, okta 25/75 ratified (thresholds-ops F17).*
-- [ ] **F18 — Lightning layer.** Spec: DATA-SOURCES §F18; 2026-09-28 competitor
+- [~] **F18 — Lightning layer.** Spec: DATA-SOURCES §F18; 2026-09-28 competitor
   review. EUMETSAT MTG LI LFL (Data Store `EO:EUM:DAT:0691`, CC BY 4.0) behind a
   credential-gated client; flashes of the last 6 h by age, never red/orange,
   EUMETSAT credit while on. **Done when:** a real LFL product fetched and decoded,
@@ -2185,14 +2196,14 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
 
 ## Track G — WP5 self-hosted tiles & style (Dec 2026–Feb 2027; off the beta path per A5)
 
-- [ ] **G1 — Protomaps build → exploded z/x/y tree on R2.** Spec: ADR-001 A1.1.
+- [~] **G1 — Protomaps build → exploded z/x/y tree on R2.** Spec: ADR-001 A1.1.
   Max z14 Europe/Balkans. **Done when:** app renders from R2 tiles only.
   *2026-10-10 — real extract cut and exploded locally, unticked (done-when needs R2; no bucket, host or credentials). Protomaps build `20261010` (basemap v4.15.2, OSM 2026-10-10T04:00Z), `pmtiles` 1.31.2, reduced tiers `europe` z0–6 + `bg-border` 22.3,40.4,28.7,44.3 z0–14 (~315 MB extracts): 94,802 tiles, 330,139,563 B gzip in the ignored `./tiles/`, per-zoom counts equal to the plan. Fixed: the label scan read `name` beside `name:bg`, demanding glyphs for names `coalesce` never draws (560 → 416 codepoints). Open: tile host/bucket, upload, full tiers (Europe z0–8 + Balkans z0–14).*
 - [x] **G2 — Glyphs incl. Greek + Latin-Extended.** Spec: ADR-001 A1.1 as amended
   by A17. **Done when:** border-area Greek labels render (no tofu) in a visual
   check.
   *2026-10-10 — done-when met locally (no deployed host). Noto Sans v2.015 Regular/Bold/Italic, `build_pbf_glyphs` 1.5.1 (`-c` combinations, 256 ranges per fontstack); `verify-glyphs` 0 errors on the A17 floor + Greek + Latin-Extended, with per-script severity: scripts outside the fontstack (Arabic, Armenian, Georgian, Tifinagh, Han, Hangul — 240 codepoints) are warnings, errors under `--strict`. Visual check in light and dark at S1 z9–z14 and Thessaloniki z10: Greek with tonos and ς (Νέο Πετρίτσι, Ηράκλεια, Άγιος Βασίλειος, Ξηροπόταμος), Cyrillic, Romanian ș ț, bold and italic all render, every glyph request 200. Founder: `name:bg` first shows Bulgarian exonyms on the Greek side (Сяр, Драма, Солун); fonts for the warned scripts.*
-- [ ] **G3 — Custom outdoor style light/dark + Terrarium hillshade.** Spec:
+- [~] **G3 — Custom outdoor style light/dark + Terrarium hillshade.** Spec:
   ADR-001. Needs: G1.
   *2026-09-24 — G1–G3 tooling built, uncommitted, none ticked. `infra/tiles/`: pure tile
   plan (bbox/zoom → tile list and count, R2 key layout; Europe z0–8 + Balkans z0–14 ≈ 532k
@@ -2229,7 +2240,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   not a clock issue (it already runs on `VirtualClock`) but `toEqual` over 386 KB
   `Uint8Array` rasters, ~1.5 s per comparison at load; the blank-image test did two.
   Payload assertions now use a byte-exact loop helper (`expectSameBytes`); 3.6 s → 60 ms.*
-- [ ] **G5 — `credits.ts` + CI-13.** Spec: ADR-001 A1.4; A18 attribution table.
+- [~] **G5 — `credits.ts` + CI-13.** Spec: ADR-001 A1.4; A18 attribution table.
   **Done when:** removing a credit line fails CI.
   *2026-09-23 — CI-13 landed, deliberately unticked. The done-when is met for every
   surface that exists: dropping a credit from `/credits`, About, the map corner or the
@@ -2251,7 +2262,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   ("Terrain: Mapzen/Tilezen & sources"), which goes red the day the terrain layer
   (G3) becomes reachable.*
   *2026-09-25 — credits keyed on the drawn style: `web/src/core/basemap.ts` `activeBasemap` is the single basemap decision for both `resolveBasemapStyle` and `activeCreditConditions` (outdoor → `basemap:protomaps`, DEM → `layer:terrain`, imagery → `toggle:esri`). CI-13 web walks all 12 basemap × terrain × imagery combinations and checks credits against what the controller drew; server checks all 16 style subsets (register empty). New recorded finding `map-corner outdoor+terrain/* terrarium-short text`. No code gap left; the tick waits on founder copy decisions only (copernicus-service, OSM link, OpenFreeMap form, terrarium-short; corner credits undrawn OpenMapTiles/terrain on the outdoor style; optional Protomaps credit).*
-- [ ] **G6 — ArcGIS imagery toggle + metering + degrade.** Spec: ADR-001 A1.3 +
+- [~] **G6 — ArcGIS imagery toggle + metering + degrade.** Spec: ADR-001 A1.3 +
   A17. Needs: E4. **Done when:** simulated quota exhaustion hides the toggle via
   client-config.
   *2026-09-24 — built, uncommitted, not ticked. Client-config gained an optional `imagery`
@@ -2404,7 +2415,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   owed as `active` rather than `deferred` — still listed, only the kind label is lost, and
   the replay loses it the same way (its debts do not follow a fold). Still open: digest routing/template (H2/D7), the cadence, and the 018
   retention (the watermark-keeping purge landed in 019, see I4).*
-- [ ] **H4 — Gating config + budgets + breaker + kill switch.** Spec: ADR-004
+- [~] **H4 — Gating config + budgets + breaker + kill switch.** Spec: ADR-004
   D4/D5 as amended by A16. Needs: H1, D9. B=500/T-approve, G=2,000/10 min,
   ingest-side breaker leg, deterministic cutoff + deferred metric. **Done
   when:** budget/breaker fixtures green; kill switch rehearsed in staging.
@@ -2444,7 +2455,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   *2026-10-27 — singleton guard: the ingest, alert-evaluation and dispatch loops each run under a session-level Postgres advisory lock (class 7020, one fixed key per loop; port `core/ports/loop-lock.ts`, adapter `adapters/db/pg-loop-lock.ts`, own 3-connection pool `<app>-loop-locks`). A worker that finds a loop's lock held skips that cycle — no run, no report, no heartbeat — counts it in `fw_loop_skipped_total{loop,reason}` (no alert rule reads it, so a standby never pages) and logs the first skip of a streak, every 60th, and the takeover. OPERATIONS §9.3 rule 1 and ADR-004 D1's "single dispatcher" are now enforced rather than assumed. Postgres integration test proves two workers' cycles of one loop never overlap and a killed holder frees the lock. Still unlocked by design: identity, digest, monitors and the other loops; the migration lock §9.3 rule 3 describes does not exist (the worker does not run migrations on boot). Not ticked.*
   *2026-10-27 — dispatch retry backoff: migration **033** adds `alert_outbox.delivery_attempts` (CHECK >= 0) and `next_attempt_at`; the claim passes over rows whose retry is not due. A failed attempt — transient provider error, adapter throw, or render throw (previously abandoned `claimed` and re-rendered every cycle) — releases the row with a jittered exponential wait (`core/alerts/delivery-retry.ts`; clock and random draw injected, so deterministic in tests), and the attempt that reaches the cap closes it `failed` with `last_error` = `retry_exhausted:<last error>` (render failures carry `render_failed:`). Cool-off releases, spent leases, a missing adapter and abandoned/expired claims spend no attempt. Founder review: `delivery_params` v2 `retry` = maxAttempts 6, baseDelaySeconds 20, maxDelaySeconds 600, jitterRatio 0.5 (nominal total wait 620 s, inside push's 1800 s TTL). Erasure plan v6 keeps both columns; export schema and codegen updated. Gap: a resolver (port) throw still abandons the claim without counting an attempt.*
   *2026-10-30 — breaker floor 1,000 / 10 min in `alert_budgets_v2`, provisional (thresholds-ops H4, `377aa53`). Left: fixtures, rehearsal, staging.*
-- [ ] **H5 — Channel adapters + token buckets.** Spec: ADR-004 D6. Needs: H2.
+- [~] **H5 — Channel adapters + token buckets.** Spec: ADR-004 D6. Needs: H2.
   Web push (TTL 1800 s), Telegram 25/s, email 12/s; queue expiry 6 h;
   dispatch-time liveness re-check (14 M3). **Done when:** physical-device push
   test done (L-5).
@@ -2497,7 +2508,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   copy + ECMWF licence; BG-ALERT pointer; deep-link base URL; template parameter privacy
   for the erasure plan; `placeName` source; "3 200" vs "3200".*
   *2026-09-25 — follow-up: `app/alert-wiring.ts` builds its never-send lint context with `lintContextFor(templateId, templateParams)`.*
-- [ ] **H7 — Explainability surfaces.** Spec: 07 §5.5; IP WP6. Needs: H3.
+- [~] **H7 — Explainability surfaces.** Spec: 07 §5.5; IP WP6. Needs: H3.
   "Why this alert?" / "Why no alert?".
   *2026-09-23 — core only, uncommitted: `core/alerts/explain.ts`
   (`explainDecision`, `explainPersisted`, 16 codes in `EXPLANATION_BRANCHES`, 41
@@ -2509,7 +2520,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   *2026-09-25 — seed-pass logging done: `createWatchZone` writes one `alert_decision_log` row per seed candidate (seed/suppress, reason, rule version, `fire_event_id`, seq, `pass='zone_creation'`) in the zone-creation transaction; nothing is logged if the upsert fails; entries carry no coordinate or distance.*
   *2026-10-30 — ship, not descope; shape ruled (data-policy H7). The route is FD-1.*
   *2026-12-21 — FD-1 serves the latest logged decision for a live zone owned by the session. The live event page now offers a signed-in checker. Zone choices contain only IDs and names. English draft copy covers all logged codes and missing decisions. Bulgarian localization, copy approval and direct notification links remain open.*
-- [ ] **H8 — Shadow-diff machinery as code.** Spec: A8. Needs: H1–H4.
+- [~] **H8 — Shadow-diff machinery as code.** Spec: A8. Needs: H1–H4.
   `events_shadow`/`alerts_shadow`, nightly diff report, fixture-refresh policy,
   "what you would have received" beta UI hook. **Done when:** one nightly report
   generated in staging.
@@ -2528,7 +2539,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
 
 ## Track I — WP7 zones, accounts, GDPR (starts earlier than Feb 2027 per A8)
 
-- [ ] **I1 — Accounts + auth.** Spec: 05 §5.4 C1–C4 via A8. Needs: B4.
+- [~] **I1 — Accounts + auth.** Spec: 05 §5.4 C1–C4 via A8. Needs: B4.
   *2026-09-23 — server side to C1–C2 (magic link) built, uncommitted: migration
   **007** (`accounts.email`, `auth_link_requests`, `account_sessions`; token hashes
   only), `core/auth/` policy + flows (15 min single-use links, 3/address/hour under an
@@ -2545,7 +2556,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   *2026-10-22 (later) — staff storage built (code only, unticked): migration **026** (`staff_members`, `staff_role_grants`, `staff_totp_factors` (sealed secret + `last_used_step`), `staff_recovery_codes` (SHA-256 only), append-only `staff_audit_log` with a SECURITY DEFINER purge; `incident_log_entries`, `incident_log_versions` (a freeze trigger refuses any change to a published version; one open version per entry), `incident_log_version_contributors`). Adapters `pg-staff-store.ts` (TOTP step advance and recovery-code consume are single guarded UPDATEs, refused for a disabled member; re-enrollment voids the old codes) and `pg-incident-log-store.ts` (each write is a compare-and-set on the version the caller decided from, with its audit row in the same transaction; a published version is revised as N+1). Role and action CHECK lists are pinned to `STAFF_ROLES`/`STAFF_AUDIT_ACTIONS` by a unit test; a Postgres integration test covers TOTP replay under a race, racing CAS writes, the freeze trigger and a re-hashable audit trail. The staff tables are personal for backup but not account data: `ERASURE_OUT_OF_SCOPE` names them, so account erasure/export stay total over every other personal table; staff off-boarding erasure is an open item. Next migration **027**. Still open: OAuth (C2, founder), WebAuthn, staff sessions + admin routes (L-15), mail sender/domain (founder), staff off-boarding procedure.*
   *2026-10-22 (WebAuthn) — staff WebAuthn second factor built (code only, unticked): `adapters/crypto/webauthn.ts` verifies registration (§7.1) and assertion (§7.2) with no dependency — a strict CTAP2 CBOR subset, `none` attestation only (the staff plane trusts the enrolling member's live session, not a vendor), ES256/EdDSA/RS256 (RSA modulus ≥ 2048) via `node:crypto`, user verification required by default, cross-origin/`topOrigin` refused, and the §6.1.1 counter rule (both zero for a synced passkey, otherwise strictly greater). Migration **027** `staff_webauthn_credentials` (credential id unique across the plane, COSE key as stored, algorithm CHECK pinned to the verifier by a unit test, `backup_eligible` kept, no DELETE grant); `pg-staff-store.ts` enrolls with its audit row (`staff.second_factor_enrolled`) in one transaction and advances the counter with a guarded UPDATE, so a racing or replayed assertion cannot win twice (Postgres integration test). Next migration **028**. Still open: challenge storage in the staff session, staff sessions + admin routes (L-15), credential removal route, OAuth (C2, founder), mail sender/domain (founder), staff off-boarding procedure. Seen while testing: the incident-log race test flakes (~1 in 4) — an edit that keeps `draft` leaves (version, status) unchanged, so a submit that raced it still matches its expected version and both write.* *2026-10-22 (edit_seq) — race fixed: migration **028** adds `incident_log_versions.edit_seq`, bumped by every in-place update; the store's CAS compares it with `expected.editSeq` (read from `findLatest`), so a submit decided from a draft that was edited since is a conflict. Deterministic Postgres test added; the race test 5/5. Next migration **029**.* *2026-10-22 (sessions) — staff sessions built (code only, unticked): migration **029** `staff_sessions` (token SHA-256 only, 10-minute pending window before the second factor, 30-minute sliding idle, 12-hour absolute; one pending WebAuthn challenge per session, taken atomically so a racing ceremony gets none), `DELETE` on `staff_webauthn_credentials` and audit action `staff.second_factor_removed`. Pure policy `core/staff/staff-session-policy.ts`, flows `core/staff/staff-session.ts` (WebAuthn assertion/registration, recovery code, first-key enrollment issues recovery codes), `pg-staff-session-store.ts`: elevation is a CAS that rotates the token hash and audits `staff.sign_in` in the same transaction; sign-out audits `staff.sign_out`. `pg-staff-store.ts`: key removal locks the member and refuses the last factor (racing removals cannot strip both), revoking the sessions that key let in; member disable revokes every session; role changes are audited only when they change. Postgres integration tests added. Known: two pending sessions of a member with no factor can each enroll a first key (inherent to first enrollment after primary sign-in). Next migration **030**. Still open: staff HTTP routes, subdomain and cookie, plus primary staff sign-in (needs the mail sender), TOTP sign-in wiring (no unseal adapter) and TOTP removal, the L-15 admin UI, OAuth (C2, founder), mail sender/domain (founder), staff off-boarding procedure.* *2026-10-22 (TOTP + off-boarding) — built (code only, unticked): `adapters/crypto/aes-gcm-totp-sealer.ts` (AES-256-GCM, AAD `fire-watch/staff-totp/v1|<staffId>|<keyId>`, retired keys open) and `createStaffTotpCodes`; `useTotpCode` elevates a pending session through the `advanceTotpStep` CAS and audits `staff.sign_in` with method `totp`; wrong TOTP and recovery codes are counted per session (malformed ones are not) and the fifth (`STAFF_SESSION_POLICY.maxSecondFactorFailures`) revokes it, audited `staff.sign_out` with its reason. `removeTotpFactor` refuses the last second factor and ends the sessions TOTP signed; `offboardMember` disables, ends every session and deletes every credential, the TOTP factor, recovery codes and role grants with one `staff.manage` audit row (also finishes an already disabled member; a repeat is a no-op). Migration **030** (`DELETE` on `staff_totp_factors`, `staff_sessions.second_factor_failures`); procedure in `docs/runbooks/06-staff-offboarding.md`. Postgres integration test `pg-staff-totp-offboarding.integration.test.ts` 5/5 on colima `fwtest`; codegen regenerated. Next migration **031**. Still open: TOTP enrollment flow and the sealer keyring env wiring, staff HTTP routes/subdomain/cookie and the operator entry point (L-15), primary staff sign-in (mail sender, founder), re-admitting an off-boarded member, OAuth (C2, founder).* *2026-10-22 (TOTP enrollment) — built (code only, unticked): `beginTotpEnrollment` issues a secret (shown once as base32 + `otpauth://` URI, issuer set in `createStaffTotpCodes`), seals it and parks it in the session's challenge slot for the challenge's five minutes; `finishTotpEnrollment` confirms it with a code from the app, enrolls the factor, replaces the recovery codes (printed once) and elevates a pending first-factor session (method `totp`); a wrong code puts the secret back and is not counted, and the confirming code's step is burnt. Migration **031**: challenge purpose `totp.enroll` and `staff_sessions.challenge_key_id` (set exactly for that purpose; every slot-clearing statement clears it). `app/staff-totp-config.ts` reads `FIRE_WATCH_STAFF_TOTP_KEY_ID`/`_KEY`/`_KEYS_RETIRED` (parsing shared with the zone keyring in `app/keyring-env.ts`; README rows). Postgres integration tests on colima `fwtest`, 031 up/down/up clean, codegen regenerated. Next migration **032**. Still open: staff HTTP routes/subdomain/cookie and the operator entry point that loads the keyring (L-15), primary staff sign-in (mail sender, founder), re-admitting an off-boarded member, OAuth (C2, founder), the real TOTP key in the secret store (owner).* *2026-10-27 (re-admission) — built (code only, unticked, no migration): `readmitStaffMember` (`staff.manage`, never on oneself) re-enables an off-boarded member with a new role set in one transaction under the member's row lock, audited as one `staff.manage` row; a disabled member that still holds a credential, a TOTP factor, recovery codes, a role grant or an open session is refused `not_offboarded` (off-board first, so no old factor returns), a live one `already_live`. The member returns with no second factor and enrolls afresh from a pending session; runbook 06 §2/§3.3 updated. Postgres integration test 8/8 on colima `fwtest`. Still open: staff HTTP routes/subdomain/cookie and the operator entry point that loads the keyring (L-15), primary staff sign-in (mail sender, founder), OAuth (C2, founder), the real TOTP key in the secret store (owner).*
   *2026-10-27 — staff session and member HTTP routes built (code only, unticked; not registered in `api.ts`): `adapters/http/staff-session-route.ts` (`/api/v1/staff/session` — `GET` state/roles/expiries, WebAuthn challenge/assertion/registration as unpadded base64url, TOTP sign-in, TOTP enrollment + confirm, recovery code, sign-out that always clears the cookie) and `adapters/http/staff-members-route.ts` (`/api/v1/staff/members/:staffId` — passkey and TOTP removal, disable, off-board, re-admit, replace roles; non-uuid ids 404). Every answer `no-store`, Origin-checked; elevation rotates the cookie and sends exactly one `Set-Cookie`; a dead session gets `not_signed_in` and a cleared cookie. The cookie is a port (`StaffSessionCookie`; `staffSessionCookieNamed` gives `HttpOnly; Secure; SameSite=Strict; Path=/`) because its name and host are undecided. 11 new problem codes (`staff_challenge_unusable`, `staff_second_factor_refused`, `staff_code_invalid`, `staff_credential_taken`, `staff_label_invalid`, `staff_self_change`, `staff_member_not_found`, `staff_factor_not_found`, `staff_last_second_factor`, `staff_member_live`, `staff_member_not_offboarded`); an unknown key and a bad signature share one code. No migration. Still open: the staff cookie name and host and registering these routes with the curation routes (L-15), the operator entry point that loads the keyring, primary staff sign-in (mail sender, founder), OAuth (C2, founder), the real TOTP key in the secret store (owner).*
-- [ ] **I2 — Watch zones.** Spec: ADR-004 D8 as amended by A16. Needs: I1.
+- [~] **I2 — Watch zones.** Spec: ADR-004 D8 as amended by A16. Needs: I1.
   ~1 km coarsening ON, app-layer encryption, coarse grid index, min radius ≥2 km
   UI rule. **Done when:** stored zones verifiably coarsened + encrypted.
   *2026-09-23 — server side built, uncommitted, not ticked: ~1 km coarsening
@@ -2563,7 +2574,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   *2026-12-21 — Verified radius zones through the production HTTP wiring against disposable PostGIS. The 1,999 m request fails and 2,000 m succeeds. With default coarsening the persisted ciphertext opens to the snapped centre, the legacy area stays null, and creation, listing and export omit the original coordinates. The other account sees an empty list. Polygon editing and the L-10 gate remain open.*
   *2026-12-21 — Local-only radius editor in Settings. Run `FIRE_WATCH_ZONE_PREVIEW=1 pnpm test:e2e` with the simulated account API to exercise settlement search, save, existing event links and confirmed removal. The editor requires a loopback origin and an explicit local build flag. Use synthetic data only. Coordinates snap before transmission. Map pin and circle, channel setup, translation, production enablement and L-10 remain open.*
   *2026-12-21 — The loopback editor now draws the snapped pin and radius on a north-up settlement map using the existing GeoNames asset. Pointer moves, grid steps and reset all update the same draft. No remote tiles are requested for this preview. Channel setup, localization and L-10 remain open.*
-- [ ] **I3 — Double opt-in + Telegram minimization.** Spec: ADR-004 D8. Needs: I1.
+- [~] **I3 — Double opt-in + Telegram minimization.** Spec: ADR-004 D8. Needs: I1.
   *2026-09-24 — landed, uncommitted, not ticked. Migration 012:
   `channel_subscriptions.confirmed_at`, the Telegram endpoint CHECKed to a bare chat id, and
   a new `channel_confirmations` table (32-byte hashed single-use tokens, one ending per row,
@@ -2584,7 +2595,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   *2026-12-21 — The I3 landing page removes the confirmation fragment synchronously, rejects mixed links and requires an explicit click before the sessionless POST. English draft only. Delivery stays disabled pending localization, copy approval and sender provisioning.*
   *2026-12-21 — Browser channel endpoints set a no-store policy. The production routing test covers disabled issuance without writes, sessionless single-use confirmation and owner-only unlink against PostGIS with in-memory delivery.*
   *2026-12-21 — Signed-in loopback zone preview now includes an English test form for requesting a confirmation link. The normal build excludes this form. Delivery remains disabled on the server; browser coverage uses a simulated response.*
-- [ ] **I4 — Erasure pipeline.** Spec: ADR-004 D8 + A16 (14 M3). Needs: I1, H1.
+- [~] **I4 — Erasure pipeline.** Spec: ADR-004 D8 + A16 (14 M3). Needs: I1, H1.
   ≤30 d incl. backups; deletion cancels pending outbox in-transaction.
   **Done when:** the erasure drill (I7) passes incl. the outbox case.
   *2026-10-30 — six purge retentions armed (thresholds-ops I4, `757f0e4`); the erasure-ledger retention is counsel's. `docs/legal/ropa.md` still says "no purge job" — follow-up FD-8.*
@@ -2627,7 +2638,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   soft-deleted ones. A row the evaluation loop inserts after the commit (it matched before
   the delete) is `pending` and closed by the liveness re-check. Integration suite as
   `fire_watch_app` (3 tests; three SQL mutations each fail it) + 5 unit tests.*
-- [ ] **I5 — Privacy pages + disclaimers.** Spec: A8; 09. Needs: I1. ЗЗП/LANCE
+- [~] **I5 — Privacy pages + disclaimers.** Spec: A8; 09. Needs: I1. ЗЗП/LANCE
   layered disclaimers, Esri/AWS recipients disclosed.
   *2026-09-24 — built, uncommitted, not ticked (legal review pending). `/privacy` is in the
   route table, so CI-18 sweeps it. Layer order: draft notice, short summary, full notice
@@ -2642,7 +2653,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   findings unchanged at 14. Open: legal review EN+BG, controller entity, retention, mail
   provider, DPF/SCC per provider (incl. Esri), the account-creation acknowledgement (05
   §5.7.1), nav vs footer placement.*
-- [ ] **I6 — Legal artifact set.** Spec: A8. Needs: I1–I5. DPIA (C-184/20
+- [~] **I6 — Legal artifact set.** Spec: A8. Needs: I1–I5. DPIA (C-184/20
   position), RoPA, DPAs, LIA, breach runbook with КЗЛД-72h templates, self-serve
   export. **Done when:** the 09 launch checklist is green.
   *2026-09-24 — drafts + export built, uncommitted, not ticked (the checklist is not green).
@@ -2659,7 +2670,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   re-seal tool, DPO, export positions E1–E6.*
   *2026-09-25 (wave C) — `GET /api/v1/account/export` registered (keyring required) with C1's Origin hook and a per-account limit of 3/hour (`ACCOUNT_EXPORT_RATE_LIMIT`, not a design number).*
   *2026-12-21 — Settings now offers an explicit account download to signed-in users. The browser requests the private JSON attachment only on click and handles expired sessions, absent exports and quota refusals. English draft copy only. Localization and legal review remain open.*
-- [ ] **I7 — Erasure drill in staging.** Spec: IP WP7 DoD. Needs: I4.
+- [~] **I7 — Erasure drill in staging.** Spec: IP WP7 DoD. Needs: I4.
   *2026-09-25 — tooling built, unticked: `pnpm --filter server run erasure-drill -- --environment=<env> [--audit-backups]` seeds a synthetic `@example.invalid` account across all plan-v3 tables, erases through the production eraser as `fire_watch_app`, verifies zero rows, tombstone, ledger deadline, pseudonymized outbox, plan ⊇ `table_backup_class`, refused writes, optional `fw-personal/` expiry, and writes `docs/drills/records/<ts>-erasure-<env>.md`. Production guard by host/db/bucket markers. Tick when a staging record is committed; blocked on staging (U-10) and migrations 005–014 on Postgres.*
   *2026-09-26 (wave F) — local rehearsal, still unticked. Environment: PostGIS 16-3.4 with migrations 001–015, representative seed, real age 1.2.1, local store. `erasure-drill --audit-backups` passed 18/18 (every seed leg, the write probe, and the audit of two personal artifacts). A restore after the erasure keeps the tombstone final as `fire_watch_app` (23503/23514). Fixed in `pg-erasure-drill.ts`: the seed's `claimed` outbox row had no `claimed_at`, so it failed migration 015's `alert_outbox_claim_has_lease` and the drill could not seed at 015; and the write probe accepted any error, where it now accepts only the trigger's 23503. `server/src/app/drills.integration.test.ts` now runs the drill cores against Postgres (4 tests); see docs/drills/README.md "Local rehearsal". Still needs real staging: a staging database at 015, `DATABASE_URL`, and the R2 bucket for the audit (R2/SigV4 and lifecycle expiry are not exercised locally). Tick when a staging record is committed.*
 
@@ -2667,7 +2678,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
 
 ## Track J — WP8 ops & monitoring (continuous; hardening Feb–Apr 2027)
 
-- [ ] **J1 — Meta-alerts + canaries + queue-age paging (L-8).** Spec: A22. Needs:
+- [~] **J1 — Meta-alerts + canaries + queue-age paging (L-8).** Spec: A22. Needs:
   C5, H1.
   *2026-10-30 — all eight meta-alert keys armed, hysteresis 2/2 (thresholds-ops J1, `e34060b`). Left: the off-box canary probe.*
 
@@ -2680,12 +2691,13 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   `alert_outbox` accepts only user channels. `/api/health/meta` not registered (it reveals
   queue depth). Hysteresis state is in memory; no migration.*
   *2026-10-22 — meta-alert route built (code only, unticked): `GET /api/health/meta` on the worker's internal metrics listener only (`adapters/http/metrics-server.ts`, registered only when a process hands in a verdict, behind the same bearer token as `/metrics`; the public server still 404s it). Verdict from the monitors loop's last run (`core/monitoring/meta-health.ts`, held by `createMonitorHealth` in `app/monitor-wiring.ts`): `200 ok`, `200 starting` (no run yet, never a 500 so a fresh worker cannot fail deploy smoke), `500 paging` (keys + readings), `500 failed` (last cycle threw; no error text in the body), `500 stale` (no run finished for 3 intervals — a code constant, not a design number). Runbooks 01/03 updated. No migration. Still open: the canary adapter — it needs the operator channel through the gateway (`alert_outbox` NOT NULL zone/event FKs and a user-only channel CHECK; the separate operator bot of OPERATIONS §3 rule 3 is unprovisioned) — a founder decision; every threshold but L-8's 600 s; persistent hysteresis.* *2026-10-27 (persistent hysteresis) — built (code only, unticked, 5a9dd9e): migration **036** `meta_alert_states` keeps each meta-alert key's streaks, page and last-advance instant; the monitors cycle reads and writes them under `pg_advisory_xact_lock(7036, 0)` (`pg-meta-alert-state-store.ts`, pure `core/monitoring/meta-alert-memory.ts`). A restart or a standby's takeover resumes a live page instead of reporting all clear for one cycle; a cycle within half an interval of another worker's holds the stored level and counts nothing; streaks older than three intervals restart from zero while a live page is kept. Not account data. Runbook 03 updated. Postgres integration test on colima `fwtest`. Next migration **037**. Still open: the canary adapter (operator channel, founder) and every threshold but L-8's 600 s (founder).*
-- [ ] **J2 — Backup/restore + RTO drill.** Spec: A22. Needs: C6. Simulated VM
+  *2026-12-24 — Hourly canary built through the operator outbox (migration 064), inert until configured. Open: the operator bot, the `alert-canary` check and a first real send.*
+- [~] **J2 — Backup/restore + RTO drill.** Spec: A22. Needs: C6. Simulated VM
   loss recovered within documented RTO; erasure-aware retention. **Done when:**
   drill recorded.
   *2026-09-25 — tooling built, unticked: `pnpm --filter server run restore-drill -- --environment=<env> --manual-step=<id>:<min> … [--main-only | --restore-only]` takes a real backup (no ping, no ledger), restores into a scratch database, verifies migrations, set placement and per-table counts against the snapshot gauges, evaluates RTO vs OPERATIONS §5 (met ≤ 240 min) and writes a drill record. Tick when a full and a `--main-only` run are committed with RTO met; blocked on staging, bucket, age key.*
   *2026-09-26 (wave F) — local rehearsal, still unticked. Environment: the same container, a local store standing in for R2, real age 1.2.1, Postgres tools via `FIRE_WATCH_BACKUP_PG_EXEC="docker exec -i …"`. The full run passed: 8/8, 78 main and 13 personal rows, RTO met. The minutes were invented, so this proves nothing about RTO. The `--main-only` run gave 8/8 with 0 personal rows. The restored scratch database keeps the erasure tombstone, the `erasure_requests` ledger and the triggers and grants. No defects found in the backup/restore path. Covered in `server/src/app/drills.integration.test.ts`. Still needs real staging: the R2 store (https endpoint, SigV4, lifecycle), the host `age` and the age key custody, the `docker compose exec -T` prefix on the VM, an actual VM rebuild timed per runbook 02, and the two committed records.*
-- [ ] **J3 — Runbooks top-5 incident classes.** Spec: A22; R2 mitigation. Needs:
+- [~] **J3 — Runbooks top-5 incident classes.** Spec: A22; R2 mitigation. Needs:
   season experience from C-track.
   *2026-09-24 — drafted, uncommitted, not ticked: `docs/runbooks/` (README index + five
   pre-season drafts: 01 pipeline stale, 02 VM loss/restore, 03 alert dispatch misfire, 04
@@ -2695,7 +2707,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   page, C5 legs, J1 canary and `/api/health/meta`, C6 restore, G6 Esri degrade, B9/J4
   deploy, H5/H6). The one-line pointer from `docs/OPERATIONS.md` was added on 2026-10-13. Cannot be
   ticked: no season experience; revise after season 1 and at each pre-season drill.*
-- [ ] **J4 — Deploy gates + season regime (L-12).** Spec: A3. Needs: B3.
+- [~] **J4 — Deploy gates + season regime (L-12).** Spec: A3. Needs: B3.
   8-checkbox deploy gate wired into CI/CD.
   *2026-09-23 — gate built, uncommitted: `infra/deploy-gate/` (register, season,
   checklist, replay evidence; 28 tests), `.github/workflows/deploy.yml`
@@ -2705,7 +2717,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
   season bounds (Jun 1 – Oct 15 Sofia, inclusive?), box-2 second person for a solo
   founder, severe-event threshold, box 6 wording, boxes 7/8 post-deploy, off-season
   auto-deploy, hotfixes and box 1; no production environment or secrets.*
-- [ ] **J5 — Status page + DMARC p=reject + defensive domains.** Spec: A22; 13
+- [~] **J5 — Status page + DMARC p=reject + defensive domains.** Spec: A22; 13
   §3.6(27). Off-infra status page live before launch.
   *2026-09-25 — tooling built, unticked: `infra/status/` (`pnpm run status`). `probe`: off-infra static status page (BG + EN, UTC, self-stale banner after 45 min) from /healthz, snapshot age, T2 mirror HEAD and freshness, catalog pending founder review and never-send-linted; example cron→Pages workflow at `infra/status/github-workflow.example.yml` (not installed). `email-auth`: SPF/DKIM/DMARC checker asserting `p=reject`, sp, pct=100, SPF -all + lookup limit, alignment. `defensive-domains`: look-alike checklist, registers nothing. 166 tests. Open: product domain, status host (Pages vs OPERATIONS §10.1 R2), repo, second channel, ESP selectors/rua, domains to buy, copy; see `infra/status/README.md`.*
 
@@ -2714,7 +2726,7 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
 - [ ] **K1 — Beta cohort + CP2 instrumentation.** Spec: IP WP9; A9 north-star
   metric. Needs: H9, I-track. ≥500 alert-armed users measurable.
   *2026-12-21 — The read-only alert-armed CLI exports a dated K1 snapshot (OPERATIONS §13). Tested on disposable PostGIS with 500 synthetic accounts. The hosted weekly series, recruitment and CP2 evidence remain open.*
-- [ ] **K2 — 50× load test (L-3).** Spec: A3 baseline definition. Needs: E-track,
+- [~] **K2 — 50× load test (L-3).** Spec: A3 baseline definition. Needs: E-track,
   G-track.
   *2026-09-24 — harness built, uncommitted, not ticked (needs staging). `loadtest/`:
   pure A3 baseline ×50 scenario (3,333 req/s snapshot polling, 166.7 req/s client-config,
@@ -2743,20 +2755,20 @@ verbatim (G5 wires CI-13 onto that registry rather than authoring a new one).*
 Each item: spec in `V2-FEATURES.md` §3; done when its founder decisions (§7) are recorded, copy
 reviewed in both locales, CI-7/12/13/14/18 green.
 
-- [ ] **V2-A1 — Playback.** *2026-10-24 — built, unticked (8315aa6). Founder: 21 keys. Gap: only FIRMS detections replay.*
-- [ ] **V2-A2 — Sensitivity filter.** *2026-10-24 — built, unticked (171cf4c). Founder: presets, copy.*
-- [ ] **V2-A4 — Estimated fire outlines.** *2026-10-24 — built, unticked (3e985be, migration 032). Founder: parameters, limits, styling, 8 keys, V2-Q1 wording.*
-- [ ] **V2-B1 — FWI forecast relay.** *2026-10-24 — built, unticked (56c3dcc). Founder: model mix, GWIS credit, 120 lookups/h.*
-- [ ] **V2-B3 — MeteoAlarm warnings.** *2026-10-24 — built, unticked (56c3dcc). Founder: heat warnings, colours, 13 keys, staleness. Gaps: BG OET codes unverified, Turkey 404, synthetic fixtures, in-memory cache, no map drawing, lazy chunk unbudgeted.*
-- [ ] **V2-D1 — Export GeoJSON/KML/CSV.** *2026-10-24 — built, unticked (394544b). Founder: V2-Q3, copy keys.*
-- [ ] **V2-D3 — Measure tool.** *2026-10-24 — built, unticked (171cf4c, f27d290 200 % text fix). Founder: 17 keys.*
-- [ ] **V2-D4 — Open Graph card.** *2026-10-24 — built, unticked (394544b). Founder: Pages deploy + `FW_SNAPSHOT_URL`, wasm size, Noto licence, copy. Gaps: no ETag / PNG cache, no perimeters on the card.*
-- [ ] **V2-E2 — Before/after slider.** *2026-10-27 — built, unticked (branch `feat/v2-e2-before-after`). NASA GIBS VIIRS true colour, client-direct, opened on demand from the event page (closed or active event); date rule in `core/before-after.ts`; credit `gibs-short` while open, `gibs` now always on /credits. Founder: client-direct vs proxy (NASA sees IP + area), `gibs` always on /credits, short-credit wording, 18:00 UTC same-day readiness, 16 `beforeAfter.*` keys (bg draft). Gaps: Sentinel-2 skipped, ~375 m only, no cloud detection, no CSP `img-src`, criticalPath +473 B (397 B catalog, ~76 B host button + credit entry).*
-- [ ] **V2-E3 — CEMS badge.** *2026-10-24 — built, unticked (171cf4c). Founder: match window, retention, poll, credit. Gaps: synthetic EMSR fixture, undocumented API, heuristic e2e wait.*
-- [ ] **V2-F1 — Natura 2000 proximity.** *2026-10-24 — built, unticked (a12902f). Founder: 10 keys, grid, credit placement, cadence, MK/RS/TR coverage.*
-- [ ] **V2-F4 — Land cover note.** *2026-10-24 — built, unticked (a12902f). Founder: 165 kB asset unbudgeted, copy.*
-- [ ] **V2-C5 — Cross-device sync.** *2026-10-27 — built, unticked (a68a757…ccff6bb, migration 034; `account_preferences_v1` behind GET/PUT `/api/v1/account/preferences` with an `If-Match` revision, in erasure and export; lazy web chunk, no new copy keys). Founder: the per-field 3-way merge (the account wins on a first sync), the 4 KiB cap, synced fields (layers, static sources, Natura, theme, language, time window, sound — not filters or camera; zones already live on the account), the `fw:account-hint` boot trigger, 422/428/409 semantics. Gaps: language applies on the next load; a session older than the hint syncs only after a sign-in-page visit; criticalPath +162 B (360,929 B) from chunk-graph exports and 3 problem codes.*
-- [ ] **V2-G2 — Signed webhooks.** *2026-10-27 — built, unticked (ba78c72…09edebd, migration 035; [WEBHOOKS.md](WEBHOOKS.md)). Founder: `webhook_params_v1` (5 s timeout, 6 attempts, 1 min → 60 min full-jitter backoff, disable after 20 failures, 5 endpoints per account, port 443 only, 300 s replay window, 32-byte secret), 30-day delivery-log retention (unarmed), 10 test pings per account per hour, no rotation overlap, service key `FIRE_WATCH_WEBHOOK_KEY*` provisioning. Closed 2026-10-27: backoff rows paced by the webhook schedule (6e13b98), socket pinned to the checked address + body never read (b4991af). Gaps: no fallback to a second public address within an attempt, DNS resolver untested, ping with an unopenable secret answers 500, no bulk re-encryption, ROPA/breach-runbook rows, no web UI.*
+- [~] **V2-A1 — Playback.** *2026-10-24 — built, unticked (8315aa6). Founder: 21 keys. Gap: only FIRMS detections replay.*
+- [~] **V2-A2 — Sensitivity filter.** *2026-10-24 — built, unticked (171cf4c). Founder: presets, copy.*
+- [~] **V2-A4 — Estimated fire outlines.** *2026-10-24 — built, unticked (3e985be, migration 032). Founder: parameters, limits, styling, 8 keys, V2-Q1 wording.*
+- [~] **V2-B1 — FWI forecast relay.** *2026-10-24 — built, unticked (56c3dcc). Founder: model mix, GWIS credit, 120 lookups/h.*
+- [~] **V2-B3 — MeteoAlarm warnings.** *2026-10-24 — built, unticked (56c3dcc). Founder: heat warnings, colours, 13 keys, staleness. Gaps: BG OET codes unverified, Turkey 404, synthetic fixtures, in-memory cache, no map drawing, lazy chunk unbudgeted.*
+- [~] **V2-D1 — Export GeoJSON/KML/CSV.** *2026-10-24 — built, unticked (394544b). Founder: V2-Q3, copy keys.*
+- [~] **V2-D3 — Measure tool.** *2026-10-24 — built, unticked (171cf4c, f27d290 200 % text fix). Founder: 17 keys.*
+- [~] **V2-D4 — Open Graph card.** *2026-10-24 — built, unticked (394544b). Founder: Pages deploy + `FW_SNAPSHOT_URL`, wasm size, Noto licence, copy. Gaps: no ETag / PNG cache, no perimeters on the card.*
+- [~] **V2-E2 — Before/after slider.** *2026-10-27 — built, unticked (branch `feat/v2-e2-before-after`). NASA GIBS VIIRS true colour, client-direct, opened on demand from the event page (closed or active event); date rule in `core/before-after.ts`; credit `gibs-short` while open, `gibs` now always on /credits. Founder: client-direct vs proxy (NASA sees IP + area), `gibs` always on /credits, short-credit wording, 18:00 UTC same-day readiness, 16 `beforeAfter.*` keys (bg draft). Gaps: Sentinel-2 skipped, ~375 m only, no cloud detection, no CSP `img-src`, criticalPath +473 B (397 B catalog, ~76 B host button + credit entry).*
+- [~] **V2-E3 — CEMS badge.** *2026-10-24 — built, unticked (171cf4c). Founder: match window, retention, poll, credit. Gaps: synthetic EMSR fixture, undocumented API, heuristic e2e wait.*
+- [~] **V2-F1 — Natura 2000 proximity.** *2026-10-24 — built, unticked (a12902f). Founder: 10 keys, grid, credit placement, cadence, MK/RS/TR coverage.*
+- [~] **V2-F4 — Land cover note.** *2026-10-24 — built, unticked (a12902f). Founder: 165 kB asset unbudgeted, copy.*
+- [~] **V2-C5 — Cross-device sync.** *2026-10-27 — built, unticked (a68a757…ccff6bb, migration 034; `account_preferences_v1` behind GET/PUT `/api/v1/account/preferences` with an `If-Match` revision, in erasure and export; lazy web chunk, no new copy keys). Founder: the per-field 3-way merge (the account wins on a first sync), the 4 KiB cap, synced fields (layers, static sources, Natura, theme, language, time window, sound — not filters or camera; zones already live on the account), the `fw:account-hint` boot trigger, 422/428/409 semantics. Gaps: language applies on the next load; a session older than the hint syncs only after a sign-in-page visit; criticalPath +162 B (360,929 B) from chunk-graph exports and 3 problem codes.*
+- [~] **V2-G2 — Signed webhooks.** *2026-10-27 — built, unticked (ba78c72…09edebd, migration 035; [WEBHOOKS.md](WEBHOOKS.md)). Founder: `webhook_params_v1` (5 s timeout, 6 attempts, 1 min → 60 min full-jitter backoff, disable after 20 failures, 5 endpoints per account, port 443 only, 300 s replay window, 32-byte secret), 30-day delivery-log retention (unarmed), 10 test pings per account per hour, no rotation overlap, service key `FIRE_WATCH_WEBHOOK_KEY*` provisioning. Closed 2026-10-27: backoff rows paced by the webhook schedule (6e13b98), socket pinned to the checked address + body never read (b4991af). Gaps: no fallback to a second public address within an attempt, DNS resolver untested, ping with an unopenable secret answers 500, no bulk re-encryption, ROPA/breach-runbook rows, no web UI.*
 
 ## Track R5 — round-5 role reviews (`reviews/24`–`32`)
 
@@ -2772,9 +2784,11 @@ The open programming work across this track and Group FD is ordered in Group ENG
 ### Group R5-ARCH — principal architecture (review 25)
 
 - [ ] **R5-ARCH-1 — GitHub CI green on main and required by branch protection.** Spec: review 25 E-1. Writes: `.github/workflows/ci.yml`, `server/src/db/types.generated.ts`, `docs/TASKS.md` (ticking rule). Done when: the last 3 runs on `main` are green including the PostGIS integration job, and `gh api repos/:o/:r/branches/main/protection` returns the required checks. Est: 4 h. Status: blocked-owner.
-- [ ] **R5-ARCH-2 — V3 freeze and generated dark-code ledger.** Spec: review 25 E-2. Writes: `docs/DARK-CODE.md`, `scripts/reachability.mjs`, `docs/V3-WORKPLAN.md` (freeze note). Done when: the script lists every module unreachable from `api.ts`/`worker.ts` or flag-gated, each with flag, TASKS row and kill date, and `docs/V3-WORKPLAN.md` states the freeze condition. Est: 4 h. Status: blocked-owner.
+- [~] **R5-ARCH-2 — V3 freeze and generated dark-code ledger.** Spec: review 25 E-2. Writes: `docs/DARK-CODE.md`, `scripts/reachability.mjs`, `docs/V3-WORKPLAN.md` (freeze note). Done when: the script lists every module unreachable from `api.ts`/`worker.ts` or flag-gated, each with flag, TASKS row and kill date, and `docs/V3-WORKPLAN.md` states the freeze condition. Est: 4 h. Status: complete, awaiting green CI on the pushed commit (rule 8).
+  *2026-12-24 — `docs/DARK-CODE.md` lists 29 unreachable and 86 switch-gated modules with switch, TASKS row and kill date, checked by `pnpm run boundaries`. V3-WORKPLAN §2 states what lifts the freeze. First kill-date review: 2027-03-01 ([record](decisions/founder-2026-12-24/architecture.md)).*
 - [x] **R5-ARCH-3 — Registry version stamps row semantics, not catalogue size.** Spec: review 25 E-3. Writes: `packages/contracts/src/sources.ts`, `server/db/migrations/060_source_registry_v2.sql` (or a follow-up migration), `server/src/adapters/db/pg-detection-store.integration.test.ts`, a new contract test. Done when: reserving a source leaves the FIRMS row stamp unchanged (test), and the integration test passes on PostGIS in CI. Est: 3 h. 2026-12-21: per-source detection and batch stamps implemented. FIRMS NRT, SP and GEO retain v1. The catalogue and replay pins remain independent. Migration 060 only appends reserved catalogue rows, so no migration or historical rewrite is needed. All 35 tests in three local PostGIS suites passed, including the runtime-role pipeline. Hosted PostGIS passed in run 50696464581.
-- [ ] **R5-ARCH-4 — ADR-006 plain-TS contracts; wire-document versions move to packages/contracts.** Spec: review 25 E-4. Writes: `docs/decisions/006-contracts.md`, `docs/decisions/README.md`, `docs/decisions/005-frontend-stack.md` (superseded note), `packages/contracts/src/*`, `server/src/core/*` builders, `web/src/core/{passes,lightning,wind,fire-outlines,history-body,pass-swaths}.ts`, `web/src/ui/event/lightning-context-note.tsx`. Done when: `grep -rn "schema_version: [0-9]" web/src` and `!== [0-9]` comparisons return no literals, and bumping any `*_SCHEMA_VERSION` breaks the web typecheck. Est: 10 h. Status: blocked-owner.
+- [~] **R5-ARCH-4 — ADR-006 plain-TS contracts; wire-document versions move to packages/contracts.** Spec: review 25 E-4. Writes: `docs/decisions/006-contracts.md`, `docs/decisions/README.md`, `docs/decisions/005-frontend-stack.md` (superseded note), `packages/contracts/src/*`, `server/src/core/*` builders, `web/src/core/{passes,lightning,wind,fire-outlines,history-body,pass-swaths}.ts`, `web/src/ui/event/lightning-context-note.tsx`. Done when: `grep -rn "schema_version: [0-9]" web/src` and `!== [0-9]` comparisons return no literals, and bumping any `*_SCHEMA_VERSION` breaks the web typecheck. Est: 10 h. Status: complete, awaiting green CI on the pushed commit (rule 8).
+  *2026-12-24 — [ADR-006](decisions/006-contracts.md) accepted: plain TypeScript contracts. Wire versions and the shared document shapes live in `packages/contracts`. Bumping any of the 13 versions fails the web typecheck (each one tried). No version literals remain in shipped web code. Test bodies keep theirs, because a fixture is a recorded body. The wire format is unchanged.*
 - [x] **R5-ARCH-5 — Reachability gate and no-orphans as error.** Spec: review 25 E-5. Writes: `.dependency-cruiser.cjs`, `scripts/reachability.mjs`, `.github/workflows/ci.yml`. Done when: CI fails on a new `server/src` module unreachable from the prod and CLI roots and absent from `docs/DARK-CODE.md`. Est: 4 h. Status: done. 2026-12-21: the existing CI boundaries step checks 23 server roots and exact exceptions in DARK-CODE.md. Verified failure for an orphan, a disconnected pair imported only by tests and a stale exception.
 - [x] **R5-ARCH-6 — Connection and loop budget, single-worker lock.** Spec: review 25 E-6. Writes: `docs/OPERATIONS.md`, `server/src/app/worker.ts`, `server/src/app/*-wiring.ts`, a new `server/src/app/pool-budget.ts`. Done when: OPERATIONS tables every pool with its sum versus `max_connections`, boot fails when the sum exceeds the budget (test), and a second worker process exits on the start lock (integration test). Est: 6 h. Status: done.
   *2026-12-21 — Verified worker exclusion, shared report pool and startup budget against PostGIS. See OPERATIONS §9.2.*
@@ -2791,10 +2805,13 @@ The open programming work across this track and Group FD is ordered in Group ENG
 - [ ] **R5-PROD-2 — Day 0: accounts, host and backfill started.** Spec: review 26 E-2. Writes: `docs/EXTERNAL-ACCOUNTS.md` (DPA/date columns), `docs/data/DATASETS.md` DS-1 "Fetched". Done when: MAP_KEY, VM, R2, healthchecks and mail sender exist; the DS-1 manifest shows ≥ 1 verified chunk; the ЕООД filing date is recorded. Est: 1 h (agent follow-through). Status: blocked-owner.
 - [x] **R5-PROD-3 — CP1 missed-report and CP1′ protocol.** Spec: review 26 E-3. Writes: `docs/reports/2026-10-31-cp1.md`, `docs/reports/cp1-prime-protocol.md`, `docs/GATES.md` §4 (link + CP1′ date). Done when: both files are committed, GATES §4 links them, and the protocol names its seasons and excludes the 2025 test season unless Q3 says otherwise. Est: 3 h. Status: open. *2026-10-30 — done: `docs/reports/cp1-2026-10-31.md` and `docs/reports/cp1-prime-protocol.md`, linked from GATES §4 CP1′. 2025 is excluded (R5-2).*
 - [x] **R5-PROD-4 — Weekly founder decision batches.** Spec: review 26 E-4, §5.3. Writes: `docs/decisions/batches/README.md`, `docs/decisions/batches/2026-11-02.md`, `docs/TASKS.md` §1 (pointer). Done when: batch 1 holds the six past-due §1 items and this review's Q1–Q7 in the §5.3 row format, and each answered row is reflected back in TASKS §1. Est: 2 h. Status: done 2026-12-21. Batch 1 reconciled with §1. Q4 remains open.
-- [ ] **R5-PROD-5 — Three-number release signal with remote CI state.** Spec: review 26 E-5, E-9. Writes: the release-progress script and block in `docs/TASKS.md` lines 10–120. Done when: the block shows built / proven-on-host / founder-accepted, off-release hours for V2/V3, the last `main` CI run id and conclusion, and generated backlog counts; `[~]` marks built-unticked rows. Est: 4 h. Status: open.
+- [~] **R5-PROD-5 — Three-number release signal with remote CI state.** Spec: review 26 E-5, E-9. Writes: the release-progress script and block in `docs/TASKS.md` lines 10–120. Done when: the block shows built / proven-on-host / founder-accepted, off-release hours for V2/V3, the last `main` CI run id and conclusion, and generated backlog counts; `[~]` marks built-unticked rows. Est: 4 h. Status: complete, awaiting green CI on the pushed commit (rule 8).
+  *2026-12-24 — The summary above is generated by `pnpm progress` from the ledger, the source registers and the last completed CI run on `main` (`--write` refreshes it). Host proof and acceptance are counted only from dated evidence. `[~]` marks rows whose code landed.*
 - [ ] **R5-PROD-6 — K1 long poles: I2 zones, sign-up UI, PWA shell, mail sender on host.** Spec: review 26 E-6. Writes: per TASKS I2, I-track sign-up, F-track PWA rows. Done when: a test user on the host can store a zone and receive a test alert by mail, by 28 Feb 2027. Est: 60 h. Status: blocked-external.
-- [ ] **R5-PROD-7 — Beta recruitment plan.** Spec: review 26 E-6, §5.5. Writes: `docs/BETA-PLAN.md`. Done when: channels, consent text, a weekly target curve to 500 and the Q5 partial-miss rule are written and founder-signed. Est: 2 h + 4 fh. Status: blocked-owner.
+- [~] **R5-PROD-7 — Beta recruitment plan.** Spec: review 26 E-6, §5.5. Writes: `docs/BETA-PLAN.md`. Done when: channels, consent text, a weekly target curve to 500 and the Q5 partial-miss rule are written and founder-signed. Est: 2 h + 4 fh. Status: blocked-external.
+  *2026-12-24 — [BETA-PLAN.md](BETA-PLAN.md) adopted (GV-11). Open: counsel on the consent text.*
 - [ ] **R5-PROD-8 — WP10 restart: funding target and outreach log.** Spec: review 26 E-7. Writes: `docs/TASKS.md` §1 (Eurostars outcome), WP10 log. Done when: the Eurostars outcome is recorded, a 2027 application is named with a date, and ≥ 3 interviews plus 2 partner calls are logged by 31 Jan 2027. Est: 1 h + 10 fh. Status: blocked-owner.
+  *2026-12-24 — 2027 target: CASSINI Challenges, submission by 2027-04-16 (GV-3). Open: interviews and partner calls.*
 - [x] **R5-PROD-9 — README Status reflects reality.** Spec: review 26 E-8. Writes: `README.md`. Done when: Status says built / not deployed / season not recorded / May 2027 under re-plan and links GATES §4. Est: 0.3 h. Status: done.
 
 ### Group R5-SRE — SRE & platform (review 27)
@@ -2802,8 +2819,10 @@ The open programming work across this track and Group FD is ordered in Group ENG
 - [x] **R5-SRE-1 — Restore CI green on main.** Spec: review 27 E-1. Writes: `server/src/**/*.integration.test.ts`, `server/src/db/types.generated.ts`. Done when: a push run on `main` is green in all jobs and its run id is recorded in WORKLOG. Est: 1.5 h. Status: done. All five jobs passed on 0414339 in [push run 50726151232](https://github.com/IvanBBaev/fire-watch/actions/runs/50726151232).
 - [ ] **R5-SRE-2 — One definition of green (verify:full, nightly CI, failure route).** Spec: review 27 E-2. Writes: `package.json`, `.github/workflows/ci.yml`, `README.md`. Done when: `pnpm verify:full` runs integration and the codegen drift check locally; `ci.yml` has a `schedule:` trigger; a deliberately failing scheduled run reaches the founder. Est: 2 h. Status: open
   *2026-12-21 — Added local `pnpm verify:full` with mandatory Docker, no skipped integration tests and a read-only generated type comparison on fresh PostGIS. Nightly scheduling and failure notification routing remain open.*
+  *2026-12-23 — `ci.yml` runs daily at 05:00 UTC and `nightly-failure.yml` opens or updates one issue assigned to the owner. Open: a deliberately failing scheduled run that reaches the founder.*
 - [ ] **R5-SRE-3 — Protect main with a ruleset.** Spec: review 27 E-3. Writes: `docs/OPERATIONS.md` §9.3 (ruleset recorded). Done when: `gh api repos/IvanBBaev/fire-watch/rulesets` lists a ruleset that blocks force-push and deletion on `main`. Est: 0.5 h. Status: blocked-owner
 - [ ] **R5-SRE-4 — Pin the CI runner image label.** Spec: review 27 E-4. Writes: `.github/workflows/ci.yml`, `.github/workflows/deploy.yml`. Done when: no workflow uses `ubuntu-latest` and a green run shows the pinned label. Est: 0.3 h. Status: open
+  *2026-12-23 — Every job is pinned to `ubuntu-26.04`. Open: a green run on the pinned label.*
 - [x] **R5-SRE-5 — Build the deploy path and rehearse it on a local Debian 12 VM.** Spec: review 27 E-5. Writes: `Dockerfile`, `infra/compose.yaml`, `infra/deploy.sh`, `infra/proxy/`, `.github/workflows/deploy.yml`, `infra/README.md`. Done when: `DEPLOY_STEP_IS_STUB` is gone; a local VM booted from the rendered user_data runs `deploy.sh <sha>`, passes the smoke, writes `last_good`, and a forced bad deploy rolls back; transcript committed. Est: 12 h. Status: done 2026-11-08
   *2026-11-08 — done, with one stated deviation. Built: `Dockerfile` (+ `.dockerignore`), `infra/compose.yaml` (postgres, `migrate` one-shot, worker, api, nginx proxy, alloy), `infra/deploy.sh` (shipped in the image as `/app/stack/deploy.sh`, started by the `fw-deploy` trampoline from `cloud-init.yaml`; migrate → worker → api → smoke → `last_good` + `fire_watch_deploy.prom` + heartbeat; a failed smoke redeploys `last_good` with that release's own script), `server/src/app/migrate-cli.ts` (dbmate under a Postgres advisory lock), `server/src/app/deploy-smoke-cli.ts`, `infra/proxy/nginx.conf`; `deploy.yml` jobs `image` → `host` → `web` (the `web` job admits the T2 snapshot origin into `_headers` and the OG Function — the R5-SEC-2 input above). `DEPLOY_STEP_IS_STUB` is gone. Rehearsal transcript: `infra/rehearsal/README.md` — Debian 12 arm64 VM (Lima): first deploy with a bad `DATABASE_URL` fails without rollback, good deploy passes the smoke and writes `last_good`, a forced bad smoke rolls back to `last_good` (`rollback="1"` in the metric). Deviation: the VM booted Lima's cloud-init and `infra/cloud-init.yaml` was applied on top (minus the sshd lock-down that would lock Lima out), not booted from the rendered user_data — `render.test.ts` covers the rendered payload; a true user_data boot, amd64 and the GHCR pull wait for the first host (B9). Finding: on a starved host one smoke `exec` took ~2 min, so every attempt is now bounded by `timeout`.*
   *2026-11-07 — input from R5-SEC-2: the Pages deploy must append the `static_snapshot_url` origin to the web CSP (`admitOrigins`, `web/src/edge/security-headers.ts`) before publishing `_headers`, otherwise the browser blocks the T2 fallback; see the R5-SEC-2 note and OPERATIONS §9.3 rule 7.*
@@ -2812,26 +2831,35 @@ The open programming work across this track and Group FD is ordered in Group ENG
 - [ ] **R5-SRE-8 — Every worker loop observable; meta-alerts armed.** Spec: review 27 E-8. Writes: `server/src/app/worker.ts`, `server/src/core/monitoring/meta-alert-params.ts`, `infra/metrics/rules/loops.yaml`. Done when: every `runRepeatedly` loop exports `fw_loop_last_success_timestamp`; one rule pages on the four critical loops; the worker refuses production start without a heartbeat URL (unit test); 8/8 meta-alert keys armed with founder-signed values. Est: 5 h (+1 founder-h). Status: blocked-owner
   *2026-10-30 — the eight keys are armed (thresholds-ops J1).*
   *2026-12-21 — Added per-loop success, start and cadence metrics, the four-loop stall rule and mandatory production worker heartbeat. Off-box canary deployment and founder sign-off on provisional J1 values remain open.*
-- [ ] **R5-SRE-9 — 4 GB memory budget and 24 h soak.** Spec: review 27 E-9. Writes: `docs/OPERATIONS.md` §9, `infra/cloud-init.yaml`, `infra/compose.yaml`, a pool-sum unit test. Done when: the budget table is in §9; a test fails if the summed pool maxima exceed `max_connections`; a dated 24 h soak table (RSS, loop-lag p99, pool wait) is committed. Est: 5 h. Status: open
+- [~] **R5-SRE-9 — 4 GB memory budget and 24 h soak.** Spec: review 27 E-9. Writes: `docs/OPERATIONS.md` §9, `infra/cloud-init.yaml`, `infra/compose.yaml`, a pool-sum unit test. Done when: the budget table is in §9; a test fails if the summed pool maxima exceed `max_connections`; a dated 24 h soak table (RSS, loop-lag p99, pool wait) is committed. Est: 5 h. Status: open
+  *2026-12-24 — `scripts/worker-soak.mjs` now measures pool wait and heap. A laptop run at e5fc7bc ended after 9 h 18 min when Docker Desktop was shut down, so it does not count (OPERATIONS §9.2). The 24 h run moves to the rehearsal host (OPS-12). Status: blocked-external (host).*
   *2026-12-21 — OPERATIONS §9.2 and Compose set the memory, heap and connection budgets with regression checks. The 24 h all-loop rehearsal with replay and pool wait measurements remains open.*
 - [x] **R5-SRE-10 — One backup implementation.** Spec: review 27 E-10. Writes: `infra/cloud-init.yaml`, `infra/backup/README.md`, `packages/contracts/src/freshness.ts`. Done when: cloud-init contains no `fw-backup` or rclone; the deploy path installs the Node timer; `wal-archive` is not in `HEARTBEAT_JOB_IDS`. Est: 3 h. Status: done
-- [ ] **R5-SRE-11 — WAL archiving to R2 before the first stored watch zone.** Spec: review 27 E-11. Writes: `infra/backup/`, `docs/OPERATIONS.md` §5. Done when: an integration test restores to a point in time within 15 min of a write. Est: 8 h. Status: blocked-owner
+- [~] **R5-SRE-11 — WAL archiving to R2 before the first stored watch zone.** Spec: review 27 E-11. Writes: `infra/backup/`, `docs/OPERATIONS.md` §5. Done when: an integration test restores to a point in time within 15 min of a write. Est: 8 h. Status: complete, awaiting green CI on the pushed commit (rule 8).
+  *2026-12-24 — WAL archive, weekly base backup and point-in-time restore built ([record](decisions/founder-2026-12-24/operations.md)). The PITR integration test passes on real Postgres with stand-ins for R2 and `age`. Off until R2 exists. The production API refuses zones while it is off.*
 - [ ] **R5-SRE-12 — Asset manifest, reproducible tiles, second copy.** Spec: review 27 E-12. Writes: `infra/tiles/manifest.json`, `infra/tiles/build.sh`, `infra/tiles/README.md`. Done when: a rebuild in a fresh directory matches the committed sha256 manifest; tiles, DEM and `data/` have a second copy on R2. Est: 3 h (+0.5 founder-h). Status: blocked-external
   *2026-12-21 — Added local asset inventory and offline vector rebuild from pinned extracts. A synthetic PMTiles archive reproduces in a fresh directory. Still needed: the actual extracts, deployed tree, DEM and data caches for the release manifest, independent rebuild and R2 copy.*
-- [ ] **R5-SRE-13 — Season on-call runbook for a solo operator.** Spec: review 27 E-13. Writes: `docs/runbooks/00-season-on-call.md`, `docs/GATES.md` L-12. Done when: the runbook names the paging hours, escalation, second person and degraded posture, and L-12 box 2 is satisfiable by one person. Est: 3 h (+4 founder-h). Status: blocked-owner
-- [ ] **R5-SRE-14 — Cost ceiling and gate wording hygiene.** Spec: review 27 E-14. Writes: `docs/ANALYSIS.md`, `docs/EXTERNAL-ACCOUNTS.md`, `docs/RISKS.md`, `docs/GATES.md`. Done when: one ceiling is quoted identically in three places; L-17 carries no past date. Est: 1 h. Status: blocked-owner
+- [~] **R5-SRE-13 — Season on-call runbook for a solo operator.** Spec: review 27 E-13. Writes: `docs/runbooks/00-season-on-call.md`, `docs/GATES.md` L-12. Done when: the runbook names the paging hours, escalation, second person and degraded posture, and L-12 box 2 is satisfiable by one person. Est: 3 h (+4 founder-h). Status: blocked-owner
+  *2026-12-24 — Runbook 00 written ([record](decisions/founder-2026-12-24/operations.md)). GV-5 settles L-12 box 2. Open: name the second person and rehearse the forced command.*
+- [~] **R5-SRE-14 — Cost ceiling and gate wording hygiene.** Spec: review 27 E-14. Writes: `docs/ANALYSIS.md`, `docs/EXTERNAL-ACCOUNTS.md`, `docs/RISKS.md`, `docs/GATES.md`. Done when: one ceiling is quoted identically in three places; L-17 carries no past date. Est: 1 h. Status: complete, awaiting green CI on the pushed commit (rule 8).
+  *2026-12-24 — Fixed infrastructure is capped at €25 a month in all three files. L-17 is re-dated (GV-9).*
 
 ### Group R5-SEC — security & privacy (review 28)
 
 - [ ] **R5-SEC-1 — Repository security controls and gitleaks.** Spec: review 28 E-1. Writes: `.github/workflows/ci.yml`, `.gitleaks.toml`, `SECURITY.md`. Done when: `gh api repos/IvanBBaev/fire-watch` shows secret scanning and push protection `enabled`, `branches/main/protection` returns 200 with required checks, and a seeded fake key in a test branch fails the gitleaks job. Est: 1.8 h. Status: blocked-owner.
+  *2026-12-24 — `.gitleaks.toml`, `SECURITY.md` and a full-history scan in the `Supply chain` job are written. 419 commits hold no real key. Seeded keys failed the scan in a local repository. Open: the same on a GitHub test branch, and the owner turns on secret scanning, push protection, private vulnerability reporting and branch protection.*
 - [x] **R5-SEC-2 — CSP and security headers for web and API.** Spec: review 28 E-2. Writes: `web/public/_headers`, `server/src/adapters/http/security-headers.ts`, e2e CSP check. Done when: every CI-18 route serves CSP, HSTS, Referrer-Policy and frame-ancestors with zero CSP violations in e2e, and B3 is re-ticked against it. Est: 4 h. Status: done.
   *2026-11-07 — done. Web: `web/public/_headers` (Pages, static assets) and `web/src/edge/security-headers.ts` (one source: `WEB_SECURITY_HEADERS`, `withSecurityHeaders`, `admitOrigins`, `parseHeadersFile`; the unit test holds the file and the module equal) — CSP `default-src 'self'`, `img-src`/`connect-src` admit only the basemap and GIBS origins plus `blob:`/`data:` for images, `worker-src 'self'`, `style-src 'self'`, `frame-ancestors 'self'`, `base-uri 'none'`, `object-src 'none'`; HSTS one year with subdomains; `Referrer-Policy: strict-origin-when-cross-origin`; `Permissions-Policy: geolocation=(self)`; `X-Content-Type-Options: nosniff`. The event-shell Function sets the same headers in code (`og/og-handlers.ts`) since `_headers` does not cover Functions. The T2 mirror host (`static_snapshot_url`) is not in the source policy: the deploy appends it with `admitOrigins` — a deploy-time step for R5-SRE-5. API: `server/src/adapters/http/security-headers.ts` (`default-src 'none'; frame-ancestors 'none'`, HSTS, Referrer-Policy, nosniff) on every public answer through an `onSend` hook plus the `frameworkErrors` path, which skips hooks; the bearer-protected metrics listener is out of scope. E2E: `web/e2e/security-headers.e2e.ts` — the built `_headers` parses to the module's policy, and the harness origin serves the build under it (opt-in `securityHeaders`; the a11y suite does not opt in because it injects a `<style>`), sweeping all eleven CI-18 surfaces (`web/e2e/harness/route-surfaces.ts`, shared with the a11y sweep) with the real map loading from the admitted stand-in basemap, an empty console-error allowlist and zero `securitypolicyviolation` events. B3 re-ticked above.*
 - [x] **R5-SEC-3 — Per-IP and global magic-link mail budgets.** Spec: review 28 E-3. Writes: `server/src/core/auth/auth-policy.ts`, `server/src/adapters/http/auth-route.ts`, tests. Done when: the 11th link request from one IP in an hour and the (N+1)th globally return 202 and send no mail, with a test for each and a meta-alert at 50%. Est: 3 h. Status: blocked-owner. *2026-11-07 — done: `core/auth/auth-mail-budget.ts` (10/h per client, IPv6 by /64; 200/h global, a per-client refusal not charged globally), checked in the link route before the flow, which answers `202` either way. Gauge `fw_auth_mail_window_used_ratio` and counter `fw_auth_mail_suppressed_total{reason}`; rules `AuthMailBudgetHalf` (≥ 0.5) and `AuthMailBudgetExhausted` in `infra/metrics/rules/auth.yaml`. Numbers recorded as provisional in `thresholds-ops.md` SEC-3.*
-- [ ] **R5-SEC-4 — Arm retention and truncate staff audit IPs.** Spec: review 28 E-4. Writes: `server/src/core/erasure/purge-plan.ts`, migration 037+, tests. Done when: `planPurge` reports every target `armed: true` and a staff-audit IP older than 90 days is nulled in an integration test. Est: 2 h. Status: blocked-owner.
-- [ ] **R5-SEC-5 — Two-person rule bound to distinct people.** Spec: review 28 E-5. Writes: `server/src/core/staff/staff-policy.ts`, tests, OPERATIONS. Done when: approval by a member created by the creator, or created less than 7 days ago, is refused in tests, and single-operator mode is documented. Est: 3 h. Status: blocked-owner.
+- [~] **R5-SEC-4 — Arm retention and truncate staff audit IPs.** Spec: review 28 E-4. Writes: `server/src/core/erasure/purge-plan.ts`, migration 037+, tests. Done when: `planPurge` reports every target `armed: true` and a staff-audit IP older than 90 days is nulled in an integration test. Est: 2 h. Status: complete, awaiting green CI on the pushed commit (rule 8).
+  *2026-12-24 — The daily purge nulls staff-audit addresses at 90 days and deletes the rows at 24 months (migration 063) ([record](decisions/founder-2026-12-24/security.md)). The erasure ledger stays unarmed until counsel answers, so not every target is armed.*
+- [~] **R5-SEC-5 — Two-person rule bound to distinct people.** Spec: review 28 E-5. Writes: `server/src/core/staff/staff-policy.ts`, tests, OPERATIONS. Done when: approval by a member created by the creator, or created less than 7 days ago, is refused in tests, and single-operator mode is documented. Est: 3 h. Status: open.
+  *2026-12-24 — The rules, the admission record (migration 063) and single-operator mode are built and tested ([record](decisions/founder-2026-12-24/security.md), OPERATIONS §8.4). Open: no approval surface exists yet, and the one that is built must call them.*
 - [x] **R5-SEC-6 — Out-of-band first 2FA enrollment.** Spec: review 28 E-6. Writes: `server/src/core/staff/staff-session-policy.ts`, `staff-session-route.ts`, tests. Done when: a pending session without an enrollment code cannot enroll a first factor (test). Est: 2.5 h. Status: done. 2026-12-21: migration 062 and the unregistered staff routes require an admin-issued, single-use 24-hour code for first WebAuthn or TOTP enrollment. First-admin provisioning stays outside the web routes under I1.
-- [ ] **R5-SEC-7 — Edge-only origin verified at deploy.** Spec: review 28 E-7. Writes: deploy smoke, `server/src/app/config.ts`. Done when: a direct-to-origin request in the deploy smoke is refused, or the header is ignored outside the configured CIDRs (test). Est: 2 h. Status: blocked-external.
-- [ ] **R5-SEC-8 — GIBS proxy and third-party disclosure.** Spec: review 28 E-8. Writes: `server/src/adapters/http/gibs-route.ts`, `web/src/core/before-after.ts`, privacy notice. Done when: the web makes no request to `gibs.earthdata.nasa.gov` (e2e network assertion). Est: 3 h. Status: blocked-owner.
+- [~] **R5-SEC-7 — Edge-only origin verified at deploy.** Spec: review 28 E-7. Writes: deploy smoke, `server/src/app/config.ts`. Done when: a direct-to-origin request in the deploy smoke is refused, or the header is ignored outside the configured CIDRs (test). Est: 2 h. Status: blocked-external.
+  *2026-12-24 — The API trusts the client-IP header only from configured peers, and nginx passes it only from Cloudflare ranges. Open: the direct-to-origin smoke on the first host.*
+- [~] **R5-SEC-8 — GIBS proxy and third-party disclosure.** Spec: review 28 E-8. Writes: `server/src/adapters/http/gibs-route.ts`, `web/src/core/before-after.ts`, privacy notice. Done when: the web makes no request to `gibs.earthdata.nasa.gov` (e2e network assertion). Est: 3 h. Status: complete, awaiting green CI on the pushed commit (rule 8).
+  *2026-12-24 — GIBS tiles are relayed by the API and the host left the CSP ([record](decisions/founder-2026-12-24/security.md)). One real tile was fetched through the client. The privacy text waits for counsel with the rest of the notice.*
 - [x] **R5-SEC-9 — Staff off-boarding erasure.** Spec: review 28 E-10. Writes: `server/src/core/erasure/erasure-plan.ts`, runbook 06. Done when: `erasure_plan_v9` removes factors, codes and sessions of an off-boarded member, as an integration test. Est: 2 h. Done 2026-12-21 — Staff access records, including revoked sessions, are erased under the member lock. Account erasure remains separate. Audit IP retention is tracked by R5-SEC-4.
 - [x] **R5-SEC-10 — Self-address webhook deny list and stale comments.** Spec: review 28 E-11, E-12. Writes: `server/src/core/webhooks/webhook-url.ts`, `server/src/core/auth/auth-policy.ts`. Done when: a webhook resolving to a configured self address is refused (test), and both comments match the code. Est: 1.3 h. Done 2026-12-21 — Registration, test pings and delivery check configured self addresses, including equivalent IPv6 forms.
 
@@ -2840,11 +2868,13 @@ The open programming work across this track and Group FD is ordered in Group ENG
 - [x] **R5-QA-1 — Restore green CI on main.** Spec: review 29 E-1. Writes: `server/src/adapters/db/pg-detection-store.integration.test.ts`, `server/src/db/types.generated.ts`. Done when: a CI run on the pushed `main` SHA is green in all five jobs, and the test asserts against `SOURCE_REGISTRY_VERSION`. Est: 0.5 h. Status: done. All five jobs passed on 0414339 in run 50726151232. R5-ARCH-3 supersedes the catalogue-wide detection assertion. The schema suite still exercises `SOURCE_REGISTRY_VERSION`, while the detection store checks `DETECTION_SOURCE_VERSION` for the polled source.
 - [ ] **R5-QA-2 — Rule 8, branch protection and verify:full.** Spec: review 29 E-2. Writes: `docs/TASKS.md` §0, `package.json`, the GitHub branch protection settings. Done when: rule 8 is in TASKS §0; `gh api repos/:o/:r/branches/main/protection` returns the five required checks; `pnpm verify:full` exists and runs the full integration project. Est: 2 h. Status: blocked-owner. *2026-10-30 — the rule-8 half is done (§0 rule 8, GP-3). Branch protection waits on the owner's run of the command in `docs/ENGINEERING-PRACTICE.md`. `verify:full` is still open.*
 - [ ] **R5-QA-3 — Independent CI gate steps.** Spec: review 29 E-3. Writes: `.github/workflows/ci.yml`. Done when: a deliberate test failure plus a codegen drift on a scratch branch shows both failures in one run. Est: 0.5 h. Status: open.
+  *2026-12-23 — Gate steps in `verify`, `integration` and `supply-chain` no longer stop at the first failure. Open: the scratch-branch run showing two failures at once.*
 - [x] **R5-QA-4 — Real-Postgres tests for the uncovered adapters.** Spec: review 29 E-4. Writes: `server/src/adapters/db/pg-auth.integration.test.ts`, plus siblings for webhook-store reads, erasure-purge, alert-decision-log, staff-store and zone-creation; a sibling-presence check with an allowlist. Done when: the concurrent magic-link consume test passes on PostGIS with exactly one winner; the allowlist of `pg-*` without an integration test is ≤ 8 and shrinking; superseded SQL-string assertions are removed. Est: 10 h. Done 2026-12-20. pg-auth covers concurrent consumption, session expiry and revocation, supersession, and identity after erasure on PostGIS. Webhook owner reads now check exact fields and account isolation across rotation. Retention tests verify planning preserves rows, two bounded batches drain overdue links, and the cutoff is exclusive. Decision history now covers ordered, isolated replay and failed batches. Zone creation checks atomic seeding and rollback on a rejected decision. Staff, sessions and incident log now run as fire_watch_app with audit rollback and challenge clearing checks. Role replacement and incident revisions now serialize under existing runtime grants. Watch-zone reads, key rotation and the migration lock have dedicated PostGIS suites. The unit gate rejects missing suites and stale exceptions, with eight adapters remaining on the allowlist.
 - [x] **R5-QA-5 — Fake-origin contract test.** Spec: review 29 E-5. Writes: `server/src/app/api.integration.test.ts`, `web/e2e/harness/origin.contract.test.ts`. Done when: changing a header or body shape in the real API fails the contract test. Est: 4 h. Done 2026-12-20. The real API and fake origin share a polling contract for client configuration, snapshots, conditional reads, freshness and the disabled stream. Verified that changing the API cache header or renaming the polling interval breaks the journey.
 - [x] **R5-QA-6 — Property tests for clustering and alert decisions.** Spec: review 29 E-6. Writes: `server/src/core/clustering/merge-rule.property.test.ts`, `server/src/core/alerts/decision.property.test.ts`. Done when: order-independence, idempotence and no-downgrade properties run at ≥ 200 cases each in the unit project. Est: 4 h. Done 2026-12-20. Each property runs 250 cases against the clustering engine or alert decision function.
 - [x] **R5-QA-7 — Fixture provenance field.** Spec: review 29 E-7. Writes: `server/fixtures/*/manifest.json`, the manifest schema, `docs/GATES.md` §1.1. Done when: every manifest declares `provenance`, CI rejects one without it, and §1.1 reports counts per class. Est: 3 h. Done 2026-12-20. The loader requires provenance and its test checks the register counts. S3 remains an explicit gap in CI-1.
-- [ ] **R5-QA-8 — Gate-measurability matrix and shadow date.** Spec: review 29 E-8. Writes: `docs/GATES.md` (new §3.1), §4 CP1. Done when: every L-n has a class, data source, earliest date and owner; CP1 is re-dated; the shadow start date is recorded. Est: 3 h. Status: blocked-owner.
+- [~] **R5-QA-8 — Gate-measurability matrix and shadow date.** Spec: review 29 E-8. Writes: `docs/GATES.md` (new §3.1), §4 CP1. Done when: every L-n has a class, data source, earliest date and owner; CP1 is re-dated; the shadow start date is recorded. Est: 3 h. Status: complete, awaiting green CI on the pushed commit (rule 8).
+  *2026-12-24 — GATES §3.1 classifies every gate. CP1′ is 2027-01-15 and the shadow starts by 2027-02-01 (GV-4, GV-8) ([record](decisions/founder-2026-12-24/governance.md)).*
 - [x] **R5-QA-9 — Flake register and quarantine rule.** Spec: review 29 E-9. Writes: `docs/OPERATIONS.md`, `vitest.config.ts`. Done when: the register lists every flake in WORKLOG since 2026-09-01 with a status, unit timeouts use one load-margin helper, and the quarantine rule is written. Est: 2 h. Done 2026-12-20. OPERATIONS §12 tracks intermittent failures and the 14-day quarantine limit. The unit runner and extended test deadlines use FIRE_WATCH_UNIT_LOAD_MARGIN.
 
 ### Group R5-DATA — fire data science (review 30)
@@ -2861,7 +2891,8 @@ The open programming work across this track and Group FD is ordered in Group ENG
 - [x] **R5-DATA-9 — FireSat attach-only, and the comment corrected.** Spec: review 30 E-9. Writes: `packages/contracts/src/sources.ts`, `server/src/adapters/firesat/firesat-format.ts`. Done when: `efa:firesat.attachOnly === true` under `source_registry_v3`, the tests are green, and "as D7 did" is corrected. Est: 1.5 h. Done 2026-12-21 — Migration 061 projects the reserved row policy. Replay pins use v3. Detection stamps and live sets are unchanged.
 - [ ] **R5-DATA-10 — Agricultural-burn label v1.** Spec: review 30 E-10. Writes: `server/src/core/scoring/` (agri feature), its config. Done when: label precision measured on 2024 is reported per country (BG/RO/GR/MK), with label-only behaviour. Est: 12 h. Status: blocked-external.
 - [ ] **R5-DATA-11 — Persistence hot-source mask from SP seasons.** Spec: review 30 E-11. Writes: `server/src/core/config/static-source-policy.ts`, `docs/data/DATASETS.md` (DS-5). Done when: the mask is derived from DS-1 and a diff against OSM lists the persistent sources OSM misses. Est: 6 h. Status: blocked-external.
-- [ ] **R5-DATA-12 — L-14 stand-in recorded, plus the DS-4 LSA-502 2025 sample.** Spec: review 30 E-12. Writes: `docs/GATES.md` (L-14), `docs/data/DATASETS.md` (DS-4). Done when: the L-14 report states the NOAA-20 assumption, and a 2025 LSA-502 sample is `--check`ed. Est: 5 h. Status: blocked-owner.
+- [ ] **R5-DATA-12 — L-14 stand-in recorded, plus the DS-4 LSA-502 2025 sample.** Spec: review 30 E-12. Writes: `docs/GATES.md` (L-14), `docs/data/DATASETS.md` (DS-4). Done when: the L-14 report states the NOAA-20 assumption, and a 2025 LSA-502 sample is `--check`ed. Est: 5 h. Status: blocked-external.
+  *2026-12-24 — GATES L-14 requires the NOAA-20 assumption and the replay report now states it (GV-10). Open: the LSA-502 sample.*
 - [x] **R5-DATA-13 — Record drift fixes and the keyless retired-source test.** Spec: review 30 E-13. Writes: `docs/data/DATASETS.md`, `server/src/adapters/firms/firms-keyless-client.test.ts`. Done when: the DS-2 identity names `effis_layers_v3` and `source_registry_v2`, and a test proves no retired source is fetched. Est: 1.5 h. Status: done. 2026-12-21: DS-2 records the current v3 catalogue and its unchanged v2 poll set. The keyless adapter rejects inactive sources before fetching.
 - [ ] **R5-DATA-14 — 2026 recovery: SP, ERA5 and the CLM archive.** Spec: review 30 E-14. Writes: `docs/data/DATASETS.md` (DS-1 2026 extension, new ERA5 row). Done when: the 2026 SP rows and ERA5 overpass fields are fetched and `--check`ed. Est: 8 h. Status: blocked-external.
 
@@ -2872,11 +2903,14 @@ The open programming work across this track and Group FD is ordered in Group ENG
 - [x] **R5-UX-3 — criticalPath back under budget.** Spec: review 31 E-3. Writes: `web/src/ui/layers-panel.tsx` (split), credits module, `web/budgets/ci-12.budget.ts`. Done when: `KNOWN_OVER_BUDGET` is empty and CI-12 passes. Est: 3 h. 2026-12-21 — The Layers toggle stays in the entry and the panel loads on first open. CI-12 passed at 357,319 B gzip against 358,400 B, with no exceptions.
 - [x] **R5-UX-4 — Axe and CI-18 sweep over the open Layers and Playback panels.** Spec: review 31 E-4. Writes: `web/e2e/a11y.e2e.ts`, fixes in `web/src/ui/`. Done when: both panels are opened on all four legs with zero serious or critical findings. Est: 2 h. Done 2026-12-21 — Both panels run through CI-18 and axe on all four legs. Panel text inherits body size and credit and warning links have full tap targets.
 - [x] **R5-UX-5 — Event sections isolated per chunk, "where" after the timeline.** Spec: review 31 E-5. Writes: `web/src/ui/event/event-details.tsx`, `web/src/ui/event/sections/registry.ts`, the where section's slot. Done when: a test with one rejecting section import still renders the others, and "where" is the first section. Est: 2 h. Done 2026-12-21 — Slot 050 follows the timeline. Successful imports survive a failed sibling and only missing sections retry on navigation.
-- [ ] **R5-UX-6 — Launch defaults and a launch flag for v2 tools.** Spec: review 31 E-6. Writes: `web/src/ui/map-controls.tsx`, `web/src/ui/layers.ts`, client config. Done when: the founder's launch list is encoded and an e2e shows only the listed controls on a first visit. Est: 4 h. Status: blocked-owner.
+- [~] **R5-UX-6 — Launch defaults and a launch flag for v2 tools.** Spec: review 31 E-6. Writes: `web/src/ui/map-controls.tsx`, `web/src/ui/layers.ts`, client config. Done when: the founder's launch list is encoded and an e2e shows only the listed controls on a first visit. Est: 4 h. Status: complete, awaiting green CI on the pushed commit (rule 8).
+  *2026-12-24 — Launch list encoded ([record](decisions/founder-2026-12-24/web.md)). Other tools stay hidden until `FIRE_WATCH_LAUNCH_TOOLS` names them. `web/e2e/launch-list.e2e.ts` checks a first visit.*
 - [ ] **R5-UX-7 — Founder review of the public pending copy keys.** Spec: review 31 E-7. Writes: `web/src/core/i18n/catalog-governance.ts`, `en.ts`, `bg.ts`. Done when: `PENDING_FOUNDER_REVIEW` holds no public-facing key in a launch-visible namespace. Est: 1 h agent + 15–25 founder-hours. Status: blocked-owner. *2026-10-30 — every public non-legal group cleared (copy C-REG); left: 45 privacy/disclaimer/accessibility keys for counsel (R5-BIZ-3) and 82 internal staffCuration keys behind L15 sign-off.*
-- [ ] **R5-UX-8 — Redundant channel for CVD-collapsed states.** Spec: review 31 E-8. Writes: `web/src/map/style-colors.ts`, `web/src/map/layer-registry.ts`, `web/src/map/fire-owns-red.test.ts`. Done when: the confirmed/likely, no-longer-detected/official and FWI-legend entries are gone from KNOWN_FINDINGS. Est: 4 h. Status: blocked-owner.
+- [~] **R5-UX-8 — Redundant channel for CVD-collapsed states.** Spec: review 31 E-8. Writes: `web/src/map/style-colors.ts`, `web/src/map/layer-registry.ts`, `web/src/map/fire-owns-red.test.ts`. Done when: the confirmed/likely, no-longer-detected/official and FWI-legend entries are gone from KNOWN_FINDINGS. Est: 4 h. Status: complete, awaiting green CI on the pushed commit (rule 8).
+  *2026-12-24 — Rings, weaves and edge weight carry the states without colour. `KNOWN_FINDINGS` is empty ([record](decisions/founder-2026-12-24/web.md)).*
 - [x] **R5-UX-9 — PWA minimal shell: manifest, icons, service worker, offline snapshot.** Spec: review 31 E-9. Writes: `web/index.html`, `web/public/manifest.webmanifest`, `web/src/sw/`, `web/e2e/offline.e2e.ts`. Done when: an e2e loads once, goes offline, reloads and sees the last snapshot with an "as of" stamp. Est: 12 h. Status: done. 2026-12-21: the root shell and both locale catalogs support offline list reload with the last full public snapshot and its timestamp. Map tiles, account requests and web push are outside this shell.
-- [ ] **R5-UX-10 — Skip link and `<h1>`.** Spec: review 31 E-10. Writes: `web/src/ui/app.tsx`, `web/src/ui/pages/home.tsx`, catalogs, `web/e2e/a11y.e2e.ts`. Done when: the keyboard walk reaches the first row within 5 stops and axe reports no `page-has-heading-one`. Est: 1 h. Status: blocked-owner.
+- [~] **R5-UX-10 — Skip link and `<h1>`.** Spec: review 31 E-10. Writes: `web/src/ui/app.tsx`, `web/src/ui/pages/home.tsx`, catalogs, `web/e2e/a11y.e2e.ts`. Done when: the keyboard walk reaches the first row within 5 stops and axe reports no `page-has-heading-one`. Est: 1 h. Status: complete, awaiting green CI on the pushed commit (rule 8).
+  *2026-12-24 — The first fire is the second keyboard stop, and axe reports no `page-has-heading-one` ([record](decisions/founder-2026-12-24/web.md)).*
 - [ ] **R5-UX-11 — Timing gate on real tiles, slow 3G, one real device.** Spec: review 31 E-11. Writes: `web/e2e/map-ready.timing.ts`, `web/e2e/timing/`, `docs/accessibility/records/`. Done when: the gate runs on the real tile fixture with a slow-3G advisory leg and one real-device record is filed. Est: 4 h. Status: blocked-external.
 - [x] **R5-UX-12 — Static "new" marker under reduced motion.** Spec: review 31 E-12. Writes: `web/src/styles.css`, map layer paint. Done when: with `prefers-reduced-motion`, new detections show a static marker, asserted in e2e. Est: 1 h. Done 2026-12-21 — The map ring and localized row label share the counter’s seen state and require no animation.
 
@@ -2886,20 +2920,24 @@ The open programming work across this track and Group FD is ordered in Group ENG
 - [ ] **R5-BIZ-2 — Form the ЕООД and accept processor DPAs in its name.** Spec: review 32 E-2. Writes: docs/legal/dpa-inventory.md, docs/legal/ropa.md (controller row). Done when: the registry entry number is recorded and every `required` DPA row is marked accepted with a date. Est: 12 h. Status: blocked-owner.
 - [ ] **R5-BIZ-3 — Engage a Bulgarian lawyer for ToS, privacy and DPIA review.** Spec: review 32 E-3. Writes: docs/legal/launch-checklist.md. Done when: an engagement on a fixed fee is recorded and the brief (09 + 32) has been sent. Est: 4 h. Status: blocked-owner.
 - [x] **R5-BIZ-4 — Bring the RoPA/DPIA/LIA/DPA inventory to the as-built schema.** Spec: review 32 E-4. Writes: docs/legal/ropa.md, docs/legal/dpia.md, docs/legal/lia.md, docs/legal/dpa-inventory.md, docs/legal/README.md. Done when: every migration that creates a table with personal data (018, 026–031, 034, 035, V3 block) is cited by its correct file name, and GIBS, Sentry, Grafana and webhook recipients each have a DPA row. Est: 8 h. Status: engineering inventory updated 2026-12-21 through 062. D11–D14 and the notice draft await review. No legal sign-off.
-- [ ] **R5-BIZ-5 — Decide and apply the repository licence.** Spec: review 32 E-5. Writes: LICENSE, package.json `license` fields, CONTRIBUTING.md. Done when: `gh repo view --json licenseInfo` returns non-null and every package declares the same licence. Est: 4 h. Status: blocked-owner. *2026-10-30 — decided: AGPL-3.0-only + CC BY 4.0 + trademark policy (R5-3). Still open: the `pnpm licenses` sweep, the lawyer's check, then the file. Status: open (no longer blocked-owner on the choice).*
+- [ ] **R5-BIZ-5 — Decide and apply the repository licence.** Spec: review 32 E-5. Writes: LICENSE, package.json `license` fields, CONTRIBUTING.md. Done when: `gh repo view --json licenseInfo` returns non-null and every package declares the same licence. Est: 4 h. Status: blocked-external. *2026-10-30 — decided: AGPL-3.0-only + CC BY 4.0 + trademark policy (R5-3). Still open: the `pnpm licenses` sweep, the lawyer's check, then the file. Status: open (no longer blocked-owner on the choice).*
+  *2026-12-24 — The dependency sweep found no blocking licence (GV-13). Open: the lawyer, then `LICENSE`.*
 - [x] **R5-BIZ-6 — Write the missing licence files and fence the unlicensed inputs.** Spec: review 32 E-6. Writes: docs/licenses/{meteoalarm,protomaps,noto,copernicus-dem,terrarium,firesat,esri}.md. Done when: every adapter directory and every `credits.ts` source has a licence file, and FireSat/CelesTrak are marked fenced with a test or lint that blocks their public use. Est: 8 h. Status: inventory and restrictions implemented 2026-12-21.
   *2026-12-21 — FireSat runtime imports blocked and public CelesTrak predictions and swaths disabled. Credit, source and adapter inventory checked in CI. L-10 (R5-BIZ-6) requires renewed checks at beta and launch. Unresolved permissions remain restricted.*
 - [ ] **R5-BIZ-7 — Name clearance and EUTM filing.** Spec: review 32 E-7. Writes: docs/legal/launch-checklist.md (M3). Done when: the clearance record is filed and the EUTM application number is recorded, or a written decision to launch unregistered exists. Est: 6 h. Status: blocked-owner.
 - [x] **R5-BIZ-8 — Redistribution matrix and V2-Q4 answer.** Spec: review 32 E-8. Writes: docs/licenses/README.md, docs/V2-FEATURES.md (Q4). Done when: each source has a raw/derived/display-only verdict, and V2-G1/V3-D1/D3/D4 reference it as their gate. Est: 6 h. Status: engineering matrix complete 2026-12-21. External access remains blocked pending B4, final terms and approval.
 - [x] **R5-BIZ-9 — Record the B2B freeze until CP2.** Spec: review 32 E-9. Writes: docs/V3-WORKPLAN.md, docs/V2-FEATURES.md. Done when: both files state the freeze and the date it lifts, and no new V2-G/V3-D/G item is marked in progress. Est: 1 h. Status: blocked-owner. *2026-10-30 — done: R5-6 keeps V2-G*/V3-D*/V3-G* frozen until CP2 has passed. It is stated in V2 §7 and V3-WORKPLAN §2.*
 - [ ] **R5-BIZ-10 — Record funding outcomes and submit one CP2 application.** Spec: review 32 E-10. Writes: docs/EXTERNAL-ACCOUNTS.md, docs/reports/funding-2027.md. Done when: Eurostars, Galileo and Mapbox each have a recorded outcome, and one application has a submission receipt dated before 2027-04-30. Est: 38 h. Status: blocked-external.
-- [ ] **R5-BIZ-11 — ISKRA-aware positioning page and partner pitch.** Spec: review 32 E-11. Writes: docs/POSITIONING.md. Done when: the page names three differentiators that are verifiable in the product, and the WWF/Meteo Balkans outreach uses it. Est: 6 h. Status: blocked-owner.
+  *2026-12-24 — Target named (GV-3). Open: the submission and the Galileo and Mapbox outcomes.*
+- [~] **R5-BIZ-11 — ISKRA-aware positioning page and partner pitch.** Spec: review 32 E-11. Writes: docs/POSITIONING.md. Done when: the page names three differentiators that are verifiable in the product, and the WWF/Meteo Balkans outreach uses it. Est: 6 h. Status: blocked-owner.
+  *2026-12-24 — [POSITIONING.md](POSITIONING.md) and pitch drafts written (GV-12). Nothing was sent. Open: the outreach.*
   *2026-11-07 — input recorded: ISKRA's "100 days" timeline (29 Jul – 6 Nov 2026) and a built-vs-claimed comparison are in `docs/COMPETITORS.md`. Reading: the latency and layer race is lost (VIIRS ~6 min from own reception vs FIRMS 1–3 h); ground-truth labels from the fire department are structural; our lead is governance and alert discipline, invisible on a map. Cooperation (E-11) is the main line. RISKS R6 updated to materialised.*
 - [ ] **R5-BIZ-12 — PI insurance quote and a real 30-day cost sample.** Spec: review 32 E-12. Writes: docs/RISKS.md (R3, R11 note). Done when: a quote figure and a measured monthly infrastructure cost are recorded. Est: 4 h. Status: blocked-external.
 
 ### Group R5-SYN — synthesis
 
-- [ ] **R5-SYN-1 — Land the accepted round-5 RISKS and GATES proposals.** Spec: `reviews/00-summary.md` round 5; the Appendix A (b) of reviews 25–32 (RISKS rows for silent red `main`, scope ahead of v1, founder-queue growth, first boot in season, SES suspension, storage limitation, legal lead time, unlicensed inputs, two times on one map; gates CI-19, CI-20, CI-21, CI-12b, the CI-18 amendment, L-10 (R5-BIZ-6), the L-17 and L-10 amendments, CP1′). Writes: `docs/RISKS.md`, `docs/GATES.md`. Done when: each proposal is either in the file or recorded as rejected with a reason, and every added gate names its enforcing check or task. Est: 3 h. Status: blocked-owner.
+- [~] **R5-SYN-1 — Land the accepted round-5 RISKS and GATES proposals.** Spec: `reviews/00-summary.md` round 5; the Appendix A (b) of reviews 25–32 (RISKS rows for silent red `main`, scope ahead of v1, founder-queue growth, first boot in season, SES suspension, storage limitation, legal lead time, unlicensed inputs, two times on one map; gates CI-19, CI-20, CI-21, CI-12b, the CI-18 amendment, L-10 (R5-BIZ-6), the L-17 and L-10 amendments, CP1′). Writes: `docs/RISKS.md`, `docs/GATES.md`. Done when: each proposal is either in the file or recorded as rejected with a reason, and every added gate names its enforcing check or task. Est: 3 h. Status: complete, awaiting green CI on the pushed commit (rule 8).
+  *2026-12-24 — Every proposal is landed or rejected with a reason ([record](decisions/founder-2026-12-24/governance.md)).*
 
 ### Group FD — follow-ups from the 2026-10-30 founder decisions
 
@@ -2910,9 +2948,11 @@ Rows the `docs/decisions/founder-2026-10-30/` records left as work. Each cites i
 - [x] **FD-3 — R5-DATA-5 power report.** Spec: data-policy R5-DATA-5. Writes: `server/src/core/fit/` (power report). Done when: `pnpm fit` prints n per stratum per fit season and the Wilson half-width, and applies the ruled gate rule before any label is seen. Est: 4 h. Implemented 2026-12-21 in clustering_fit_v2. Real DS-3 counts recorded in GATES §2 on 2026-12-21.
 - [x] **FD-4 — Cluster retention: season + 30 days.** Spec: data-policy D1-e. Writes: retention job, OPERATIONS §6.2. Done when: clusters are pruned only after season end + 30 days and once the ADR-002 D7 replay floor is met, by a tested job, and the erasure plan is unchanged. Est: 3 h. Done 2026-12-21. Manual preview and bounded apply require explicit replay clearance for a live run. Tested with PostGIS as fire_watch_app.
 - [x] **FD-5 — Demo-data banner for fixture deploys.** Spec: data-policy "Fixtures out of prod". Writes: `web/src/ui/`, catalogs, the deploy config. Done when: any public deploy that serves fixtures shows a permanent "demo data" banner, and a production deploy refuses to serve fixtures as live data. Est: 3 h. Status: done 2026-11-07 (f2a7012) — `DemoDataNotice` (`role="note"`, outside the degraded BannerSlot) renders on every build whose `dataSource` is not `live`; the Vite `fixturesOutOfProduction` plugin fails a `FIRE_WATCH_DEPLOY_ENV=production` build unless `VITE_FIRE_WATCH_DATA=live` and strips `fixtures/` from production output; `deploy.yml` records the two variables.
-- [ ] **FD-6 — S10 withdrawn-alert copy.** Spec: data-policy F16 (S10 re-author). Writes: `server/src/core/alerts/` copy, catalogs. Done when: the message sent when an alerted event is later quarantined as a static source is written, reviewed under the copy rule (claim less) and covered by S10. Est: 2 h. 2026-12-21: English draft and S10 replay preview tested. Only the earlier alert is withdrawn. The draft identifies a possible stationary heat source and explicitly leaves fire possible. Bulgarian translation and owner review remain pending. No new send or change to the invalidated suppression.
+- [~] **FD-6 — S10 withdrawn-alert copy.** Spec: data-policy F16 (S10 re-author). Writes: `server/src/core/alerts/` copy, catalogs. Done when: the message sent when an alerted event is later quarantined as a static source is written, reviewed under the copy rule (claim less) and covered by S10. Est: 2 h. 2026-12-21: English draft and S10 replay preview tested. Only the earlier alert is withdrawn. The draft identifies a possible stationary heat source and explicitly leaves fire possible. Bulgarian translation and owner review remain pending. No new send or change to the invalidated suppression.
+  *2026-12-24 — The copy is written in both languages and covered by S10 ([record](decisions/founder-2026-12-24/web.md)). Nothing is sent. Open: the owner arms phone alerts.*
 - [x] **FD-7 — FireEvent provenance fields.** Spec: copy C-NS. Writes: `packages/contracts`, the snapshot writer, the web event detail. Done when: FireEvent carries `source_url` and `statement_ts` for official statements and the never-send lint's 10 remaining findings are gone. Est: 6 h. Done 2026-12-21. Snapshot and stream carry the latest matching publication. Corrections advance the cursor and withdraw the quote. Missing attribution falls back to the neutral badge.
-- [ ] **FD-8 — ROPA and privacy notice match the armed purge retentions.** Spec: thresholds-ops I4. Writes: `docs/legal/ropa.md`, the privacy catalog keys. Done when: the ROPA lists each armed retention (30 d / 400 d / 90 d) instead of "no purge job", and the erasure-ledger row cites counsel's answer. Est: 2 h. Status: blocked-owner (counsel for the ledger row; the rest is todo).
+- [~] **FD-8 — ROPA and privacy notice match the armed purge retentions.** Spec: thresholds-ops I4. Writes: `docs/legal/ropa.md`, the privacy catalog keys. Done when: the ROPA lists each armed retention (30 d / 400 d / 90 d) instead of "no purge job", and the erasure-ledger row cites counsel's answer. Est: 2 h. Status: blocked-owner (counsel for the ledger row; the rest is todo).
+  *2026-12-24 — `docs/legal/ropa.md` lists every armed retention through migration 063. Open: counsel on the erasure ledger.*
 - [ ] **FD-9 — Per-user per-season critical cap.** Spec: thresholds-ops D5 / V2-Q2 (provisional cap 4). Writes: alert dispatch, digest. Done when: criticals above the cap degrade to the digest, tested. Est: 4 h. Status: frozen (V2-C2, R5-1).
 
 ### Group ENG — open programming work, audited 2026-11-06

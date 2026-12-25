@@ -89,7 +89,9 @@ Scheduled jobs get the same treatment, with **healthchecks.io as the primary det
 |---|---|---|---|---|---|
 | **Snapshot push to R2** (the T2 lifeline) | 60 s | 5 min | **15 min** | 500 | healthchecks.io + Grafana |
 | Nightly backup (all dump sets uploaded) | daily | 26 h | 50 h | never 500 | healthchecks.io |
-| WAL archive lag (from v1, §5) | continuous | 15 min | 60 min | never 500 | Grafana |
+| WAL archive lag (from the first stored zone, §5) | continuous | 15 min | 60 min | never 500 | Grafana |
+| WAL base backup | weekly | 8 d | 10 d | never 500 | Grafana |
+| Delivery canary (§3 rule 7) | hourly | — | 90 min | never 500 | healthchecks.io |
 | EFFIS layer refresh | daily | 26 h | 50 h | via §1.2 EFFIS row | healthchecks.io |
 | Deploy smoke ping | per deploy | — | — | — | healthchecks.io |
 
@@ -216,19 +218,29 @@ Independence rules:
    pings on failure is worse than no check.
 6. Legs are exercised in the pre-season drill (review 04 Appendix B): kill the worker,
    kill the API, confirm each leg fires within its grace.
+7. **The delivery canary** *(OPS-5, [record](decisions/founder-2026-12-24/operations.md))*.
+   Every hour the worker sends one silent message through the operator outbox, the dispatch
+   loop and the operator bot, and pings the `alert-canary` check once Telegram acknowledges
+   it. Create that check with period 1 h and grace 30 min. It runs only with
+   `FIRE_WATCH_OPERATOR_TELEGRAM_BOT_TOKEN` and `FIRE_WATCH_OPERATOR_TELEGRAM_CHAT_ID` set and
+   dispatch enabled. The kill switch does not stop it. A canary unacknowledged for more than
+   600 s also pages through `meta-alerts`.
 
 ### 3.1 The 3 AM path (solo operator)
+
+The procedure, the paging hours and the second person are in
+[runbook 00](runbooks/00-season-on-call.md).
 
 1. All critical alerts land in one dedicated `fw-alerts` Telegram chat with a custom
    loud sound and an OS-level Do-Not-Disturb exception. At MVP this is genuinely enough
    for one person.
-2. **Season mode (June–September):** a critical alert unacknowledged for 10 min
-   escalates to a voice call (~€2/mo, four months a year).
+2. **Season mode (1 June – 15 October):** a critical alert unacknowledged for 10 min
+   escalates to a voice call (~€2/mo). From 23:00 to 07:00 only the runbook's night list does.
 3. **Acknowledgement is a deliberate act.** "I saw it and went back to sleep" is a valid
    decision — recorded as an ack with a reason, never a default produced by ignoring the
    phone.
-4. Expected response: critical page acknowledged within 30 min in season, best-effort
-   out of season. The architecture, not the human, covers the rest: T2 keeps the map
+4. Expected response: critical page acknowledged within 30 min in season between 07:00 and
+   23:00, best effort otherwise. The architecture, not the human, covers the rest: T2 keeps the map
    honest and the outbox keeps alerts durable for the hours nobody answers.
 
 ---
@@ -281,7 +293,7 @@ demand five nines on the login page.
 |---|---|---|---|---|
 | **RTO** | **2–4 h** | total loss of the VM | host config entirely in `infra/cloud-init.yaml` (§9); images pulled from GHCR, never rebuilt during recovery; secrets restorable from the password manager in minutes (§8); Cloudflare-proxied origin so the IP flip is instant; RB-2 written and current | the quarterly drill, timed (§6.3) |
 | **RPO — MVP** | **24 h** | through the 2026 shadow season | nightly `pg_dump -Fc`, `age`-encrypted, pushed to R2, heartbeat ping **after** upload; acceptable only while no tier-0 personal data exists and tier-2 data is re-fetchable from the FIRMS archive | drill restore + row counts |
-| **RPO — v1** | **≤15 min** | from the **first stored watch zone**, not from a calendar date | continuous WAL archiving (wal-g → R2) with a weekly base backup; archive-lag gauge paging per §1.3; a tested PITR procedure; or managed Postgres with PITR (§7) | drill restore to a point in time |
+| **RPO — v1** | **≤15 min** | from the **first stored watch zone**, not from a calendar date | continuous WAL archiving to R2 with a weekly base backup (rule 5); archive-lag gauge paging per §1.3; a tested PITR procedure | drill restore to a point in time |
 
 Rules:
 
@@ -294,10 +306,19 @@ Rules:
    can hold a real watch zone (WP7), 24 h stops being acceptable, because a lost watch
    zone is a lost user promise while a lost day of detections is a re-download.
 3. Silent RPO decay is the real risk: if WAL archiving stalls, backups look fine and the
-   recovery point walks backwards invisibly. Hence the archive-lag budget in §1.3 — its
-   critical threshold is the RPO target itself.
+   recovery point walks backwards invisibly. Hence the archive-lag budget in §1.3: it warns
+   at the RPO target and pages at 60 min.
 4. Recovery of **secrets** is on the RTO path and is drilled with it (§6.3). A perfect
    database restore with an unavailable VAPID key is a failed recovery.
+5. **How WAL archiving works** *(OPS-1 to OPS-4)*. Postgres closes a segment at least every
+   5 min and copies it, compressed, to a spool directory on the host. A timer runs every
+   minute, encrypts what it finds with `age`, uploads it under `fw-wal/` and then deletes it.
+   A missing segment holds the recovery point, so the lag alerts fire until a newer base
+   backup covers it.
+   Every Monday another timer vacuums the personal tables and uploads a base backup. The
+   database container holds no R2 credential. Set `FIRE_WATCH_WAL_ARCHIVE=on` in the deploy
+   configuration **before the first watch zone is stored**; it is off by default. The restore
+   is in [runbook 02](runbooks/02-vm-loss-and-restore.md) M3b.
 
 ---
 
@@ -394,9 +415,10 @@ that identify a subscriber do not.
    token is write-only (rule 2), so the VM cannot delete history even to enforce the cap
    — the 28-day expiry on `fw-personal/` is an R2 object-lifecycle policy, and it must
    expire **non-current versions** too, because rule 1 turns bucket versioning on and a
-   retained non-current version defeats the cap silently. From v1 the same 28-day
-   ceiling binds the WAL archive and its base backups (§5): WAL carries every row
-   change, so the PITR window is 28 days — far more depth than the ≤15 min RPO needs.
+   retained non-current version defeats the cap silently. The WAL
+   archive and its base backups (`fw-wal/`, §5 rule 5) expire after **14 days**, not 28: a
+   base backup copies erased rows until a vacuum removes them, so up to 7 days to the next
+   weekly vacuum count against the 30-day cap as well (7 + 14 + 1 day of sweep = 22).
    `age` at rest (rule 3) is a confidentiality control, not an erasure mechanism: we
    hold the key, so an encrypted artifact still contains personal data. Per-artifact
    crypto-shredding was considered and rejected — it moves the promise into key custody,
@@ -571,8 +593,8 @@ likely cause and the only one that scales.
 | U-5 | Process FD or conntrack usage >60% of the configured maximum (§9) | Raise the tuned constants in `infra/cloud-init.yaml` and redeploy the host config; if already at the tuned values, go to U-6 | €0 | Never raise limits by hand on the box (§9.2) |
 | U-6 | Sustained demand for **>5,000 concurrent SSE** as a product need | Split the VM: `api` on one, `worker`+`db` on another (compose already separates them) | +€5–8/mo | **The 5,000 cap itself is ADR-003's hard cap.** Raising it is an ADR-003 amendment gated on re-running the L-2 load battery — never an ops decision |
 | U-7 | `fw_notification_queue_oldest_seconds` >600 s at steady state (not during a mass event) | Channel throughput: SES quota raise (L-6), token-bucket and priority tuning — not hardware | €0 | Dispatch is provider-bound, not CPU-bound |
-| U-8 | First stored watch zone (v1) | WAL archiving to R2 (RPO ≤15 min), or move to managed Postgres if ops time is scarcer than money | €0 / ~€18/mo | §5 |
-| U-9 | Fire-season entry (each June) | Voice escalation on (§3.1); pre-season drill executed | ~€2/mo, 4 months | |
+| U-8 | First stored watch zone (v1) | WAL archiving to R2 switched on (RPO ≤15 min) | €0 | §5 rule 5; managed Postgres (~€18/mo) was rejected on cost, OPS-1 |
+| U-9 | Fire-season entry (each June) | Voice escalation on until 15 October (§3.1); pre-season drill executed | ~€2/mo, 4.5 months | |
 | U-10 | First paying B2B customer with an SLA | Managed Postgres (if not already) + a staging environment + written on-call terms | +€25–40/mo | Also the first moment an external SLA may be sold (§4) |
 
 Deliberately absent: Kubernetes, load balancers, multi-region, autoscaling. A solo-
@@ -591,9 +613,9 @@ operated service survives on a small surface.
 | FIRMS MAP_KEY | GitHub Environments → VM env file | worker (ingest) | Polling stops; abuse gets it throttled | Annual + on suspicion; see §8.3 |
 | EUMETSAT consumer key/secret | same | worker | Geostationary feeds stop | Portal-rotatable; exchanged for ~1 h tokens at runtime — only key/secret is stored |
 | Telegram **user-alert** bot token | same | notification gateway | Attacker can impersonate the product to users — higher sensitivity than it looks | BotFather; immediate on suspicion |
-| Telegram **operator-alert** bot token | same | alerting integrations | Pager can be spoofed or silenced | Separate bot from the user one (§3 rule 3) |
+| Telegram **operator-alert** bot token (`FIRE_WATCH_OPERATOR_TELEGRAM_BOT_TOKEN`) | same | worker (delivery canary), alerting integrations | Pager can be spoofed or silenced | Separate bot from the user one (§3 rule 3) |
 | SES/SMTP credentials | same | notification gateway | Spam from our domain ⇒ deliverability loss | IAM scoped to `ses:SendEmail`; rotate annually |
-| R2 token — backups | same | backup job | Backup tampering/deletion | **Write-only** token; rotate annually |
+| R2 token — backups | same | backup job, WAL upload | Backup tampering/deletion | **Write-only** token; rotate annually |
 | R2 token — snapshot push | same | worker | Snapshot tampering (T2 poisoning) | Read-write, separate token; rotate annually |
 | Cloudflare API token | password manager | deploy/ops scripts only | DNS and cache control | Scoped to zone edit + cache purge; rotate annually |
 | Deploy SSH key / GHCR token | GitHub Environments | CI runner | Code execution on the VM | Deploy-only user; environment-scoped; rotate on contributor change |
@@ -651,6 +673,24 @@ operated service survives on a small surface.
    the pre-season drill against real logs. A hit is an incident: rotate the key, then
    fix the call site.
 
+### 8.4 Who may release a mass notification
+
+Rules in `server/src/core/staff/staff-policy.ts`, decided 2026-12-24
+([security decisions](decisions/founder-2026-12-24/security.md), R5-SEC-5). No approval
+surface exists yet. The one that is built must call both functions and write the creator and
+the approver to `staff_audit_log`.
+
+- **Two people** (`decideBroadcastApproval`). The approver holds `alert-operator`, uses a
+  security key the creator did not use, and was not admitted by the creator. Both were
+  admitted at least 7 days ago; re-admission after off-boarding starts the count again. So
+  admit the second person at least a week before the season.
+  The key check compares credential ids, which cannot reveal one physical key enrolled on two
+  accounts; see [Staff access](DARK-CODE.md#staff-access) for what must close that first.
+- **One person** (`decideSoloRelease`, ADR-004 A1.4), only while no eligible second person
+  exists. Wait 15 minutes from the last held row, re-read the preview, type the event id. One
+  release per event, two per 24 hours. It releases one event's held rows and nothing else. It
+  never raises B or G, and the row records `solo_cooloff`.
+
 ---
 
 ## 9. Host contract — what `infra/cloud-init.yaml` implements
@@ -682,6 +722,7 @@ it is a written contract, not a deployed reality.
 | Keepalive | SSE comment frame every 25–30 s | Cloudflare kills a proxied response after 100 s without bytes (error 524); doubles as dead-connection detection | L-2 |
 | Connection tracking | `net.netfilter.nf_conntrack_max = 262144` | The default fills under long-lived connections and the kernel **silently drops SYNs** — a classic 3 AM mystery | U-5 gauge |
 | Container logs | json-file driver with `max-size`/`max-file` caps | Disk exhaustion is the most boring way to lose a season | U-3 |
+| Client address | the proxy passes `CF-Connecting-IP` on only from Cloudflare's ranges (`infra/proxy/nginx.conf`); the API believes it only from `FIRE_WATCH_CLIENT_IP_TRUSTED_PEERS` | The firewall opens when it has no Cloudflare list, and a caller who names their own address picks their own rate limit | unit test; direct-to-origin smoke on the first host |
 | Postgres exposure | bound to the compose network only; no published port; firewall allows 80/443 and SSH only | The DB password's blast radius stays local (§8.1) | drill |
 | Containers | non-root user; secrets injected at runtime via `env_file` | 05 §5.6.1 | CI/deploy |
 | Runtime | Node LTS only; images referenced by immutable tag; previous good tag persisted in `/srv/fire-watch/last_good` | One-command rollback (§9.3) | deploy |
@@ -770,12 +811,34 @@ Reject a run with restarts, OOM kills or unexplained growth. Keep the dated
 results with the capacity review. The shorter default-loop soak cannot qualify
 the full stack.
 
+**Incomplete laptop run, 2026-12-24.** `scripts/worker-soak.mjs` at e5fc7bc, started
+01:18 UTC, seven default loops, no CPU or memory limit. It stopped after 9 h 18 min of 24 h
+because Docker Desktop was shut down. **It does not pass the gate.**
+
+| Measure | Result |
+|---|---|
+| Overlapping runs, loop failures, failed pool checkouts | 0 |
+| Pool wait | p99 24 ms, maximum 89 ms |
+| Peak pool connections | 10 of 20 |
+| Event-loop lag p99 since start | 4.5 ms at the end |
+| Median RSS, hours 2–4 | 44–48 MB |
+| Median RSS, hours 5–8 | 74–78 MB |
+| Median RSS, last 18 minutes | 84 MB |
+
+RSS rose in the second half. This run recorded only RSS, which the operating system can page
+out and back in, so it cannot tell a leak from paging. The script now also records heap use
+and reports the lowest heap early and late in the run. The rehearsal must settle this.
+
 If worker event-loop lag p99 exceeds 200 ms for five consecutive minutes
 during context processing, replay the same load without those feeds. If lag
 falls below the threshold, split context feeds from ingest and alerting
 before raising concurrency. Assign disjoint loop ownership and revise the
 singleton lock, pool and memory budgets first. Never start a second copy of
 the current worker. Check pool contention separately under U-4.
+
+**The origin is IPv4 only.** Give Cloudflare an A record for it and no AAAA. The proxy publishes
+`0.0.0.0` because Docker would otherwise pass IPv6 visitors on from one internal address, and
+they would all share one rate limit. Cloudflare still serves readers over IPv6.
 
 ### 9.3 Deploy safety
 
@@ -809,7 +872,7 @@ the current worker. Check pool contention separately under U-4.
    `web/public/_headers` — one policy, held equal to `web/src/edge/security-headers.ts` by
    its unit test — and the API sets its own set on every answer
    (`server/src/adapters/http/security-headers.ts`). The source policy admits only the
-   basemap and GIBS origins. When `FIRE_WATCH_STATIC_SNAPSHOT_URL` is set, the deploy must
+   basemap origin; satellite imagery is relayed by the API (R5-SEC-8). When `FIRE_WATCH_STATIC_SNAPSHOT_URL` is set, the deploy must
    append that origin to the policy with `admitOrigins` before publishing, or the browser
    blocks the T2 fallback the moment the origin is down. Done by the deploy (R5-SRE-5): the
    `web` job builds with the snapshot URL set, a Vite plugin admits its origin into the

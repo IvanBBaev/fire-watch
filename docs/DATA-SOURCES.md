@@ -247,10 +247,11 @@ also acceptable — decide at implementation.
 
 **V2-E2 (2026-10-27):** the event-page before/after comparison is the first GIBS use. It
 fetches `VIIRS_SNPP_CorrectedReflectance_TrueColor` at zoom 9 (`GoogleMapsCompatible_Level9`)
-**client-direct**, without a referrer, only after the reader opens the panel; before = the
+through our API's relay (`server/src/adapters/http/gibs-route.ts`), only after the reader
+opens the panel; before = the
 UTC day before the first detection, after = the day after the last one, capped at the
 newest day assumed published (the previous UTC day until 18:00 UTC, then today) —
-`web/src/core/before-after.ts`. Proxying stays a founder decision (`docs/licenses/nasa-gibs.md`).
+`web/src/core/before-after.ts`. It was client-direct until R5-SEC-8 (2026-12-24).
 
 ### B3. Sentinel-3 OLCI / SLSTR imagery (regional daily smoke + thermal)
 

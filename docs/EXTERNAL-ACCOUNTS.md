@@ -14,6 +14,15 @@ column is the input to the WP7 processor register / RoPA and to the privacy
 policy's processor-transparency table (05 §5.3.5) — keep it current, because at
 WP7 it is copied, not reconstructed.
 
+**Cost ceiling:** fixed infrastructure costs ≤ €25/month (RISKS R3). It covers recurring hosting, storage,
+monitoring and the seasonal voice line. Legal formation, accounting, trademark, domain and
+insurance are outside it and need their own decision. Managed Postgres (~€18/mo, OPERATIONS U-8)
+does not fit under it together with the server.
+
+**Status on 2026-12-24:** apart from GitHub, no row below has a registration date on record in
+this repository. The accounts in rows 3–10 and the first host are needed by 2027-01-15, so that
+the live shadow can start by 2027-02-01 (GATES §3.1).
+
 ## Wave 0 — now / WP0 (Aug 2026)
 
 | # | Account / registration | Needed for | Lead time & notes | DPA accepted? | Cost |
@@ -52,7 +61,7 @@ scheduled decision rather than a launch-week discovery.
 | 12 | **CDSE** account | Sentinel-2/3 data, quarterly mosaics | instant; quotas 10k PU/mo + 12 TB/30 d — alarm at 80% (RISKS §2) | n/a — no personal data | free |
 | 13 | ECMWF account (ADS/EWDS) | CAMS European AQ, EWDS climatology (ECMWF Open Data itself needs no account, CC BY 4.0) | instant | n/a — no personal data | free |
 | 14 | CLMS / WEkEO account | SWI/SSM soil-moisture layers (wave 2–3) | instant; register early, use later | n/a — no personal data | free |
-| 15 | **Cloudflare Project Galileo application** | free enhanced DDoS/security protection — the launch-time posture against R1 (success-disaster: a viral fire putting 100k+ concurrent users on €6–21/mo infra) | **Apply now, use much later.** Approval is a human review with an unbounded lead time (months, not days) and it gates the *launch* security posture, so it cannot wait for Wave 3; needs the civic-benefit case written up (~2 h). Fogos.pt precedent | n/a — covered by the Cloudflare DPA (row 6) | free |
+| 15 | **Cloudflare Project Galileo application** | free enhanced DDoS/security protection — the launch-time posture against R1 (success-disaster: a viral fire putting 100k+ concurrent users on €6–21/mo infra) | **Apply now, use much later.** Approval is a human review with an unbounded lead time (months, not days) and it gates the *launch* security posture, so it cannot wait for Wave 3; needs the civic-benefit case written up (~2 h). Fogos.pt precedent. *2026-12-24: no application is on record. The form asks for a live website, so the domain and first deploy come first ([GV-3](decisions/founder-2026-12-24/governance.md))* | n/a — covered by the Cloudflare DPA (row 6) | free |
 | 16 | **Mapbox community / nonprofit application** | parallel sponsorship track to row 15 — basemap/tile headroom if the self-hosted path slips or a fire spike blows the tile budget | apply in the same sitting as Galileo (~2 h); approval is discretionary and slow. **Do not design against it** — the self-hosted tile path stays the plan; this is insurance | **required if it reaches production** — end-user tile requests expose IPs to Mapbox | free if granted |
 
 ## Wave 2 — frontend, alerts & the legal entity (Nov 2026–Feb 2027)

@@ -123,8 +123,8 @@ pressure — each line is a decision already taken.
 
 - `git init` — before the first commit, add local working files (`WORKLOG.md` and
   similar session notes) to `.git/info/exclude`.
-- pnpm workspace: `packages/contracts` (TypeBox schemas, shared verbatim per
-  ADR-005 D3), `server/`, `web/`; TS `strict` + `noUncheckedIndexedAccess` +
+- pnpm workspace: `packages/contracts` (plain TypeScript,
+  ADR-006), `server/`, `web/`; TS `strict` + `noUncheckedIndexedAccess` +
   `exactOptionalPropertyTypes` + `verbatimModuleSyntax`; Vite 8 pinned exact.
 - CI skeleton: typecheck, lint, test, dependency-cruiser boundaries (CI-9), bundle
   budgets placeholder (CI-12).
@@ -420,7 +420,8 @@ cash or high-advance, ≤ 40 h of application effort:**
 |---|---|---|
 | by 10 Sep 2026 | Eurostars-3 S11 — only if a foreign SME partner already exists | **skip** (write the formal skip decision by 1 Sep). *Recorded 2026-10-30: the deadline lapsed with no partner and no application, so the outcome is skip ([founder decision record](decisions/founder-2026-10-30/governance-product.md), GP-12)* |
 | Q4 2026 | EUSPA Space Academy; Project Galileo + Mapbox applications; subscribe to НИФ announcements | do all three (< 10 h) |
-| **Q1 2027** | **CASSINI Accelerator Batch 8 + CASSINI Challenges 2027** | do — the highest-fit instruments on the board |
+| **Q1 2027** | **CASSINI Challenges 2027**, with the next **CASSINI Business Accelerator** batch as the fallback | do. *2026-12-24: Batch 8 closed on 2 October 2026 without an application, and neither 2027 window is published yet. Draft by 2027-02-26 and submit by 2027-04-16 if a window is open ([GV-3](decisions/founder-2026-12-24/governance.md))* |
+| by 4 Mar 2027 | Eurostars-3 call 12 (open since 17 December 2026) | **skip** unless a foreign SME partner already exists, the same rule as GP-12 |
 | Q2 2027 | CASSINI Hackathon #12; НИФ session if opened | hackathon yes; НИФ if confirmed |
 | Q3–Q4 2027 | EEA/Norway "Green Business"; ПКИП check; Vitosha Ventures II conversation | gate on CP3 |
 

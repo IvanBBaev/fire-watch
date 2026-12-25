@@ -75,10 +75,10 @@ Suggested reading order for a newcomer: this file → `ANALYSIS.md` →
 ## Stack (decided pre-code — rationale in the ADRs)
 
 TypeScript/Node monolith in the ports & adapters style. Server: Fastify v5 +
-TypeBox + Kysely + PostGIS on a single Hetzner VM, Cloudflare (free tier) + R2 in
+Kysely + PostGIS on a single Hetzner VM, Cloudflare (free tier) + R2 in
 front. Client: Preact + signals with a framework-free core, MapLibre GL, self-hosted
 vector tiles and glyphs on R2, PWA with web push / Telegram / email alerts.
-Workspace: pnpm — `packages/contracts` (TypeBox schemas shared verbatim) +
+Workspace: pnpm — `packages/contracts` (plain TypeScript, ADR-006) +
 `server/` + `web/`.
 
 ## Running the ingest worker
@@ -120,10 +120,12 @@ Cloudflare → local proxy → this process.
 | `FIRE_WATCH_API_PORT` | no | `8080` | 1024–65535 — a privileged port would mean running as root for the sake of a number |
 | `FIRE_WATCH_API_HOST` | no | `127.0.0.1` | Loopback unless the deployment model says otherwise |
 | `FIRE_WATCH_CLIENT_IP_HEADER` | no | unset | Name of the header the edge **overwrites** with the real client IP (for Cloudflare: `cf-connecting-ip`); the rate limiter keys on it, falling back to the socket address. `x-forwarded-for` is refused by name — proxies append to it rather than overwrite it, so keying on it would hand the rate-limit key to the caller |
+| `FIRE_WATCH_CLIENT_IP_TRUSTED_PEERS` | with the header | unset | Comma-separated CIDR ranges of the proxies that header is believed from. From any other peer it is dropped and the socket address is used |
 | `FIRE_WATCH_DB_ROLE` | no | `fire_watch_app` | As for the worker |
 | `FIRE_WATCH_SSE_ENABLED` | no | `true` | Exactly `true` or `false`. `false` is the operator kill: the fleet is told `poll`, the stream answers `503`, and nothing re-offers it until the variable changes and the process restarts |
 | `FIRE_WATCH_CLIENT_POLL_INTERVAL_MS` | no | `45000` | What a polling client is told to wait between snapshot reads; bounded to 5 s … 30 min, the same bounds the web client enforces |
 | `FIRE_WATCH_STATIC_SNAPSHOT_URL` | no | unset | Absolute `http(s)` URL of the CDN copy of `/snapshot.json` (ADR-003 A1.2), handed to clients verbatim. Unset means `null`: the client reads the origin. Its origin must also be admitted to the web CSP, or browsers refuse the fallback: the deploy's `web` job builds with it set, so the Vite `deployAdmittedHeaders` plugin admits it into the shipped `_headers` and the OG Function reads it as `FW_STATIC_SNAPSHOT_URL` (`deployAdmittedOrigins` in `web/src/edge/security-headers.ts`; OPERATIONS §9.3 rule 7) |
+| `FIRE_WATCH_LAUNCH_TOOLS` | no | unset | Comma-separated tools hidden at launch that every client should show: `measure`, `export`, `passes`, `lightning`, `land_cover`, `protected_sites` (R5-UX-6). Unset shows the launch list only; an unknown name refuses to start. Takes a restart, not a web release, and reaches a reader on the next page load |
 | `FIRE_WATCH_ARCGIS_API_KEY` | no | unset | ArcGIS Location Platform client key for the optional imagery toggle (TASKS G6). Secret: never logged (`describeConfig` says only `<configured>`), though it is handed to browsers offered imagery. Set together with `FIRE_WATCH_ARCGIS_IMAGERY_TILE_URL` or not at all, and needs `FIRE_WATCH_STATE_DIR` (kill switch, override, trip latch, `usage.json`) |
 | `FIRE_WATCH_ARCGIS_IMAGERY_TILE_URL` | no | unset | `https` raster tile template with `{z}`, `{x}` and `{y}` and no token; no default, because the endpoint is part of provisioning the key |
 | `FIRE_WATCH_ARCGIS_TILE_CEILING` | no | unset | Tiles per quota period at which imagery turns off; an integer in 1 … 1,999,999 (below the 2M free tier). Unset means unarmed: imagery stays off even with a key |
@@ -196,6 +198,10 @@ todos, then migrates a fresh disposable PostGIS database and checks the generate
 types with `db:codegen --verify`. The last step ignores your `DATABASE_URL` and
 leaves `server/src/db/types.generated.ts` untouched. Docker must be running.
 The browser, timing and supply-chain jobs remain separate.
+
+CI also runs daily at 05:00 UTC, so a new advisory or a changed runner image surfaces
+without a push. If that run is not green, `nightly-failure.yml` opens an issue assigned to
+the repository owner, or comments on the one already open. Close it once CI is green.
 
 `pnpm run test:integration` runs every `*.integration.test.ts` against a real PostgreSQL
 16 + PostGIS 3.4 started by Testcontainers — the only place the migrations and the SQL

@@ -148,14 +148,14 @@ session or pending enrollment could also let someone act in that name.
 Trace offboarding against [RoPA §3.13](ropa.md), including removal of active
 sessions, factors and the enrollment grant. Verify a disabled member cannot
 resume an existing session. Review contributor links and audit access
-separately. The 24-month audit target still needs an execution record
-([LIA-6](lia.md)). Confirm a staff access-request path outside the consumer
+separately. The daily job nulls audit addresses after 90 days and deletes
+audit rows after 24 months; both still need an execution record on a host ([LIA-6](lia.md)). Confirm a staff access-request path outside the consumer
 account export. Residual risk and acceptable retention await review.
 
 ### 5.3 Browser and telemetry recipients
 
-Check a clean browser trace for base tiles, the before/after comparison and
-optional imagery separately. Requests expose a viewport even without a saved
+Check a clean browser trace for base tiles and optional imagery separately. The
+before/after comparison must reach only our own origin. Requests expose a viewport even without a saved
 watch zone. Match the deployed origins to the [notice draft](README.md).
 Inspect metrics labels and sample error events for location or account
 identifiers before enabling external collection (D11–D13).

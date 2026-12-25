@@ -98,7 +98,8 @@ Gaps:
     **new scratch database** and never over an existing one. Its name must contain
     `restore`, `scratch` or `drill` as a word, and it cannot be `fire_watch`. Run it
     from the compose directory, on the rebuilt host or on the operator's machine with
-    Docker access to the target Postgres. The environment it needs:
+    Docker access to the target Postgres. The paths below are the host's; in a checkout the
+    CLIs are under `server/dist/app/`. The environment it needs:
     - The **read** credential, as `FIRE_WATCH_RESTORE_R2_{ENDPOINT,BUCKET,ACCESS_KEY_ID,SECRET_ACCESS_KEY}`.
       Never use the VM's write-only backup token (OPERATIONS §6.2 rule 2). The read
       credential stays with the operator and is exported only for this shell.
@@ -111,9 +112,9 @@ Gaps:
 
     ```sh
     cd /srv/fire-watch
-    node server/dist/app/restore-cli.js --database=fw_restore_0924
+    node /opt/fire-watch/backup/server/dist/app/restore-cli.js --database=fw_restore_0924
     # a specific night instead of the newest:
-    node server/dist/app/restore-cli.js --database=fw_restore_0924 \
+    node /opt/fire-watch/backup/server/dist/app/restore-cli.js --database=fw_restore_0924 \
       --key=fw-main/daily/2026/09/24/fire-watch-main-20260924T022000Z.dump.age
     ```
 
@@ -127,15 +128,16 @@ Gaps:
       Exit `1` means it failed or it has `findings`; read them and do not promote.
       Exit `2` means misconfiguration.
   - Promote the verified scratch database. This is manual and has **not been
-    exercised**. Stop the stack, rename the databases, then start the stack. The worker
-    applies any newer migrations on boot.
+    exercised**. Stop only what uses the database, rename, then restart the stack, which
+    applies any newer migrations. Do not stop `fire-watch.service` first: that removes the
+    Postgres container the rename needs.
 
     ```sh
-    systemctl stop fire-watch.service
+    docker compose stop api worker
     docker compose exec -T postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
       -c 'ALTER DATABASE fire_watch RENAME TO fire_watch_replaced' \
       -c 'ALTER DATABASE fw_restore_0924 RENAME TO fire_watch'
-    systemctl start fire-watch.service
+    systemctl restart fire-watch.service
     ```
 
   - `infra/provision.sh --restore-from` and `/usr/local/sbin/fw-restore-drill` in
@@ -145,8 +147,53 @@ Gaps:
   - Detections lost inside the RPO window can be fetched again from FIRMS for
     `FIRMS_DAY_RANGE` days. Personal data (accounts, watch zones) cannot be, which is
     why RPO tightens to ≤ 15 min once zones exist (§5 rule 2).
-  - `NOT YET BUILT (C6/J1)`: WAL archiving and PITR (`wal-archive` row exists in the
-    budget table, `pages: false`).
+- **M3b — Restore to a point in time** (only if WAL archiving was on; OPERATIONS §5 rule 5).
+  Use it when the nightly dump loses too much, or to go back to just before a bad write. An
+  integration test runs this path against a real Postgres. It has never run on a host or from
+  R2.
+  1. Stop the writers, send the last WAL, and lay out a new data directory. The environment
+     is the same `FIRE_WATCH_RESTORE_*` as in M3. The target needs `Z` or an offset; leave it out to
+     restore everything that was archived.
+
+     ```sh
+     cd /srv/fire-watch
+     docker compose stop api worker
+     # Close the open segment, if Postgres still runs, and upload what is spooled. The upload
+     # also works while Postgres is down.
+     docker compose exec -T postgres psql -U postgres -c 'SELECT pg_switch_wal()'
+     sleep 5 && sudo systemctl start fire-watch-wal-ship.service
+     ls /var/lib/fire-watch/wal-spool        # must be empty
+     node /opt/fire-watch/backup/server/dist/app/wal-cli.js restore --data-dir=/var/lib/fire-watch/pg-restored \
+       --target-time=2027-07-14T09:40:00Z
+     ```
+
+     Read the `wal_restore` line. `gap_after` must be `null`. Otherwise a WAL file is missing
+     and the restore stops there. After a VM rebuild the bucket holds two databases; choose
+     one with `--system-id=`.
+  2. Start a **separate** server on it, with archiving off so that it cannot write into the
+     archive it came from. Use the same image as `infra/compose.yaml`.
+
+     ```sh
+     chown -R 999:999 /var/lib/fire-watch/pg-restored && chmod 700 /var/lib/fire-watch/pg-restored
+     docker run -d --name fw-pitr -v /var/lib/fire-watch/pg-restored:/var/lib/postgresql/data \
+       <the postgres image of infra/compose.yaml> postgres -c archive_mode=off
+     docker logs -f fw-pitr        # until "archive recovery complete"
+     docker exec fw-pitr psql -U postgres -d fire_watch -c 'SELECT pg_is_in_recovery()'   # f
+     ```
+
+     A "recovery ended before configured recovery target was reached" error means the target is
+     later than the archive. Choose an earlier one and start again from step 1 with an empty
+     directory.
+  3. Check the data. Then dump it from `fw-pitr`, load it into the production server as a
+     scratch database, and promote that as in M3. If the production Postgres does not start,
+     its data directory is lost: rebuild it as in M2 first. The production data directory is never
+     replaced by hand.
+  4. **Re-apply erasures.** Accounts erased after the target time are back. The restored
+     `erasure_requests` ledger also ends at the target, so take the later rows from the old
+     database or a newer nightly dump, and erase those accounts again before you promote.
+  5. Take a new base backup
+     (`systemctl start fire-watch-wal-base.service`). Remove `fw-pitr` and the directory: they
+     hold personal data.
 - **M4 — Compromise suspected** (review 04 RB-3). Rotate the DB password and every
   tier-1 secret in OPERATIONS §8.1, then rebuild as in M2.
   - `NOT YET BUILT (OPERATIONS §8.2 rule 6)`: the one-line rotation procedure per

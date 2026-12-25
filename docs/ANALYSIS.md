@@ -242,7 +242,7 @@ ingestion adapters → domain core → delivery adapters.
 5. **Cost at MVP scale:** one small VM (a **persistent process is required** — resident
    pollers + SSE rule out serverless; unanimous reviewer finding) with PostGIS local at MVP
    (free tiers of managed Postgres don't survive a 24/7 poller — see `reviews/04-sre.md`),
-   free data sources ≈ **€10–30/month**. Map tiles self-hosted (OpenFreeMap/Protomaps) to
+   free data sources: fixed infrastructure costs ≤ €25/month (RISKS R3). Map tiles self-hosted (OpenFreeMap/Protomaps) to
    avoid per-request fees.
 
 **Main technical risks:**

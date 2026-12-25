@@ -46,12 +46,11 @@ Short names used throughout:
 ## Notice text for review
 
 > When your browser loads the base map, OpenFreeMap (tiles.openfreemap.org)
-> receives your IP address and requests for the area you view. When you
-> compare satellite images, your browser requests tiles from NASA GIBS
-> (gibs.earthdata.nasa.gov). Those requests also identify the imagery date.
-> If Esri World Imagery is enabled and you select it, Esri receives your
+> receives your IP address and requests for the area you view. Satellite
+> comparison images come from NASA GIBS through our own server, so NASA does
+> not receive your IP address. If Esri World Imagery is enabled and you select it, Esri receives your
 > IP address and requests for the area you view.
 
 Check against the deployed style and browser network trace before publishing
 either language. The current [recipient inventory](dpa-inventory.md) separates
-the allowed GIBS and OpenFreeMap origins from conditional Esri access.
+the allowed OpenFreeMap origin from conditional Esri access.

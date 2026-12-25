@@ -14,8 +14,9 @@ identify the week on the original schedule. Each file records when it was compil
    record V2 scope choices as accept, defer or remove.
 3. Record an answer with its date and source. Mirror it in TASKS §1 and link any
    follow-up task. An approved plan stays separate from evidence of execution.
-4. Only after Q4 is approved may an overdue `yes` row take its default. Record
-   the date and mark it as a default. Never infer consent for legal, licence,
+4. Q4 was approved on 2026-12-24. An overdue `yes` row may take its default seven
+   days after its due date, if it was issued in a batch after that approval. Record
+   the date and mark it as a default. The founder can overrule any default later. Never infer consent for legal, licence,
    retention, checkpoint, test-season or public decisions. Rows marked
    `at-migration` or `no` need an explicit answer.
 5. Keep existing gates in force until the corresponding decision and change

@@ -1,7 +1,7 @@
 # Record of processing activities (GDPR Art. 30)
 
-> **DRAFT — requires legal review.** Built from the schema through migration 062
-> (2026-12-21). Purposes and bases follow 09 §5.1; retention follows 05 §5.3.3 and ADR-004
+> **DRAFT — requires legal review.** Built from the schema through migration 063
+> (2026-12-24). Purposes and bases follow 09 §5.1; retention follows 05 §5.3.3 and ADR-004
 > A1.3. Where the code and the policy disagree, the code wins and the gap is listed under
 > "Open".
 
@@ -194,13 +194,14 @@ These eight personal tables are outside account export and erasure. See
 | Migration in server/db/migrations | Data and lifecycle |
 | --- | --- |
 | `026_staff_plane_and_incident_log.sql` | `staff_members` keeps ID, email, display name and creation/disable times. Offboarding disables the record. It deletes `staff_role_grants` (role and grant date), `staff_totp_factors` (sealed seed, key reference, parameters and use state) and `staff_recovery_codes` (hashes and issue/use times). |
-| `026_staff_plane_and_incident_log.sql` | `staff_audit_log` keeps actor, action, affected entity, state hashes, IP and times. `incident_log_version_contributors` links staff and contribution order to an entry version. Both survive offboarding. See LIA-6. |
+| `026_staff_plane_and_incident_log.sql` | `staff_audit_log` keeps actor, action, affected entity, state hashes, IP and times. `incident_log_version_contributors` links staff and contribution order to an entry version. Both survive offboarding. The IP is nulled 90 days after the action and the audit row deleted after 24 months. Contributor links have no purge target. See LIA-6. |
 | `027_staff_webauthn_credentials.sql` | `staff_webauthn_credentials` holds credential ID, staff ID, public key, algorithm, counter, backup eligibility, label and enrollment/use times. Deleted at offboarding. |
 | `028_incident_log_edit_seq.sql` | Edit sequence on `incident_log_versions`. Entry and version text live in the main backup class. Check free text for identifying details before publication. |
 | `029_staff_sessions.sql` | `staff_sessions` holds staff and session IDs, token hash, browser family, timestamps, second-factor method and credential reference, challenge and expiry. Deleted at offboarding. |
 | `030_staff_totp_removal_and_offboarding.sql` | Adds the session's second-factor failure count. |
 | `031_staff_totp_enrollment.sql` | Adds a key reference for the pending session challenge. |
 | `062_staff_enrollment_code.sql` | Adds an enrollment hash and expiry to the staff member. Offboarding clears both fields. |
+| `063_staff_ip_redaction_and_admission.sql` | Adds when a staff member was admitted and by whom, for the two-person rule. Kept with the member record. Adds the function that nulls audit addresses. |
 
 ### 3.14 Webhooks — P12 (`035_webhooks.sql`)
 
@@ -226,11 +227,22 @@ schema here yet.
 ## 4. Backups (P8) and retention execution
 
 The daily worker uses `server/src/app/erasure-purge-wiring.ts` and
-`server/src/core/erasure/purge-plan.ts`. Six targets are configured: expired
-links, ended sessions, account tombstones (30 days from deletion), decision
-and digest logs, and webhook attempts. Batches are bounded. Check the
+`server/src/core/erasure/purge-plan.ts`. These targets are armed:
+
+| Data | Kept for |
+| --- | --- |
+| Sign-in link requests | 30 days after expiry |
+| Ended sessions | 30 days after the end |
+| Erased-account tombstones | 30 days after deletion |
+| Alert decision log | 400 days |
+| Alert digest log | 90 days (the newest spent window per account stays) |
+| Webhook delivery attempts | 30 days |
+| Staff audit IP address | 90 days, then nulled |
+| Staff audit row | 24 months |
+
+Batches are bounded. Check the
 `more` flag and last successful run before claiming any deadline was met.
-The ledger remains unarmed. Staff audit is outside this job.
+The erasure ledger is not purged: its retention waits for counsel ⚖.
 
 The `personal` class (§3, including staff records) is dumped
 separately and expires at 28 days with no weeklies (`server/src/core/erasure/erasure-horizon.ts`;
@@ -243,7 +255,7 @@ Cloudflare R2 (`server/src/adapters/backup/r2-backup-store.ts`).
 See [dpa-inventory.md](dpa-inventory.md). Summary: DB host (**FOUNDER DECISION**, EU region),
 Cloudflare (R2, CDN), Amazon SES as mail provider in code
 (`server/src/adapters/alerts/channels/email/ses-channel.ts`), browser push services (conduits),
-Telegram (user-directed disclosure, 09 §5.3), direct tile providers (D6–D8, D11),
+Telegram (user-directed disclosure, 09 §5.3), direct tile providers (D6–D8),
 observability services (D12–D13) and user-configured recipients (D14).
 
 ## 6. Security measures (Art. 32, summary)
@@ -260,7 +272,7 @@ observability services (D12–D13) and user-configured recipients (D14).
 ## 7. Open
 
 1. Confirm retention for revoked subscriptions, confirmations, soft-deleted zones,
-   shadow rows, staff audit and contributor links. Verify the six jobs in §4 on a host.
+   shadow rows, the erasure ledger and contributor links. Verify the jobs in §4 on a host.
 2. The 24-month / 5-year outbox jobs exist as policy but are unarmed.
 3. Push endpoints not encrypted at rest (09 §5.4).
 4. Deletion grace period (05 §5.3.3 says 30 days; code erases immediately).

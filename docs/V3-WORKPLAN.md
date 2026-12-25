@@ -56,6 +56,14 @@ not linked) until the gate clears.
 > row that was `todo` is `frozen` until v1 has run seven days on a provisioned host with green
 > CI on a protected `main`. Lifting the freeze sets them back to `todo` on `main`. The B2B and
 > paid rows (V3-D\*, V3-G\*) stay `frozen` until CP2 has passed (R5-6).
+>
+> **What counts as lifted.** All of these hold for the same seven consecutive days: the API and
+> the worker run on the provisioned host, live detections are ingested every day, no critical
+> loop or meta-alert page is open for more than an hour, and the last CI run on the protected
+> `main` is green. The owner then adds a dated line to R5-1. Until that line exists the freeze
+> holds, whatever the monitors say
+> ([2026-12-24 record](decisions/founder-2026-12-24/architecture.md), R5-ARCH-2). Dark code
+> already merged is listed with kill dates in [DARK-CODE.md](DARK-CODE.md).
 
 | ID | Item | Status | Deps | Build needs (outside V3) | Go-live gate | Migration | Est h |
 |---|---|---|---|---|---|---|---|
@@ -73,11 +81,11 @@ not linked) until the gate clears.
 | V3-B2 | Area-over-time chart | frozen | V3-P2, V3-P3 | — | — | — | 8 |
 | V3-B3 | "Quiet since" indicator | frozen | V3-P2 | — | Copy keys | — | 8 |
 | V3-B4 | Templated event brief | frozen | V3-P2 | — | V3-Q2 | — | 16 |
-| V3-C1 | Trip mode | blocked | — | v1 I2 polygon zones | — | 063 | 20 |
+| V3-C1 | Trip mode | blocked | — | v1 I2 polygon zones | — | 072 | 20 |
 | V3-C2 | "Near me now", in-browser only | frozen | — | — | — | — | 10 |
 | V3-C3 | Offline and low-bandwidth mode | blocked | — | v1 PWA / service worker | — | — | 24 |
 | V3-C4 | Accessible alert formats | frozen | — | — | Founder copy | — | 12 |
-| V3-C5 | Household readiness profile | frozen | — | — | Founder content, DPIA note | 064 | 10 |
+| V3-C5 | Household readiness profile | frozen | — | — | Founder content, DPIA note | 073 | 10 |
 | V3-D1 | OGC API – Features endpoint | blocked | — | V2-G1 public API | [V2-Q4 redistribution gate](licenses/README.md#redistribution-matrix) | — | 20 |
 | V3-D2 | TypeScript SDK | blocked | — | V2-G1 OpenAPI document | npm org | — | 12 |
 | V3-D3 | Fire Watch MCP server | blocked | — | V2-G1 public API | [V2-Q4 redistribution gate](licenses/README.md#redistribution-matrix) | — | 16 |
@@ -124,7 +132,7 @@ append-only block that merges as "keep both sides"*.
 
 | Shared file | Rule | On rebase conflict |
 |---|---|---|
-| `server/db/migrations/NNN_*.sql` | Use **only** the number reserved in §2. 037–059 stay for wave-0 / v2 work; 072–079 are spare and handed out by editing §2 on `main` first. Gaps are fine: `checkMigrations` is set-based. Assign advisory lock classes independently in `server/src/adapters/db/lock-classes.ts`. | Never renumber an assigned migration. A late merge retains its number. Review the strict-order failure and explicitly approve the out-of-order upgrade before proceeding. |
+| `server/db/migrations/NNN_*.sql` | Use **only** the number reserved in §2. 037–059 stay for wave-0 / v2 work; 063 and 064 went to v1 work on 2026-12-24, so V3-C1 and V3-C5 moved to 072 and 073. 074–079 are spare and handed out by editing §2 on `main` first. Gaps are fine: `checkMigrations` is set-based. Assign advisory lock classes independently in `server/src/adapters/db/lock-classes.ts`. | Never renumber an assigned migration. A late merge retains its number. Review the strict-order failure and explicitly approve the out-of-order upgrade before proceeding. |
 | `server/src/db/types.generated.ts` | Never hand-edited. Regenerate with `pnpm --filter server run db:codegen` against a database with all migrations applied. | Take either side, re-run codegen after the rebase, commit the result. |
 | `server/src/db/schema.integration.test.ts` | Do not add to it. Each item adds `server/src/db/<item>.schema.integration.test.ts`. | — |
 | `web/src/core/i18n/{messages,en,bg}.ts` | Each item adds **one new top-level namespace**, inserted directly after the anchor namespace assigned in §4. All three files use the same anchor. Never edit keys inside another namespace. New strings go into `PENDING_FOUNDER_REVIEW` as one block, with a `// V3-XX` comment. Frozen glossary strings (CI-10/11) are not touched. Once V3-P1 lands, a fragment file replaces all of this. | Keep both sides. Anchors are distinct, so a conflict means two items picked the same anchor: move the later one. |
@@ -175,11 +183,11 @@ sections sit at 050 (where), 075 (H7 alert decision), 100 (static source), 200 (
 | V3-B2 | section file, chart component | `areaOverTime` (after `statusShort`) | 540 |
 | V3-B3 | `web/src/ui/event/quiet-since.ts`, section file | `quietSince` (after `lifecycle`) | 660 |
 | V3-B4 | `web/src/core/event-brief/` (fragment registry), section file | `eventBrief` (after `status`) | 150 |
-| V3-C1 | `server/src/core/zones/trip/`, migration 063 | `tripMode` (after `layers`) | — |
+| V3-C1 | `server/src/core/zones/trip/`, migration 072 | `tripMode` (after `layers`) | — |
 | V3-C2 | `web/src/core/near-me/`, `web/src/ui/near-me.tsx` | `nearMe` (after `shareCard`) | — |
 | V3-C3 | the service worker's offline cache module, `web/src/ui/pages/text-list.tsx` | `offline` (after `passes`) | — |
 | V3-C4 | `server/src/core/alerts/formats/` | `accessibleAlerts` (after `dataExport`) | — |
-| V3-C5 | `server/src/core/preferences/readiness.ts`, migration 064 | `readiness` (after `ogImage`) | — |
+| V3-C5 | `server/src/core/preferences/readiness.ts`, migration 073 | `readiness` (after `ogImage`) | — |
 | V3-D1 | `server/src/core/ogc/`, its routes | — | — |
 | V3-D2 | `packages/sdk/` (new workspace package) | — | — |
 | V3-D3 | `packages/mcp/` (new workspace package) | — | — |

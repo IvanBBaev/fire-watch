@@ -20,6 +20,7 @@ quantities; it points at them.
 
 | # | Runbook | Incident class | Derived from |
 |---|---|---|---|
+| 00 | [Season on-call](00-season-on-call.md) | Not an incident: who answers, when, and what users are told when nobody does | review 27 E-13; OPERATIONS §3.1; GATES L-12 |
 | 01 | [Pipeline stale](01-pipeline-stale.md) | The FIRMS/detection feed or the whole pipeline stops moving; the map goes stale | review 04 RB-1; OPERATIONS §1–§2 (§2.2 names RB-1); review 14 H1; RISKS R4 + watchlist |
 | 02 | [VM loss and restore](02-vm-loss-and-restore.md) | The VM, its disk or Postgres is lost or corrupted | review 04 RB-2 + RB-3; OPERATIONS §5 (RTO row names RB-2) and §6.3; RISKS R2 |
 | 03 | [Alert dispatch misfire](03-alert-dispatch-misfire.md) | Alerts storm, go out wrong, or stall in the outbox | RISKS R4 ("alerts fail closed"); ADR-004 outbox, kill switch and budget G; GATES L-8; OPERATIONS §3, §7 U-7 |
@@ -67,8 +68,9 @@ RB-2 and RB-3 → 02; RB-4 → 05.
     (0/1 only; T2 is invisible server-side), SSE connections and rejects, event-loop
     lag p99 (both processes), dispatch and R2 mirror loop runs, and dropped alert sends
     (`ttl_expired` and `expired_unapproved`, paged by `AlertSendsDropped`). The evaluation
-    loop counts deferrals. WAL archive lag still awaits WAL archiving. See `infra/metrics/README.md`.
-  - `NOT YET BUILT (J1)`: voice escalation.
+    loop counts deferrals. The WAL archive's lag and base backup age have rules in `infra/metrics/rules/wal.yaml`. See `infra/metrics/README.md`.
+  - The paging hours and escalation are in [00](00-season-on-call.md).
+    `NOT YET BUILT (J1)`: voice escalation.
 - **Host operations.**
   - The host contract spans `infra/cloud-init.yaml` and `infra/host/`. The stack runs as
     `fire-watch.service`, which runs `docker compose up -d` in `/srv/fire-watch`. The

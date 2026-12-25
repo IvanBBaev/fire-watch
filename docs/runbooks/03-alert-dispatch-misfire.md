@@ -29,6 +29,8 @@ in its quietest form.
 |---|---|---|
 | `outbox_queue_oldest_seconds` > 600 s for 2 consecutive 60-s cycles | `{"meta_alerts": {...}, "pages": [...]}` from the `monitors` loop; the healthchecks `meta-alerts` check gets `/fail` | **Stall.** This is one of eight configured meta-alert rules (`core/monitoring/meta-alert-params.ts`, L-8). It clears after 2 consecutive clean cycles. |
 | `meta-alerts` check silent | healthchecks.io | The monitor loop itself is dead. It pings every cycle, success or `/fail`, so silence is a signal too. |
+| `alert-canary` check silent for 90 min | healthchecks.io | No canary was delivered. Look for `operator_outbox` lines on the worker: `failed` carries Telegram's error (bot or chat), `errored` a database error, no line at all means the dispatch or monitors loop is dead. |
+| `{"canary_ping_failed": {"reason"}}` | worker stdout | The canary was delivered and only the ping failed. A 404 means the check was never created. |
 | `{"meta_alerts_unpaged": ...}` at start-up | worker stdout | `FIRE_WATCH_HEARTBEAT_URL` is unset, so no meta-alert can page. |
 | `{"alert_dispatch": {...}, "pages": true}` | worker stdout, every 10 s | Check the dropped counts first. Any drop pages independently of a halt. Paging halt reasons include `breaker_latched`, `send_rate_anomaly`, `global_budget_exhausted` (G = 2,000 sends per 10 min, `core/config/alert-budgets.ts`) or `unknown_send_rate`. `kill_switch` is a halt that does not page, because a human pulled it. |
 | `{"alert_dispatch_failed": {"error", "at"}}` | worker stdout | The dispatch cycle threw. |
@@ -55,8 +57,11 @@ Gaps:
   above 600 s, more than 6,000 pending rows, more than 200 claimed rows, a claimed row
   older than 600 s, an approval waiting more than 1,800 s, more than 24 pending identity
   batches, identity lag above 600 s, a canary round trip above 600 s.
-- `NOT YET BUILT (J1)`: the deployed canary probe. Until it exists
-  `canary_round_trip_seconds` is `null` and reports `no_data`, never a page.
+- The canary sends one silent message an hour to the operator chat, and the kill switch does
+  not stop it. It needs `FIRE_WATCH_OPERATOR_TELEGRAM_BOT_TOKEN`,
+  `FIRE_WATCH_OPERATOR_TELEGRAM_CHAT_ID` and dispatch enabled. Without them
+  `canary_round_trip_seconds` is `null` and reports `no_data`, never a page. It does not run
+  the user outbox's own claim query, so a delivered canary does not clear a queue-age page.
 - The 2-in-a-row hysteresis is stored in `meta_alert_states` (migration 036), so a
   worker restart or a standby's takeover keeps a live page instead of clearing it for a
   cycle. A cycle within half a minute of another worker's is reported as
@@ -168,7 +173,8 @@ one cannot be unsent (R4, "fail closed").
    `meta_alerts` line).
 4. For a wrong send, count the affected users and rows from provenance, and confirm
    the corrected rule version is what new rows carry.
-5. `NOT YET BUILT (J1)`: a canary round trip as positive proof of delivery.
+5. An `operator_outbox` line with `delivered`, dated after the fix. The next canary can be an
+   hour away; restarting the worker sends one at once.
 
 ## 6. Post-incident note
 

@@ -1,6 +1,7 @@
 # ADR-005: Frontend stack — Preact + signals, framework-free core
 
-*Date: 2026-07-30. Status: accepted (pre-code).*
+*Date: 2026-07-30. Status: accepted (pre-code). The contracts part of Decision 3 is
+superseded by [ADR-006](006-contracts.md), 2026-12-24.*
 
 Inputs: review 08 (frontend/PWA, primary), 07 (product/UX constraints the stack must
 serve), ADR-003 (the reconciler/supervisor this code hosts). Closes 08 Q1 (framework
@@ -56,7 +57,8 @@ are exactly what a small framework does better than hand-rolled DOM).
 
 - **Vite 8 (Rolldown)**, version pinned exact; TS `strict` +
   `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes` + `verbatimModuleSyntax`.
-- The frontend consumes **`@fire-watch/contracts` TypeBox schemas directly** via
+- *(Superseded by [ADR-006](006-contracts.md): contracts are plain TypeScript.)*
+  The frontend consumes **`@fire-watch/contracts` TypeBox schemas directly** via
   `Static<>` — no OpenAPI codegen step (OpenAPI is generated server-side as B2B docs
   only, v2). Client runtime validation = cheap structural guards at the transport
   boundary only.

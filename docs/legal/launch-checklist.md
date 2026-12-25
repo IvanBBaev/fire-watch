@@ -96,6 +96,10 @@ Additional questions raised by this artifact set, which go to the same lawyer:
 - the erasure grace period;
 - the backup class of `erasure_requests`;
 - Esri's role;
+- the AGPL-3.0-only grant, the trademark policy text and the custom HDF5/NIST notice in `h5wasm`
+  ([licence sweep](../decisions/founder-2026-12-24/governance.md#dependency-licence-sweep));
+- the beta consent text ([BETA-PLAN.md](../BETA-PLAN.md) §4) and whether a deputy contact is
+  named for the 72-hour breach clock;
 - the accepted КЗЛД notification channel ([breach-runbook.md](breach-runbook.md) §6).
 
 ## 6. What "green" means for I6
