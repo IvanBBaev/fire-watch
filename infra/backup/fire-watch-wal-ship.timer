@@ -1,0 +1,11 @@
+[Unit]
+Description=Fire Watch WAL upload, every minute
+
+[Timer]
+# archive_timeout (5 min) plus this minute plus the upload stays inside the 15 min RPO.
+OnBootSec=2min
+OnUnitInactiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

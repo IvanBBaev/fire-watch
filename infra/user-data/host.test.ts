@@ -15,6 +15,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+// Each case runs the real installer up to three times, one process per file and check.
+const INSTALL_TIMEOUT = 60_000;
+
 const infra = fileURLToPath(new URL('../', import.meta.url));
 const payload = join(infra, 'host');
 let root: string;
@@ -39,7 +42,7 @@ function inventory(dir: string) {
     .join('');
 }
 
-describe('release-managed host payload', () => {
+describe('release-managed host payload', { timeout: INSTALL_TIMEOUT }, () => {
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'fw-test-host-'));
     release = join(root, 'release');

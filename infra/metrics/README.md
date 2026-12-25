@@ -11,6 +11,7 @@ off-box and evaluated there, so a VM that is up but sick still pages. TASKS C5.
 | `rules/queue.yaml` | L-8 queue age (600 s), the A1.12 approval deadline (1800 s), any A1.12 dropped send (> 0), the monitors loop that feeds the first two. |
 | `rules/auth.yaml` | The sign-in mail budget (review 28 E-3): half the hourly global budget spent (warning, pages), any link held back by the global cap (critical). |
 | `rules/backup.yaml` | The nightly backup heartbeat (26 h warn, 50 h critical), from the backup CLI's textfile. |
+| `rules/wal.yaml` | WAL archive lag (15 min warn, 60 min critical) and base backup age (8 d, 10 d), from the WAL CLI's textfile. **Load it only once `FIRE_WATCH_WAL_ARCHIVE=on`.** |
 | `rules/shrinkage.yaml` | Backup table shrinkage and vanished tables. **Info only, never a page.** |
 | `rules/targets.yaml` | Scrape targets down, worker series absent, disk over 80%. |
 
@@ -41,6 +42,9 @@ off-box and evaluated there, so a VM that is up but sick still pages. TASKS C5.
 - **Backup CLI** (`server/src/app/backup-cli.ts`): after a successful run, writes
   `fire_watch_backup.prom` (success instant plus per-table rows and bytes) into
   `FIRE_WATCH_METRICS_TEXTFILE_DIR`, atomically (temporary file plus rename).
+
+- **WAL CLI** (`server/src/app/wal-cli.ts`): each `ship` writes the instant a restore would
+  reach, each `base` the time of the base backup, as textfiles next to the backup's.
 
 Every series is declared once, in `server/src/core/observability/metric-catalog.ts`.
 `server/src/app/metrics-rules.test.ts` fails when a rule here names an `fw_*` series the
@@ -114,8 +118,6 @@ daily review.
 - **`fw_alert_sends_deferred_total`**: exported by the worker's `alert_evaluation` loop
   (both reasons at zero from the first cycle), counting rows newly entering
   `awaiting_approval` (`core/alerts/outbox-enqueue.ts`). A1.12 pages on missed deadlines and drops only.
-- **WAL archive lag**: WAL archiving is v1 (§5) and unbuilt; there is no archive to read a
-  lag from, with or without a migration.
 - **R2 mirror**: lateness is paged through the `snapshot-push` freshness row.
 
 ### Worker loop liveness

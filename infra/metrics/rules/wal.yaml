@@ -1,0 +1,56 @@
+# WAL archive (OPERATIONS §1.3, §5; thresholds-ops C5-a; TASKS R5-SRE-11).
+#
+# Load this file when WAL archiving is switched on (FIRE_WATCH_WAL_ARCHIVE=on); before
+# that, WalArchiveAbsent has nothing to find.
+#
+# The recovery point is the instant a restore would reach. It moves only after an upload
+# landed, so a failing archive_command, a dead timer and a refused upload all look the same
+# here: the lag grows. Thresholds are asserted by server/src/app/metrics-rules.test.ts.
+groups:
+  - name: fire-watch-wal
+    interval: 1m
+    rules:
+      - alert: WalArchiveLagCritical
+        expr: time() - max by (env) (fw_wal_archive_recovery_point_timestamp_seconds) > 3600
+        for: 0m
+        labels:
+          severity: critical
+          page: 'true'
+        annotations:
+          summary: 'A restore would lose more than 60 minutes; the RPO is 15'
+
+      - alert: WalArchiveLagWarn
+        expr: time() - max by (env) (fw_wal_archive_recovery_point_timestamp_seconds) > 900
+        for: 0m
+        labels:
+          severity: warning
+          page: 'false'
+        annotations:
+          summary: 'A restore would lose more than 15 minutes, the RPO'
+
+      - alert: WalBaseBackupCritical
+        expr: time() - max by (env) (fw_wal_base_backup_timestamp_seconds) > 864000
+        for: 5m
+        labels:
+          severity: critical
+          page: 'true'
+        annotations:
+          summary: 'No base backup in 10 days; the last one expires after 14 and the archive with it'
+
+      - alert: WalBaseBackupLate
+        expr: time() - max by (env) (fw_wal_base_backup_timestamp_seconds) > 691200
+        for: 5m
+        labels:
+          severity: warning
+          page: 'false'
+        annotations:
+          summary: 'The weekly base backup did not run'
+
+      - alert: WalArchiveAbsent
+        expr: absent(fw_wal_archive_recovery_point_timestamp_seconds) or absent(fw_wal_base_backup_timestamp_seconds)
+        for: 1h
+        labels:
+          severity: critical
+          page: 'true'
+        annotations:
+          summary: 'WAL archiving is on but reports no recovery point or no base backup'

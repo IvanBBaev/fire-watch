@@ -26,6 +26,7 @@ readonly DEPLOY_ENV_FILE="${FIRE_WATCH_DEPLOY_ENV_FILE:-/etc/fire-watch/deploy.e
 readonly SECRETS_ENV_FILE="${FIRE_WATCH_SECRETS_ENV_FILE:-/etc/fire-watch/secrets.env}"
 readonly METRICS_DIR="${FIRE_WATCH_DEPLOY_METRICS_DIR:-/var/lib/fire-watch/metrics}"
 readonly SMOKE_DEADLINE_S="${FIRE_WATCH_DEPLOY_SMOKE_DEADLINE_S:-180}"
+readonly WAL_SPOOL=/var/lib/fire-watch/wal-spool
 readonly ROLLBACK="${FW_DEPLOY_ROLLBACK:-0}"
 
 log() { printf '%s deploy: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >&2; }
@@ -39,7 +40,7 @@ readonly sha
 readonly image="${REGISTRY}:${sha}"
 
 # Non-secret host settings: PG_IMAGE (an arm64 rehearsal overrides the amd64 default),
-# GRAFANA_CLOUD_PROM_URL/USERNAME, FIRE_WATCH_ENVIRONMENT.
+# GRAFANA_CLOUD_PROM_URL/USERNAME, FIRE_WATCH_ENVIRONMENT, FIRE_WATCH_WAL_ARCHIVE.
 if [[ -r "$DEPLOY_ENV_FILE" ]]; then
   set -a
   # shellcheck disable=SC1090
@@ -47,6 +48,21 @@ if [[ -r "$DEPLOY_ENV_FILE" ]]; then
   set +a
 fi
 
+readonly WAL_ARCHIVE="${FIRE_WATCH_WAL_ARCHIVE:-off}"
+if [[ "$WAL_ARCHIVE" != on && "$WAL_ARCHIVE" != off ]]; then
+  log "FIRE_WATCH_WAL_ARCHIVE must be on or off"
+  exit 1
+fi
+on_production_host() {
+  [[ "${FIRE_WATCH_ENVIRONMENT:-production}" == production && "$COMPOSE_DIR" == /srv/fire-watch ]]
+}
+# Only that host gets the upload timers, and a spool nobody empties fills the disk.
+if [[ "$WAL_ARCHIVE" == on ]] && ! on_production_host; then
+  log "FIRE_WATCH_WAL_ARCHIVE=on needs the production host, which has the upload timers"
+  exit 1
+fi
+
+archiving_before=''
 compose() { docker compose --project-directory "$COMPOSE_DIR" "$@"; }
 
 rollback() {
@@ -117,10 +133,14 @@ install_stack() (
     echo "GRAFANA_CLOUD_PROM_URL=${GRAFANA_CLOUD_PROM_URL:-}"
     echo "GRAFANA_CLOUD_PROM_USERNAME=${GRAFANA_CLOUD_PROM_USERNAME:-}"
     echo "FIRE_WATCH_ENVIRONMENT=${FIRE_WATCH_ENVIRONMENT:-production}"
+    echo "FIRE_WATCH_WAL_ARCHIVE_ACTIVE=${WAL_ARCHIVE}"
   } >"$env_tmp"
   chmod 0644 "$env_tmp"
   mv -f "$env_tmp" "$COMPOSE_DIR/.env"
   install -d -m 0755 "$METRICS_DIR"
+  # uid 999 is `postgres` in the Debian-based database image. WAL holds personal rows, so
+  # nobody else on the host may read the spool.
+  install -d -o 999 -g 999 -m 0700 "$WAL_SPOOL"
   if [[ "$COMPOSE_DIR" == /srv/fire-watch ]]; then systemctl enable fire-watch.service; fi
 )
 
@@ -158,15 +178,42 @@ install_backup() (
   fi
   docker rm "$cid" >/dev/null || return 1
   [[ -f "$runtime/server/dist/app/backup-cli.js" ]] || return 1
-  install -m 0644 "$runtime/stack/backup/fire-watch-backup.service" \
-    "$runtime/stack/backup/fire-watch-backup.timer" "$units/" || return 1
+  install -m 0644 "$runtime"/stack/backup/fire-watch-*.service \
+    "$runtime"/stack/backup/fire-watch-*.timer "$units/" || return 1
   ln -s "$runtime" "$runtime/next" || return 1
   mv -Tf "$runtime/next" "$root/backup" || return 1
   systemctl daemon-reload || return 1
   systemctl enable --now fire-watch-backup.timer || return 1
+  if [[ "$WAL_ARCHIVE" == on ]]; then
+    systemctl enable --now fire-watch-wal-ship.timer fire-watch-wal-base.timer || return 1
+    # What was written while archiving was off is missing, so the older base backups cannot
+    # reach past it. A new one starts a chain that can.
+    if [[ "$archiving_before" != on ]]; then
+      systemctl start --no-block fire-watch-wal-base.service || return 1
+    fi
+  else
+    systemctl disable --now fire-watch-wal-base.timer || return 1
+    # Postgres stopped archiving; what it left holds personal rows. Send it, then stop.
+    if compgen -G "$WAL_SPOOL/*.gz" >/dev/null; then
+      systemctl start fire-watch-wal-ship.service || true
+    fi
+    if compgen -G "$WAL_SPOOL/*.gz" >/dev/null; then
+      log "WAL is still in $WAL_SPOOL; its upload timer stays as it is until it is empty"
+    else
+      systemctl disable --now fire-watch-wal-ship.timer || return 1
+    fi
+  fi
 
-  # A running Node process may still resolve imports from the previous tree.
-  if ! systemctl is-active --quiet fire-watch-backup.service; then
+  # A running Node process may still resolve imports from the previous tree. A oneshot unit
+  # at work is `activating`, which `is-active` does not count.
+  local unit busy=0
+  for unit in fire-watch-backup fire-watch-wal-ship fire-watch-wal-base; do
+    case "$(systemctl show -p ActiveState --value "$unit.service")" in
+      inactive | failed) ;;
+      *) busy=1 ;;
+    esac
+  done
+  if ((busy == 0)); then
     for old in "$root/backup-releases"/runtime.????????; do
       [[ -d "$old" && ! "$old" -ef "$root/backup" ]] || continue
       rm -rf "$old" || return 1
@@ -207,6 +254,8 @@ record_success() {
 main() {
   log "deploying ${sha}$([[ "$ROLLBACK" == "1" ]] && echo ' (rollback)')"
   ensure_image
+  # Asked of the running server, not of a file: an older release may have run in between.
+  archiving_before="$(compose exec -T postgres psql -U postgres -Atc 'SHOW archive_mode' </dev/null 2>/dev/null || true)"
   install_stack
 
   compose up -d --wait --wait-timeout 120 postgres || rollback "postgres did not become healthy"
@@ -216,7 +265,7 @@ main() {
   compose up -d --no-deps --remove-orphans proxy alloy || rollback "proxy/alloy did not start"
 
   smoke || rollback "smoke test failed"
-  if [[ "${FIRE_WATCH_ENVIRONMENT:-production}" == production && "$COMPOSE_DIR" == /srv/fire-watch ]]; then
+  if on_production_host; then
     install_backup || rollback "backup timer installation failed"
   fi
   record_success

@@ -5,6 +5,7 @@ import { parse } from 'yaml';
 interface Service {
   mem_limit: string;
   command?: string[];
+  environment?: Record<string, string>;
 }
 
 const { services } = parse(readFileSync(new URL('../compose.yaml', import.meta.url), 'utf8'), {
@@ -22,18 +23,34 @@ describe('OPERATIONS §9.2 host capacity', () => {
     expect(Math.floor(4e9 / 2 ** 20) - total).toBeGreaterThanOrEqual(768);
   });
   it('keeps space for PostgreSQL backends beyond shared buffers', () => {
-    expect(services['postgres']).toMatchObject({
-      mem_limit: '1536m',
-      command: [
-        'postgres',
-        '-c',
-        'max_connections=58',
-        '-c',
-        'shared_buffers=1GB',
-        '-c',
-        'work_mem=2MB',
-      ],
+    expect(services['postgres']?.mem_limit).toBe('1536m');
+    expect(services['postgres']?.command?.slice(0, 7)).toEqual([
+      'postgres',
+      '-c',
+      'max_connections=58',
+      '-c',
+      'shared_buffers=1GB',
+      '-c',
+      'work_mem=2MB',
+    ]);
+  });
+  it('archives WAL only when asked, and at least every five minutes (OPERATIONS §5)', () => {
+    const settings = services['postgres']?.command ?? [];
+    expect(settings).toContain('archive_mode=${FIRE_WATCH_WAL_ARCHIVE_ACTIVE:-off}');
+    expect(settings).toContain('archive_timeout=300');
+  });
+  it('gives the API both settings its watch-zone guard reads (OPS-3)', () => {
+    // Without the first, assertZonesRecoverable never fires on a real host.
+    expect(services['api']?.environment).toMatchObject({
+      FIRE_WATCH_ENVIRONMENT: '${FIRE_WATCH_ENVIRONMENT:-production}',
+      FIRE_WATCH_WAL_ARCHIVE: '${FIRE_WATCH_WAL_ARCHIVE_ACTIVE:-off}',
     });
+  });
+  it('publishes the proxy on IPv4 only, so a visitor keeps an address of their own', () => {
+    expect((services['proxy'] as { ports?: string[] }).ports).toEqual([
+      '0.0.0.0:80:8080',
+      '0.0.0.0:443:8443',
+    ]);
   });
   it.each([
     ['api', 384, 224],

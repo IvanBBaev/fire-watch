@@ -1,0 +1,18 @@
+# Weekly physical base backup for point-in-time recovery (TASKS R5-SRE-11; OPERATIONS §6.2).
+[Unit]
+Description=Fire Watch encrypted base backup to R2 (OPERATIONS 6.2)
+OnFailure=fw-notify-failure@%n.service
+Requires=docker.service
+After=docker.service fire-watch.service
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/srv/fire-watch
+EnvironmentFile=/etc/fire-watch/backup.env
+EnvironmentFile=/etc/fire-watch/secrets.env
+UMask=0077
+ExecStart=/usr/bin/node /opt/fire-watch/backup/server/dist/app/wal-cli.js base
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=7200

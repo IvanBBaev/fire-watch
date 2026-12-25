@@ -1,0 +1,19 @@
+# Upload the WAL Postgres left in the spool (TASKS R5-SRE-11; OPERATIONS §5).
+[Unit]
+Description=Fire Watch encrypted WAL upload to R2 (OPERATIONS 5)
+Requires=docker.service
+After=docker.service fire-watch.service
+
+# No OnFailure=: the unit runs every minute, and the archive-lag rules in
+# infra/metrics/rules/wal.yaml page on what matters, the recovery point.
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/srv/fire-watch
+EnvironmentFile=/etc/fire-watch/backup.env
+EnvironmentFile=/etc/fire-watch/secrets.env
+UMask=0077
+ExecStart=/usr/bin/node /opt/fire-watch/backup/server/dist/app/wal-cli.js ship
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=900

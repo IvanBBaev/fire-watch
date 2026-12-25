@@ -38,7 +38,30 @@ services:
     # rehearsal sets PG_IMAGE to a multi-arch build of the same 16-3.4 line.
     image: ${PG_IMAGE:-postgis/postgis:16-3.4@sha256:44126d872ac91993766c341e369c539e8196614321765d36a6f1bab0419a5fa5}
     # OPERATIONS §9.2. Shared buffers count against the container limit.
-    command: [postgres, -c, max_connections=58, -c, shared_buffers=1GB, -c, work_mem=2MB]
+    # archive_command only copies into the spool; the host encrypts and uploads it
+    # (infra/backup/README.md). `touch -r` keeps the segment's own time: it is the recovery
+    # point the lag is measured from. Off unless a deploy switched it on, because a spool
+    # nobody empties fills the disk. deploy.sh alone writes the _ACTIVE name: the operator's
+    # setting in deploy.env also reaches a reboot, which installs no upload timer.
+    command:
+      - postgres
+      - -c
+      - max_connections=58
+      - -c
+      - shared_buffers=1GB
+      - -c
+      - work_mem=2MB
+      - -c
+      - archive_mode=${FIRE_WATCH_WAL_ARCHIVE_ACTIVE:-off}
+      - -c
+      - archive_timeout=300
+      - -c
+      - >-
+        archive_command=test ! -f /wal-spool/%f.gz
+        && gzip -c %p > /wal-spool/%f.gz.tmp
+        && touch -r %p /wal-spool/%f.gz.tmp
+        && sync /wal-spool/%f.gz.tmp
+        && mv /wal-spool/%f.gz.tmp /wal-spool/%f.gz
     mem_limit: 1536m
     restart: unless-stopped
     environment:
@@ -48,6 +71,7 @@ services:
     secrets: [postgres_password]
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - /var/lib/fire-watch/wal-spool:/wal-spool
     shm_size: 256m
     logging: *logging
     healthcheck:
@@ -86,9 +110,15 @@ services:
     command: ['node', '--max-old-space-size=224', 'dist/app/api.js']
     environment:
       <<: *app-env
+      # The zone guard below and the keyless-feed refusal act only on `production`.
+      FIRE_WATCH_ENVIRONMENT: ${FIRE_WATCH_ENVIRONMENT:-production}
       FIRE_WATCH_API_HOST: 0.0.0.0
       FIRE_WATCH_API_PORT: '8080'
       FIRE_WATCH_CLIENT_IP_HEADER: cf-connecting-ip
+      # The API refuses watch zones in production without WAL archiving.
+      FIRE_WATCH_WAL_ARCHIVE: ${FIRE_WATCH_WAL_ARCHIVE_ACTIVE:-off}
+      # The proxy container; the proxy itself believes the header only from Cloudflare.
+      FIRE_WATCH_CLIENT_IP_TRUSTED_PEERS: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
     # ADR-003 drain: stop accepting, send `retry:` and close every stream.
     stop_grace_period: 30s
     depends_on:
@@ -100,8 +130,11 @@ services:
     image: nginxinc/nginx-unprivileged:1.30.6-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
     restart: unless-stopped
     ports:
-      - '80:8080'
-      - '443:8443'
+      # IPv4 only. The compose network has no IPv6, so Docker would hand an IPv6 visitor to
+      # nginx from the bridge gateway, and every such visitor would share one rate limit.
+      # Cloudflare serves IPv6 readers and reaches the origin over its A record.
+      - '0.0.0.0:80:8080'
+      - '0.0.0.0:443:8443'
     ulimits:
       nofile: { soft: 131072, hard: 131072 }
     volumes:
