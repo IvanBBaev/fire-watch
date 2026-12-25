@@ -7,6 +7,7 @@ export const LOCK_CLASSES = {
   authLink: 7007,
   channelOptIn: 7012,
   worker: 7020,
+  staffBootstrap: 7030,
   webhook: 7035,
   metaAlertState: 7036,
   migrations: 7040,

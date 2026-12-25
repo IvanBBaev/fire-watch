@@ -33,6 +33,7 @@ import { STAFF_SESSION_POLICY, type StoredChallenge } from './staff-session-poli
 const AT = epochMsFromIso('2026-10-22T08:00:00Z');
 const STAFF = 'staff-1';
 const KEY = new Uint8Array([7, 7, 7]);
+const COLLEAGUE_KEY = new Uint8Array([8, 8, 8]);
 
 /** In-memory fakes with just enough behaviour to drive the flows. */
 function world(
@@ -151,6 +152,8 @@ function world(
       Promise.resolve(hex(hash) === hex(new TextEncoder().encode('approved'.padEnd(32, '.')))),
     countSecondFactors: () => Promise.resolve(options.factors ?? credentials.length),
     listWebAuthnCredentials: () => Promise.resolve(credentials),
+    listAllWebAuthnCredentialIds: () =>
+      Promise.resolve([...credentials.map((c) => c.credentialId), COLLEAGUE_KEY]),
     findWebAuthnCredential: (id: Uint8Array) =>
       Promise.resolve(credentials.find((c) => hex(c.credentialId) === hex(id)) ?? null),
     advanceWebAuthnSignCount: (_id: Uint8Array, count: number) => {
@@ -413,6 +416,19 @@ describe('staff session flows', () => {
     );
     expect(result).toEqual({ kind: 'enrolled', recoveryCodes: ['AAAA-BBBB'], token: 'token-2' });
     expect(calls).toEqual(['enroll:1', 'markSecondFactor:webauthn']);
+  });
+
+  it("excludes every staff member's key from registration, and offers only own keys to sign in", async () => {
+    const own = world();
+    const signingIn = await pendingSession(own.deps);
+    expect(await beginWebAuthn(own.deps, signingIn, 'webauthn.authenticate', AT)).toMatchObject({
+      credentialIds: [KEY],
+    });
+    const fresh = world({ factors: 0, credential: false });
+    const enrolling = await pendingSession(fresh.deps);
+    expect(
+      await beginWebAuthn(fresh.deps, enrolling, 'webauthn.register', AT, 'approved'),
+    ).toMatchObject({ credentialIds: [COLLEAGUE_KEY] });
   });
 
   it('does not let a pending session add a second key', async () => {

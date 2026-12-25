@@ -101,6 +101,22 @@ describe('createPgStaffStore', () => {
     const insert = stub.queries.find((q) => q.text === STAFF_SQL.insertMember);
     expect(insert?.values[4]).toBe(STAFF);
     expect(auditValues(stub)[6]).toBeNull();
+    expect(stub.trace().slice(0, 4)).toEqual([
+      'BEGIN',
+      'lockBootstrap',
+      'anyMember',
+      'insertMember',
+    ]);
+  });
+
+  it('refuses a second bootstrap before writing anything', async () => {
+    const stub = stubPool({ anyMember: { rows: [{ '?column?': 1 }], rowCount: 1 } });
+    const result = await createPgStaffStore(stub.pool).createMember(
+      { email: 'b@example.org', displayName: 'B', roles: ['admin'] },
+      { actorId: null, at: AT },
+    );
+    expect(result).toEqual({ kind: 'actor_required' });
+    expect(stub.trace()).toEqual(['BEGIN', 'lockBootstrap', 'anyMember', 'COMMIT']);
   });
 
   it('reports a taken email without granting or auditing anything', async () => {

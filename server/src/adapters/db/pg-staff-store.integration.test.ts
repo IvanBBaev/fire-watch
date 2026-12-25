@@ -29,10 +29,15 @@ describe.skipIf(!dockerAvailable())('pg-staff-store as fire_watch_app', () => {
     await container?.stop();
   });
   it('creates a member with roles, refuses a second with the same email, and audits once', async () => {
-    const created = await fixture.staff.createMember(
-      { email: 'lead@example.org', displayName: 'Lead', roles: ['admin', 'editor'] },
-      { actorId: null, ip: '192.0.2.10', at: AT },
-    );
+    const bootstrap = () =>
+      fixture.staff.createMember(
+        { email: 'lead@example.org', displayName: 'Lead', roles: ['admin', 'editor'] },
+        { actorId: null, ip: '192.0.2.10', at: AT },
+      );
+    // Two bootstraps race on the empty table: one gets in, the other must name an actor.
+    const raced = await Promise.all([bootstrap(), bootstrap()]);
+    expect(raced.map((result) => result.kind).sort()).toEqual(['actor_required', 'created']);
+    const created = raced[0].kind === 'created' ? raced[0] : raced[1];
     if (created.kind !== 'created') throw new Error('expected a new member');
     expect(await fixture.staff.findMember(created.staffId)).toEqual({
       staffId: created.staffId,
@@ -56,11 +61,25 @@ describe.skipIf(!dockerAvailable())('pg-staff-store as fire_watch_app', () => {
     expect(rows).toEqual([{ actor_id: created.staffId, ip: '192.0.2.10' }]);
   });
 
+  it('refuses a member without an actor once anyone exists', async () => {
+    await fixture.newMember();
+    const email = 'second-bootstrap@example.org';
+    expect(
+      await fixture.staff.createMember(
+        { email, displayName: 'Second', roles: ['admin'] },
+        { actorId: null, at: AT },
+      ),
+    ).toEqual({ kind: 'actor_required' });
+    const { rows } = await pool.query('SELECT 1 FROM staff_members WHERE email = $1', [email]);
+    expect(rows).toEqual([]);
+  });
+
   it('refuses an email that is not lower case', async () => {
+    const actorId = await fixture.newMember(['admin']);
     await expect(
       fixture.staff.createMember(
         { email: 'Mixed@Example.org', displayName: 'M', roles: [] },
-        { actorId: null, at: AT },
+        { actorId, at: AT },
       ),
     ).rejects.toThrow(/check constraint/);
   });
@@ -253,6 +272,7 @@ describe.skipIf(!dockerAvailable())('pg-staff-store as fire_watch_app', () => {
   });
 
   it('rolls back both member and roles when the audit insert is rejected', async () => {
+    const actorId = await fixture.newMember(['admin']);
     await db.query(
       'ALTER TABLE staff_audit_log ADD CONSTRAINT reject_audit CHECK (false) NOT VALID',
     );
@@ -261,7 +281,7 @@ describe.skipIf(!dockerAvailable())('pg-staff-store as fire_watch_app', () => {
       await expect(
         fixture.staff.createMember(
           { email, displayName: 'Rollback', roles: ['editor'] },
-          { actorId: null, at: AT },
+          { actorId, at: AT },
         ),
       ).rejects.toMatchObject({ code: '23514', constraint: 'reject_audit' });
       expect((await db.query('SELECT id FROM staff_members WHERE email=$1', [email])).rows).toEqual(
@@ -273,7 +293,7 @@ describe.skipIf(!dockerAvailable())('pg-staff-store as fire_watch_app', () => {
     expect(
       await fixture.staff.createMember(
         { email, displayName: 'Retry', roles: ['editor'] },
-        { actorId: null, at: AT },
+        { actorId, at: AT },
       ),
     ).toMatchObject({ kind: 'created' });
   });

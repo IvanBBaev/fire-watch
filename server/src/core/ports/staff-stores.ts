@@ -80,7 +80,9 @@ export interface StaffStore {
   /**
    * Adds a member with their roles. `context.actorId` is the admin doing it; `null` is the
    * bootstrap of the very first member (a CLI on the host), recorded as the member's own
-   * action because the trail has no actor outside the staff table.
+   * action because the trail has no actor outside the staff table. Once any member exists,
+   * disabled ones included, a missing actor is refused (`actor_required`): otherwise a second
+   * account could admit itself and pass the two-person rule.
    */
   createMember(
     member: {
@@ -90,7 +92,8 @@ export interface StaffStore {
     },
     context: Omit<StaffActionContext, 'actorId'> & { readonly actorId: string | null },
   ): Promise<
-    { readonly kind: 'created'; readonly staffId: string } | { readonly kind: 'email_taken' }
+    | { readonly kind: 'created'; readonly staffId: string }
+    | { readonly kind: 'email_taken' | 'actor_required' }
   >;
 
   findMember(staffId: string): Promise<StaffMember | null>;
@@ -138,6 +141,12 @@ export interface StaffStore {
 
   /** A live member's credentials, oldest first; empty for a disabled member. */
   listWebAuthnCredentials(staffId: string): Promise<readonly StoredWebAuthnCredential[]>;
+
+  /**
+   * The credential ids of every member, disabled ones included. Registration excludes them
+   * all, so one physical key cannot be enrolled on two accounts.
+   */
+  listAllWebAuthnCredentialIds(): Promise<readonly Uint8Array[]>;
 
   /** The credential an assertion names, or null when unknown or its member is disabled. */
   findWebAuthnCredential(credentialId: Uint8Array): Promise<StoredWebAuthnCredential | null>;

@@ -8,9 +8,13 @@ export function staffFixture(pool: Pool, at: number) {
 
   async function newMember(roles: Parameters<StaffStore['createMember']>[0]['roles'] = ['editor']) {
     emailCounter += 1;
+    // Only the first member of a database may be admitted without an actor.
+    const { rows } = await pool.query<{ id: string }>(
+      'SELECT id::text FROM staff_members ORDER BY created_at, id LIMIT 1',
+    );
     const created = await staff.createMember(
       { email: `staff${String(emailCounter)}@example.org`, displayName: 'Staff', roles },
-      { actorId: null, at },
+      { actorId: rows[0]?.id ?? null, at },
     );
     if (created.kind !== 'created') throw new Error('member not created');
     return created.staffId;

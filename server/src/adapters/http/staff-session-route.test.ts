@@ -134,6 +134,7 @@ async function build(firstEnrollment = false) {
       Promise.resolve(id === STAFF && hex(hash) === hex(encode('approved'))),
     listWebAuthnCredentials: () =>
       Promise.resolve(firstEnrollment ? [] : [{ credentialId: new Uint8Array([7]) }]),
+    listAllWebAuthnCredentialIds: () => Promise.resolve([new Uint8Array([7])]),
     // Any other id is unknown; `[7]` fails its ceremony.
     findWebAuthnCredential: (id: Uint8Array) =>
       Promise.resolve(

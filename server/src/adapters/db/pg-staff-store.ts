@@ -36,17 +36,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 
 import { isoFromEpochMs } from '../../core/ports/clock.js';
-import type {
-  StaffMember,
-  StaffStore,
-  StoredTotpAlgorithm,
-  StoredTotpFactor,
-  StoredWebAuthnAlgorithm,
-  StoredWebAuthnCredential,
-} from '../../core/ports/staff-stores.js';
+import type { StaffStore } from '../../core/ports/staff-stores.js';
 import { buildStaffAuditRecord, type StaffAuditRecord } from '../../core/staff/staff-audit.js';
-import { isStaffRole, type StaffRole } from '../../core/staff/staff-policy.js';
-import { boolean, epochMs, field, number, seqFrom, string } from './pg-rows.js';
+import { isStaffRole } from '../../core/staff/staff-policy.js';
+import { LOCK_CLASSES } from './lock-classes.js';
+import { boolean, field, number, string } from './pg-rows.js';
+import { bytes, decodeMember, decodeTotp, decodeWebAuthn } from './staff-rows.js';
 
 /** The slice of `pg` this module uses. Redeclared rather than imported. */
 export interface PgStaffQueryable {
@@ -67,6 +62,11 @@ export interface PgStaffPool extends PgStaffQueryable {
 export function sha256Hex(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex');
 }
+
+/** Two bootstraps cannot both see an empty table. */
+const LOCK_BOOTSTRAP = `SELECT pg_advisory_xact_lock(${String(LOCK_CLASSES.staffBootstrap)}, 0)`;
+
+const ANY_MEMBER = `SELECT 1 FROM staff_members LIMIT 1`;
 
 const INSERT_MEMBER = `
 INSERT INTO staff_members (id, email, display_name, created_at, admitted_at, admitted_by)
@@ -145,6 +145,9 @@ FROM staff_webauthn_credentials c
 JOIN staff_members m ON m.id = c.staff_id
 WHERE c.staff_id = $1::uuid AND m.disabled_at IS NULL
 ORDER BY c.enrolled_at, c.credential_id`;
+
+const LIST_ALL_WEBAUTHN_IDS = `
+SELECT credential_id FROM staff_webauthn_credentials ORDER BY credential_id`;
 
 const FIND_WEBAUTHN = `
 SELECT ${WEBAUTHN_COLUMNS}
@@ -250,6 +253,8 @@ VALUES ($1::uuid, $2::text, $3::text, $4::text, $5::text, $6::text, $7::inet, $8
 
 /** Exported for the tests that assert the statements' shape rather than their effect. */
 export const STAFF_SQL = {
+  lockBootstrap: LOCK_BOOTSTRAP,
+  anyMember: ANY_MEMBER,
   insertMember: INSERT_MEMBER,
   insertRole: INSERT_ROLE,
   findMember: FIND_MEMBER,
@@ -262,6 +267,7 @@ export const STAFF_SQL = {
   consumeRecoveryCode: CONSUME_RECOVERY_CODE,
   insertWebAuthn: INSERT_WEBAUTHN,
   listWebAuthn: LIST_WEBAUTHN,
+  listAllWebAuthnIds: LIST_ALL_WEBAUTHN_IDS,
   findWebAuthn: FIND_WEBAUTHN,
   advanceWebAuthnCount: ADVANCE_WEBAUTHN_COUNT,
   countSecondFactors: COUNT_SECOND_FACTORS,
@@ -318,6 +324,11 @@ export function createPgStaffStore(
   return {
     createMember: (member, context) =>
       inTransaction(pool, async (client) => {
+        if (context.actorId === null) {
+          await client.query(LOCK_BOOTSTRAP);
+          const existing = await client.query(ANY_MEMBER);
+          if (existing.rows.length > 0) return { kind: 'actor_required' } as const;
+        }
         const roles = [...new Set(member.roles)].sort();
         const atIso = isoFromEpochMs(context.at);
         const id = newId();
@@ -491,6 +502,11 @@ export function createPgStaffStore(
     async listWebAuthnCredentials(staffId) {
       const result = await pool.query(LIST_WEBAUTHN, [staffId]);
       return result.rows.map(decodeWebAuthn);
+    },
+
+    async listAllWebAuthnCredentialIds() {
+      const result = await pool.query(LIST_ALL_WEBAUTHN_IDS);
+      return result.rows.map((row) => bytes(field(row, 'credential_id'), 'credential_id'));
     },
 
     async findWebAuthnCredential(credentialId) {
@@ -820,73 +836,4 @@ export async function inTransaction<T>(
   } finally {
     client.release();
   }
-}
-
-function decodeMember(row: Record<string, unknown>): StaffMember {
-  const rawRoles = field(row, 'roles');
-  if (!Array.isArray(rawRoles)) throw new Error('roles is not an array');
-  const roles: StaffRole[] = [];
-  for (const role of rawRoles) {
-    // 026's CHECK holds the set; an unknown role is a newer migration than this build,
-    // and granting nothing for it is the safe reading.
-    if (isStaffRole(role)) roles.push(role);
-  }
-  const disabled = field(row, 'disabled');
-  if (typeof disabled !== 'boolean') throw new Error('disabled is not a boolean');
-  const admittedBy = field(row, 'admitted_by');
-  return {
-    staffId: string(field(row, 'id'), 'id'),
-    email: string(field(row, 'email'), 'email'),
-    displayName: string(field(row, 'display_name'), 'display_name'),
-    roles,
-    disabled,
-    admittedAt: epochMs(field(row, 'admitted_at'), 'admitted_at'),
-    admittedBy: admittedBy === null ? null : string(admittedBy, 'admitted_by'),
-  };
-}
-
-const ALGORITHMS: readonly StoredTotpAlgorithm[] = ['sha1', 'sha256', 'sha512'];
-
-function decodeTotp(row: Record<string, unknown>): StoredTotpFactor {
-  const ciphertext = field(row, 'secret_ciphertext');
-  if (!(ciphertext instanceof Uint8Array)) throw new Error('secret_ciphertext is not bytes');
-  const algorithm = string(field(row, 'algorithm'), 'algorithm');
-  if (!(ALGORITHMS as readonly string[]).includes(algorithm)) {
-    throw new Error('algorithm holds a value outside the TOTP set');
-  }
-  const step = field(row, 'last_used_step');
-  return {
-    sealed: {
-      ciphertext: new Uint8Array(ciphertext),
-      keyId: string(field(row, 'secret_key_id'), 'secret_key_id'),
-    },
-    algorithm: algorithm as StoredTotpAlgorithm,
-    lastUsedStep: step === null ? null : seqFrom(step, 'last_used_step'),
-  };
-}
-
-const WEBAUTHN_ALGORITHMS: readonly StoredWebAuthnAlgorithm[] = [-7, -8, -257];
-
-function bytes(value: unknown, name: string): Uint8Array {
-  if (!(value instanceof Uint8Array)) throw new Error(`${name} is not bytes`);
-  return new Uint8Array(value);
-}
-
-function decodeWebAuthn(row: Record<string, unknown>): StoredWebAuthnCredential {
-  const algorithm = number(field(row, 'algorithm'), 'algorithm');
-  if (!(WEBAUTHN_ALGORITHMS as readonly number[]).includes(algorithm)) {
-    throw new Error('algorithm holds a value outside the WebAuthn set');
-  }
-  const lastUsedAt = field(row, 'last_used_at');
-  return {
-    credentialId: bytes(field(row, 'credential_id'), 'credential_id'),
-    staffId: string(field(row, 'staff_id'), 'staff_id'),
-    publicKeyCose: bytes(field(row, 'public_key_cose'), 'public_key_cose'),
-    algorithm: algorithm as StoredWebAuthnAlgorithm,
-    signCount: seqFrom(field(row, 'sign_count'), 'sign_count'),
-    backupEligible: boolean(field(row, 'backup_eligible'), 'backup_eligible'),
-    label: string(field(row, 'label'), 'label'),
-    enrolledAt: epochMs(field(row, 'enrolled_at'), 'enrolled_at'),
-    lastUsedAt: lastUsedAt === null ? null : epochMs(lastUsedAt, 'last_used_at'),
-  };
 }

@@ -31,8 +31,10 @@ registration condition in [DARK-CODE.md](../../DARK-CODE.md#staff-access).
 - **One physical key on two accounts passes the key check.** An authenticator makes a new
   credential id per registration, so comparing ids proves nothing about the device. Until
   registration excludes every staff credential, the rule rests on admission alone.
+  *Done 2026-12-25. The browser enforces the exclusion, so an altered client can ignore it:
+  admission stays the real guard.*
 - **Only the first member may be a bootstrap.** `createMember` without an actor records the
-  member as admitted by themselves. It must refuse once any member exists.
+  member as admitted by themselves. It must refuse once any member exists. *Done 2026-12-25.*
 - **The approval must count its own inputs.** `decideSoloRelease` is told how many releases
   happened and whether a second person exists. Both must be read under the approval's lock.
 - **Members re-admitted before migration 063** keep their original admission date. No database

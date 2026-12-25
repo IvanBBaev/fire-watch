@@ -146,7 +146,10 @@ export type BeginWebAuthnResult =
   | {
       readonly kind: 'challenge';
       readonly challenge: Uint8Array;
-      /** The member's credential ids: the assertion's allow-list, registration's exclude-list. */
+      /**
+       * The assertion's allow-list: the member's own ids. Registration's exclude-list: every
+       * staff member's, so a key already enrolled on another account is turned away.
+       */
       readonly credentialIds: readonly Uint8Array[];
     }
   | { readonly kind: 'refused'; readonly reason: 'not_allowed' | 'session_ended' };
@@ -194,6 +197,10 @@ export async function beginWebAuthn(
   } else if (!(await authorizeEnrollment(deps, session, at, enrollmentCode))) {
     return { kind: 'refused', reason: 'not_allowed' };
   }
+  const credentialIds =
+    purpose === 'webauthn.authenticate'
+      ? credentials.map((credential) => credential.credentialId)
+      : await deps.staff.listAllWebAuthnCredentialIds();
   const challenge = deps.ceremonies.challenge();
   const stored = await deps.sessions.putChallenge(
     session.id,
@@ -204,7 +211,7 @@ export async function beginWebAuthn(
   return {
     kind: 'challenge',
     challenge,
-    credentialIds: credentials.map((credential) => credential.credentialId),
+    credentialIds,
   };
 }
 

@@ -35,8 +35,9 @@ sign-in does not enable staff access. There is currently no switch that does so.
 Further conditions, found by review on 2026-12-24
 ([details](decisions/founder-2026-12-24/security.md#before-staff-access-is-switched-on)):
 
-- Registration sends every staff credential id as an exclusion.
-- `createMember` refuses a missing actor once a member exists, checked under a lock.
+- ~~Registration sends every staff credential id as an exclusion.~~ Done 2026-12-25.
+- ~~`createMember` refuses a missing actor once a member exists, checked under a lock.~~ Done
+  2026-12-25.
 - The approval reads the release counts and the eligible second person in its own locked
   transaction.
 - The routes receive `clientIpHeader`, so the audit holds the person's address, not the
@@ -177,6 +178,7 @@ turning one on takes a code change.
 | `server/src/adapters/db/pg-shadow-store.ts` | none | H8 | 2027-06-01 | H8 candidate writes stay separate from live dispatch. |
 | `server/src/adapters/db/pg-staff-session-store.ts` | none | I1 | 2027-03-01 | I1 staff access requires the dedicated host and registration conditions above. |
 | `server/src/adapters/db/pg-staff-store.ts` | none | I1 | 2027-03-01 | I1 staff access requires the dedicated host and registration conditions above. |
+| `server/src/adapters/db/staff-rows.ts` | none | I1 | 2027-03-01 | I1 staff access requires the dedicated host and registration conditions above. |
 | `server/src/adapters/firesat/firesat-client.ts` | none | R5-DATA-9 | 2027-03-01 | R5-DATA-9 reserves FireSat pending source validation. |
 | `server/src/adapters/firesat/firesat-format.ts` | none | R5-DATA-9 | 2027-03-01 | R5-DATA-9 reserves FireSat pending source validation. |
 | `server/src/adapters/firesat/firesat-poller.ts` | none | R5-DATA-9 | 2027-03-01 | R5-DATA-9 reserves FireSat pending source validation. |
