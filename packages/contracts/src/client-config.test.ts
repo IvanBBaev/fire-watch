@@ -9,7 +9,18 @@ import {
   isClientTransport,
   isImageryApiKey,
   isImageryTileUrlTemplate,
+  isLaunchTool,
+  LAUNCH_TOOLS,
 } from './client-config.js';
+
+describe('launch tools (R5-UX-6)', () => {
+  it('knows every tool hidden at launch and nothing else', () => {
+    expect(LAUNCH_TOOLS.every(isLaunchTool)).toBe(true);
+    expect(isLaunchTool('replay')).toBe(false);
+    expect(isLaunchTool('')).toBe(false);
+    expect(isLaunchTool(undefined)).toBe(false);
+  });
+});
 
 describe('client transport', () => {
   it('knows exactly the two tiers the document can name', () => {

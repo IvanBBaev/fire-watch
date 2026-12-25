@@ -13,7 +13,7 @@
  * server always emits them, and a `null` static URL means "there is no static copy", not
  * "unknown".
  *
- * The one optional member is `imagery` (ADR-001 A1.3 as amended by A2.3), and its absence
+ * The first optional member is `imagery` (ADR-001 A1.3 as amended by A2.3), and its absence
  * is the message: the block exists only while the imagery toggle is enabled, and it carries
  * the handles without which a client cannot request an Esri tile at all. It was added after
  * the first clients shipped, and it is additive in both directions — a client that predates
@@ -63,6 +63,26 @@ export interface ClientImageryBlock {
   readonly api_key: string;
 }
 
+/**
+ * Tools that are built but hidden at launch (R5-UX-6): each one answers none of the three
+ * questions a reader arrives with (where is it, how big and is it still seen, is there
+ * danger near me). The server lists the ones to show; a client shows no tool it is not told
+ * about, so an unreachable document leaves the launch list in force.
+ */
+export const LAUNCH_TOOLS = [
+  'measure',
+  'export',
+  'passes',
+  'lightning',
+  'land_cover',
+  'protected_sites',
+] as const;
+export type LaunchTool = (typeof LAUNCH_TOOLS)[number];
+
+export function isLaunchTool(value: unknown): value is LaunchTool {
+  return typeof value === 'string' && (LAUNCH_TOOLS as readonly string[]).includes(value);
+}
+
 export interface ClientConfigDocument {
   readonly transport: ClientTransport;
   /** Integer ms, within the bounds above. */
@@ -71,6 +91,8 @@ export interface ClientConfigDocument {
   readonly static_snapshot_url: string | null;
   /** A2.3: present only while imagery is enabled; absent means "no toggle". */
   readonly imagery?: ClientImageryBlock;
+  /** R5-UX-6: hidden tools to show; absent means none. */
+  readonly launch_tools?: readonly LaunchTool[];
 }
 
 /** The three placeholders a tile template must carry for a raster source to be addressable. */

@@ -58,7 +58,7 @@ describe('what is monitored', () => {
 });
 
 describe('what pings', () => {
-  it('excludes WAL until its archiver is deployed', () => {
+  it('excludes WAL archiving, whose lag is a metric and not a ping', () => {
     expect(HEARTBEAT_JOB_IDS).not.toContain('wal-archive');
     for (const job of BUDGETED_JOB_IDS) {
       if (job !== 'wal-archive') expect(HEARTBEAT_JOB_IDS).toContain(job);

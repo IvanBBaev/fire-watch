@@ -108,13 +108,16 @@ export {
   CLIENT_TRANSPORTS,
   IMAGERY_API_KEY_MAX_LENGTH,
   IMAGERY_TILE_PLACEHOLDERS,
+  LAUNCH_TOOLS,
   isClientImageryBlock,
   isClientTransport,
   isImageryApiKey,
   isImageryTileUrlTemplate,
+  isLaunchTool,
   type ClientConfigDocument,
   type ClientImageryBlock,
   type ClientTransport,
+  type LaunchTool,
 } from './client-config.js';
 
 export {
@@ -285,3 +288,56 @@ export {
 
 export { isWindGrid, type WindGrid } from './wind-grid.js';
 export { windRunMs, matchesWindStep } from './wind-time.js';
+
+// Wire documents and their versions (ADR-006).
+export {
+  EVENT_DETECTIONS_SCHEMA_VERSION,
+  EVENT_LIGHTNING_CONTEXT_SCHEMA_VERSION,
+  FIRE_OUTLINE_OVERLAY_SCHEMA_VERSION,
+  FWI_FORECAST_SCHEMA_VERSION,
+  HISTORY_SCHEMA_VERSION,
+  LIGHTNING_OVERLAY_SCHEMA_VERSION,
+  METEOALARM_OVERLAY_SCHEMA_VERSION,
+  PASSES_SCHEMA_VERSION,
+  SNAPSHOT_SCHEMA_VERSION,
+  SWATHS_SCHEMA_VERSION,
+  WIND_OVERLAY_SCHEMA_VERSION,
+  type WireSchemaVersions,
+} from './wire-versions.js';
+
+export {
+  HISTORY_RANGES,
+  type ElementsState,
+  type EventLightningContextDocument,
+  type EventLightningContextStatus,
+  type FireOutlineFeature,
+  type FireOutlineOverlayDocument,
+  type FireOutlineProperties,
+  type HistoryColumns,
+  type HistoryDocument,
+  type HistoryRange,
+  type LightningFlashWire,
+  type LightningOverlayDocument,
+  type MeteoalarmCountryState,
+  type MeteoalarmOverlayDocument,
+  type MeteoalarmWarning,
+  type PassDaylight,
+  type PassInstrument,
+  type PassPlatformId,
+  type PassWire,
+  type PassesCloudWire,
+  type PassesDocument,
+  type PlatformPassesWire,
+  type SwathFeature,
+  type SwathFeatureProperties,
+  type SwathGeometry,
+  type SwathKind,
+  type SwathPart,
+  type SwathPlatformWire,
+  type SwathsDocument,
+  type WarningKind,
+  type WarningLevel,
+  type WindOverlayDocument,
+  type WireAttribution,
+  type WirePosition,
+} from './wire-documents.js';

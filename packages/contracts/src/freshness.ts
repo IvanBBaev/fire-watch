@@ -115,8 +115,9 @@ export type BudgetedJobId = (typeof BUDGETED_JOB_IDS)[number];
 export const SNAPSHOT_PUSH_WARN_SECONDS = 5 * 60;
 
 /**
- * Every job that pings a dead-man's switch after success (§3, leg 2). WAL retains its
- * freshness budget but has no producer until R5-SRE-11. Two other jobs ping:
+ * Every job that pings a dead-man's switch after success (§3, leg 2). WAL archiving has a
+ * budget but does not ping: its CLI writes the lag as a metric, and Grafana alerts on it
+ * (`infra/metrics/rules/wal.yaml`). Two jobs without a budget also ping:
  *
  * - `ingest-cycle` is the WP1 scheduled job. It has no row of its own because the sources
  *   it polls each have one — a cycle that runs and fails is already visible there — but it
