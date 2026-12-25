@@ -276,6 +276,7 @@ describe.skipIf(!dockerAvailable())('staff TOTP sign-in, removal and off-boardin
 
   it('re-admits an off-boarded member with fresh roles and no old factor', async () => {
     const admin = await fixture.newMember(['admin']);
+    const adminBefore = await staff.findMember(admin);
     const id = await fixture.newMember(['editor']);
     await enrollTotp(id, 7);
     expect(await staff.readmitMember(id, ['moderator'], { actorId: admin, at: AT })).toEqual({
@@ -303,7 +304,9 @@ describe.skipIf(!dockerAvailable())('staff TOTP sign-in, removal and off-boardin
       admittedAt: AT + 1,
       admittedBy: admin,
     });
-    expect(await staff.findMember(admin)).toMatchObject({ admittedAt: AT, admittedBy: admin });
+    // Only the member's own admission moves.
+    expect(adminBefore).toMatchObject({ admittedAt: AT });
+    expect(await staff.findMember(admin)).toEqual(adminBefore);
     expect(await staff.countSecondFactors(id)).toBe(0);
     expect(await staff.findTotpFactor(id)).toBeNull();
     // The old recovery code is gone too.
