@@ -24,11 +24,13 @@ import {
   applyProtectedSitesFromLink,
   loadProtectedSites,
   protectedSites,
+  protectedSitesChosen,
   protectedSitesDraw,
   protectedSitesGeo,
   protectedSitesState,
   resetProtectedSitesForTest,
   setProtectedSitesChosen,
+  setProtectedSitesEnabled,
 } from './protected-sites.js';
 
 /** One SCI covering lon 24.0–24.5 × lat 42.0–42.5. */
@@ -226,5 +228,62 @@ describe('ProtectedSitesOption', () => {
     applyProtectedSitesFromLink(false);
     expect(protectedSitesDraw.value).toBeNull();
     expect(stored.has(PROTECTED_SITES_STORAGE_KEY)).toBe(false);
+  });
+});
+
+describe('setProtectedSitesEnabled(false)', () => {
+  const fetchSpy = () => {
+    const spy = vi.fn(okFetch(BODY));
+    vi.stubGlobal('fetch', spy);
+    return spy;
+  };
+
+  it('clears the chosen layer without changing the stored choice', () => {
+    stored.set(PROTECTED_SITES_STORAGE_KEY, 'on');
+    protectedSitesChosen.value = true;
+    setProtectedSitesEnabled(false);
+    expect(protectedSitesChosen.value).toBe(false);
+    expect(protectedSitesDraw.value).toBeNull();
+    expect(stored.get(PROTECTED_SITES_STORAGE_KEY)).toBe('on');
+  });
+
+  it('ignores a link choice and never fetches', () => {
+    const spy = fetchSpy();
+    setProtectedSitesEnabled(false);
+    applyProtectedSitesFromLink(true);
+    expect(protectedSitesChosen.value).toBe(false);
+    expect(protectedSitesState.value).toBe('idle');
+    expect(spy).not.toHaveBeenCalled();
+    expect(stored.has(PROTECTED_SITES_STORAGE_KEY)).toBe(false);
+  });
+
+  it('persists a synced choice but keeps it off screen and unfetched', () => {
+    const spy = fetchSpy();
+    setProtectedSitesEnabled(false);
+    setProtectedSitesChosen(true);
+    expect(stored.get(PROTECTED_SITES_STORAGE_KEY)).toBe('on');
+    expect(protectedSitesChosen.value).toBe(false);
+    expect(protectedSitesState.value).toBe('idle');
+    expect(protectedSitesDraw.value).toBeNull();
+    setProtectedSitesChosen(false);
+    expect(stored.get(PROTECTED_SITES_STORAGE_KEY)).toBe('off');
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('turns a lazy load into a no-op', async () => {
+    const spy = fetchSpy();
+    setProtectedSitesEnabled(false);
+    await loadProtectedSites(spy);
+    expect(spy).not.toHaveBeenCalled();
+    expect(protectedSitesState.value).toBe('idle');
+  });
+
+  it('is undone by the test reset', async () => {
+    setProtectedSitesEnabled(false);
+    resetProtectedSitesForTest();
+    applyProtectedSitesFromLink(true);
+    expect(protectedSitesState.value).toBe('loading');
+    await loadProtectedSites();
+    expect(protectedSitesDraw.value?.features).toHaveLength(1);
   });
 });

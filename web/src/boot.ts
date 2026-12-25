@@ -42,6 +42,7 @@ import { deferredAuthClient, holdSignInToken, setAuthClient } from './ui/auth.js
 import { setImageryHandles } from './ui/imagery.js';
 import { hideOverlays } from './ui/layers.js';
 import { newSignalSound, startNewSignals } from './ui/new-signals.js';
+import { setProtectedSitesEnabled } from './ui/protected-sites.js';
 import { readStorage } from './ui/storage.js';
 import { initTheme } from './ui/theme.js';
 
@@ -96,6 +97,7 @@ async function boot(): Promise<void> {
     ...(showsTool(config, 'passes') ? [] : (['swaths'] as const)),
     ...(showsTool(config, 'lightning') ? [] : (['lightning'] as const)),
   ]);
+  setProtectedSitesEnabled(showsTool(config, 'protected_sites'));
   const store = createFireEventStore({ serverNow: serverTime.serverNow });
   const polling = createPollingFeed({
     config,

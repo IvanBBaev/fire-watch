@@ -52,9 +52,12 @@ export interface ProtectedSitesGeo {
 export const protectedSitesGeo = signal<ProtectedSitesGeo | null>(null);
 
 let load: Promise<void> | null = null;
+/** False when the deployment hides the tool (`setProtectedSitesEnabled`, `boot.ts`). */
+let enabled = true;
 
 /** Idempotent while a load is in flight or done; a failed load may be retried. */
 export function loadProtectedSites(fetchImpl: typeof fetch = fetch): Promise<void> {
+  if (!enabled) return Promise.resolve();
   if (load !== null) return load;
   protectedSitesState.value = 'loading';
   load = readGeodata(natura2000Url, fetchImpl, import('../core/geo/protected-sites.js'))
@@ -74,8 +77,17 @@ export function loadProtectedSites(fetchImpl: typeof fetch = fetch): Promise<voi
 
 export const protectedSitesChosen = signal(readStorage(PROTECTED_SITES_STORAGE_KEY) === 'on');
 
+/**
+ * Boot-time switch from `showsTool(config, 'protected_sites')` (`boot.ts`). Disabled: the
+ * layer stays off screen and is never fetched, while the stored choice is left as it is.
+ */
+export function setProtectedSitesEnabled(on: boolean): void {
+  enabled = on;
+  if (!on) protectedSitesChosen.value = false;
+}
+
 export function setProtectedSitesChosen(on: boolean): void {
-  protectedSitesChosen.value = on;
+  if (enabled) protectedSitesChosen.value = on;
   writeStorage(PROTECTED_SITES_STORAGE_KEY, on ? 'on' : 'off');
   if (on) void loadProtectedSites();
 }
@@ -83,8 +95,10 @@ export function setProtectedSitesChosen(on: boolean): void {
 /**
  * Apply the choice a link states (`ov=…,natura`, `url-state.ts`). Never writes storage:
  * someone else's link must not overwrite the reader's own `fw:protected-sites`.
+ * Ignored while the tool is hidden.
  */
 export function applyProtectedSitesFromLink(on: boolean): void {
+  if (!enabled) return;
   if (protectedSitesChosen.peek() !== on) protectedSitesChosen.value = on;
   if (on) void loadProtectedSites();
 }
@@ -104,6 +118,7 @@ export function protectedSitesCredit(): Pick<Credit, 'text' | 'href'> | null {
 
 export function resetProtectedSitesForTest(): void {
   load = null;
+  enabled = true;
   protectedSitesState.value = 'idle';
   protectedSites.value = EMPTY;
   protectedSitesGeo.value = null;
