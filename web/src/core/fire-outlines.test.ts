@@ -57,6 +57,18 @@ describe('parseFireOutlineOverlay', () => {
     expect(parseFireOutlineOverlay(variant((b) => (b['attribution'] = null)))).toBeNull();
   });
 
+  it.each(['2026-02-29T12:00:00Z', '2026-08-09Z', '2026-08-09T12:00:00+02:00'])(
+    'rejects invalid or non-UTC outline timestamps (%s)',
+    (timestamp) => {
+      expect(parseFireOutlineOverlay(variant((b) => (b['computed_at'] = timestamp)))).toBeNull();
+      expect(
+        parseFireOutlineOverlay(
+          variant((b) => (firstProperties(b)['last_detection_at'] = timestamp)),
+        ),
+      ).toBeNull();
+    },
+  );
+
   it('refuses a band that does not hold its own area', () => {
     expect(
       parseFireOutlineOverlay(variant((b) => (firstProperties(b)['area_high_ha'] = 1))),

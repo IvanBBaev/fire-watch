@@ -27,6 +27,8 @@ import {
   type WirePosition,
 } from '@fire-watch/contracts';
 
+import { isInstant } from './time/wire-instant.js';
+
 export type { FireOutlineFeature, FireOutlineProperties };
 export type OutlinePosition = WirePosition;
 export type FireOutlineOverlayBody = FireOutlineOverlayDocument;
@@ -37,8 +39,8 @@ export const FIRE_OUTLINE_COLOR = '#a855f7';
 export const FIRE_OUTLINE_FILL_OPACITY = 0.12;
 
 /** A UTC instant (the route always writes `…Z`). */
-function isInstant(value: unknown): value is string {
-  return typeof value === 'string' && value.endsWith('Z') && Number.isFinite(Date.parse(value));
+function isUtcInstant(value: unknown): value is string {
+  return isInstant(value) && value.endsWith('Z');
 }
 
 function isNonNegative(value: unknown): value is number {
@@ -104,7 +106,7 @@ function isProperties(value: unknown, id: unknown): boolean {
     typeof footprints === 'number' &&
     Number.isInteger(footprints) &&
     footprints > 0 &&
-    isInstant(p['last_detection_at'])
+    isUtcInstant(p['last_detection_at'])
   );
 }
 
@@ -140,7 +142,7 @@ export function parseFireOutlineOverlay(value: unknown): FireOutlineOverlayBody 
     body['kind'] !== 'estimated_outline'
   )
     return null;
-  if (typeof body['params_version'] !== 'string' || !isInstant(body['computed_at'])) return null;
+  if (typeof body['params_version'] !== 'string' || !isUtcInstant(body['computed_at'])) return null;
   if (typeof body['truncated'] !== 'boolean') return null;
   const features = body['features'];
   const attribution = body['attribution'];
