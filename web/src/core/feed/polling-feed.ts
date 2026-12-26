@@ -96,6 +96,7 @@ import { FRESHNESS_STATES, FRESHNESS_STATUSES } from '@fire-watch/contracts';
 
 import type { ClientConfig } from '../config.js';
 import type { Clock, Rng, ServerNow } from '../ports.js';
+import { parseInstant } from '../time/wire-instant.js';
 import type {
   DataFeedPort,
   FeedMessage,
@@ -194,6 +195,14 @@ function isStringOrNull(value: unknown): value is string | null {
   return value === null || typeof value === 'string';
 }
 
+function isInstant(value: unknown): value is string {
+  return typeof value === 'string' && parseInstant(value) !== null;
+}
+
+function isInstantOrNull(value: unknown): value is string | null {
+  return value === null || isInstant(value);
+}
+
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
@@ -218,12 +227,12 @@ function parseFreshnessRowBody(value: unknown): FreshnessRow | null {
   const pages = value['pages'];
   const mutedUntil = value['mutedUntil'];
   const muteReason = value['muteReason'];
-  if (!isStringOrNull(lastSuccessAt) || !isStringOrNull(lastDataAt)) return null;
+  if (!isInstantOrNull(lastSuccessAt) || !isInstantOrNull(lastDataAt)) return null;
   if (ageSeconds !== null && !isFiniteNumber(ageSeconds)) return null;
   if (!isFiniteNumber(warnSeconds) || !isFiniteNumber(criticalSeconds)) return null;
   if (!isFiniteNumber(consecutiveFailures)) return null;
   if (typeof pages !== 'boolean') return null;
-  if (!isStringOrNull(mutedUntil) || !isStringOrNull(muteReason)) return null;
+  if (!isInstantOrNull(mutedUntil) || !isStringOrNull(muteReason)) return null;
   return {
     row: row as FreshnessRowId,
     lastSuccessAt,
@@ -249,7 +258,7 @@ export function parseFreshnessReport(input: unknown): FreshnessReport | null {
   const status = input['status'];
   const budgetVersion = input['budgetVersion'];
   const rows = input['rows'];
-  if (typeof generatedAt !== 'string' || typeof budgetVersion !== 'string') return null;
+  if (!isInstant(generatedAt) || typeof budgetVersion !== 'string') return null;
   if (typeof status !== 'string' || !(FRESHNESS_STATUSES as readonly string[]).includes(status)) {
     return null;
   }

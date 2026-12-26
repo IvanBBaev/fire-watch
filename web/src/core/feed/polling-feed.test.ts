@@ -1183,11 +1183,11 @@ describe('parseFreshnessReport', () => {
     ['missing generatedAt', { status: 'ok', budgetVersion: 'v', rows: [] }],
     [
       'a status outside the vocabulary',
-      { generatedAt: 't', status: 'down', budgetVersion: 'v', rows: [] },
+      { generatedAt: '2026-12-20T12:00:00Z', status: 'down', budgetVersion: 'v', rows: [] },
     ],
     [
       'rows that are not an array',
-      { generatedAt: 't', status: 'ok', budgetVersion: 'v', rows: {} },
+      { generatedAt: '2026-12-20T12:00:00Z', status: 'ok', budgetVersion: 'v', rows: {} },
     ],
   ])('returns null for %s', (_label, body) => {
     expect(parseFreshnessReport(body)).toBeNull();
