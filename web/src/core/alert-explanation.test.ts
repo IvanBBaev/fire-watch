@@ -51,6 +51,15 @@ describe('private alert checker', () => {
       }),
     );
   });
+  it.each(['2026-09-10', '2026-09-10T14:00:00', '2026-02-29T14:00:00Z'])(
+    'rejects an ambiguous or impossible decision time %s',
+    async (decidedAt) => {
+      const body = { ...decision, code: 'sent_first_alert', decidedAt };
+      await expect(
+        readExplanation(zone, event, signal, () => Promise.resolve(Response.json(body))),
+      ).rejects.toThrow('Invalid decision');
+    },
+  );
   it('only treats an explicit empty record as no decision', async () => {
     expect(
       await readExplanation(zone, event, signal, () => Promise.resolve(Response.json(missing))),

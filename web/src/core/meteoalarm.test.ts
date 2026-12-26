@@ -70,8 +70,25 @@ describe('parseMeteoalarmDocument', () => {
     expect(parseMeteoalarmDocument(rest)?.attribution).toEqual([]);
   });
 
+  it('accepts explicit offsets and nullable warning times', () => {
+    const expires = '2028-02-29T23:00:00+02:00';
+    const body = withWarning({ onset: null, sent: null, expires });
+    expect(parseMeteoalarmDocument(body)?.warnings[0]?.expires).toBe(expires);
+  });
+
   it.each([
     ['another schema', { ...FIXTURE, schema_version: 2 }],
+    ['a local generation time', { ...FIXTURE, generated_at: '2026-08-14T12:00:00' }],
+    [
+      'an impossible check date',
+      {
+        ...FIXTURE,
+        countries: [{ country: 'BG', checked_at: '2026-02-29T12:00:00Z', ok: true }],
+      },
+    ],
+    ['a local warning onset', withWarning({ onset: '2026-08-14T06:00:00' })],
+    ['an impossible expiry', withWarning({ expires: '2026-08-14T24:00:00Z' })],
+    ['an impossible sent date', withWarning({ sent: '2026-04-31T12:00:00Z' })],
     ['no generated_at', { ...FIXTURE, generated_at: 'yesterday' }],
     ['an unknown country', withWarning({ country: 'TR' })],
     ['an unknown kind', withWarning({ kind: 'flood' })],

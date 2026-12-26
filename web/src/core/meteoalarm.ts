@@ -18,6 +18,7 @@ import {
   type WarningLevel,
   type WireAttribution,
 } from '@fire-watch/contracts';
+import { isInstant } from './time/wire-instant.js';
 
 export type { WarningKind, WarningLevel };
 
@@ -41,11 +42,6 @@ type Rec = Record<string, unknown>;
 
 const isRecord = (value: unknown): value is Rec =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const isInstant = (value: unknown): value is string =>
-  typeof value === 'string' &&
-  /^\d{4}-\d{2}-\d{2}T/u.test(value) &&
-  Number.isFinite(Date.parse(value));
 
 const isNullableInstant = (value: unknown): value is string | null =>
   value === null || isInstant(value);

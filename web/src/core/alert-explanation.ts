@@ -4,6 +4,7 @@ import {
   ZONE_CHOICES_PATH,
   type ExplanationCode,
 } from '@fire-watch/contracts';
+import { isInstant } from './time/wire-instant.js';
 
 export class ZoneSessionExpired extends Error {}
 
@@ -77,8 +78,7 @@ export async function readExplanation(
   const known = EXPLANATION_CODES.find((item) => item === code);
   if (
     !known ||
-    typeof decidedAt !== 'string' ||
-    !Number.isFinite(Date.parse(decidedAt)) ||
+    !isInstant(decidedAt) ||
     typeof ruleVersion !== 'string' ||
     !/^[a-z0-9_]+_v[0-9]+$/u.test(ruleVersion) ||
     (pass !== 'evaluation' && pass !== 'zone_creation')
