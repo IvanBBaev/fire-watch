@@ -75,6 +75,43 @@ describe('parseFireOutlineOverlay', () => {
     ).toBeNull();
   });
 
+  it.each([
+    ['null position', null],
+    ['object position', {}],
+    ['numeric string', ['26', 42]],
+    ['null latitude', [26, null]],
+    ['boolean longitude', [true, 42]],
+  ])('refuses malformed coordinates (%s) without throwing', (_, point) => {
+    const body = variant((b) => {
+      const features = b['features'] as { geometry: { coordinates: unknown } }[];
+      features[0]!.geometry.coordinates = [[[[26, 42], point, [27, 43], [26, 42]]]];
+    });
+    expect(parseFireOutlineOverlay(body)).toBeNull();
+  });
+
+  it('refuses an open interior ring even when the exterior is closed', () => {
+    const body = variant((b) => {
+      const features = b['features'] as { geometry: { coordinates: unknown } }[];
+      features[0]!.geometry.coordinates = [
+        [
+          [
+            [26, 42],
+            [27, 42],
+            [26, 43],
+            [26, 42],
+          ],
+          [
+            [26.1, 42.1],
+            [26.2, 42.1],
+            [26.1, 42.2],
+            [26.1, 42.3],
+          ],
+        ],
+      ];
+    });
+    expect(parseFireOutlineOverlay(body)).toBeNull();
+  });
+
   it('refuses a malformed ring', () => {
     const badRing = variant((b) => {
       const features = b['features'] as { geometry: { coordinates: unknown } }[];

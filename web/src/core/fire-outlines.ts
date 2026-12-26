@@ -45,17 +45,31 @@ function isNonNegative(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0;
 }
 
-/** `[lon, lat]` on the Earth (a non-number fails every comparison). */
-function isPosition(value: unknown): boolean {
-  const [lon, lat] = value as number[];
+/** A numeric longitude and latitude on the Earth. */
+function isPosition(value: unknown): value is [number, number] {
+  if (!Array.isArray(value) || value.length !== 2) return false;
+  const lon: unknown = value[0];
+  const lat: unknown = value[1];
   return (
-    Array.isArray(value) && value.length === 2 && Math.abs(lon!) <= 180 && Math.abs(lat!) <= 90
+    typeof lon === 'number' &&
+    Math.abs(lon) <= 180 &&
+    typeof lat === 'number' &&
+    Math.abs(lat) <= 90
   );
 }
 
 /** A closed ring of at least four positions. */
 function isRing(value: unknown): boolean {
-  return Array.isArray(value) && value.length >= 4 && value.every(isPosition);
+  if (!Array.isArray(value) || value.length < 4) return false;
+  const first: unknown = value[0];
+  const last: unknown = value[value.length - 1];
+  return (
+    isPosition(first) &&
+    isPosition(last) &&
+    first[0] === last[0] &&
+    first[1] === last[1] &&
+    value.every(isPosition)
+  );
 }
 
 function isMultiPolygon(value: unknown): boolean {
