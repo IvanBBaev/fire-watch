@@ -23,6 +23,7 @@ import {
 import { POLLING_AREA } from './geo/coverage.js';
 import { isInvalid, parsePassCloudPct, parsePassesCloud } from './pass-cloud.js';
 import { passesCloudShown, PASS_PLATFORM_LABELS, type PassPlatformId } from './pass-metadata.js';
+import { isInstant } from './time/wire-instant.js';
 
 export type { PassDaylight };
 export type PassEntry = PassWire;
@@ -71,11 +72,6 @@ type Rec = Record<string, unknown>;
 
 const isRecord = (value: unknown): value is Rec =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const isInstant = (value: unknown): value is string =>
-  typeof value === 'string' &&
-  /^\d{4}-\d{2}-\d{2}T/u.test(value) &&
-  Number.isFinite(Date.parse(value));
 
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);

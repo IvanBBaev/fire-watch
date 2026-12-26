@@ -10,3 +10,7 @@ export function parseInstant(raw: string): number | null {
   const day = raw.slice(0, 10);
   return new Date(day).toISOString().startsWith(day) ? ms : null;
 }
+
+export function isInstant(value: unknown): value is string {
+  return typeof value === 'string' && parseInstant(value) !== null;
+}

@@ -244,3 +244,43 @@ describe('passesWindowEnded', () => {
     expect(passesWindowEnded(doc, end)).toBe(true);
   });
 });
+
+describe('forecast timestamps', () => {
+  const doc = {
+    schema_version: 1,
+    cell: '42.25_25.25',
+    point: { lat: 42.25, lon: 25.25 },
+    computed_for: '2028-02-29T02:00:00+02:00',
+    window: { from: '2028-02-29T00:00:00Z', to: '2028-03-01T00:00:00Z' },
+    predicted: true,
+    elements_provider: 'celestrak',
+    platforms: [platform([pass('2028-02-29T12:00:00Z')])],
+    cloud: {
+      kind: 'forecast',
+      provider: 'ecmwf-open-data',
+      model: 'ifs',
+      param: 'tcc',
+      at: 'culmination',
+      method: 'linear_in_time',
+      runs: ['2028-02-29T00:00:00Z'],
+      available_at: '2028-02-29T01:00:00Z',
+      cloud_cover_version: 'sample',
+    },
+  };
+
+  it('accepts leap days and explicit offsets', () => {
+    expect(parsePassesDocument(doc)).not.toBeNull();
+  });
+
+  it.each([
+    ['local pass time', { platforms: [platform([pass('2028-02-29T12:00:00')])] }],
+    [
+      'rolled-over epoch',
+      { platforms: [{ ...platform([]), elements_epoch: '2027-02-29T00:00:00Z' }] },
+    ],
+    ['local model run', { cloud: { ...doc.cloud, runs: ['2028-02-29T00:00:00'] } }],
+    ['invalid publication date', { cloud: { ...doc.cloud, available_at: '2028-02-30T01:00:00Z' } }],
+  ])('rejects %s', (_, patch) => {
+    expect(parsePassesDocument({ ...doc, ...patch })).toBeNull();
+  });
+});

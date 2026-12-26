@@ -30,7 +30,7 @@ import {
 } from '@fire-watch/contracts';
 
 import { PASS_PLATFORM_LABELS, type PassPlatformId } from './pass-metadata.js';
-import { parseInstant } from './time/wire-instant.js';
+import { isInstant } from './time/wire-instant.js';
 
 /**
  * "Where they will look": a blue outline, no fill — nothing has been seen there yet. Here,
@@ -62,9 +62,6 @@ type Rec = Readonly<Record<string, unknown>>;
 
 const isRecord = (value: unknown): value is Rec =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const isInstant = (value: unknown): value is string =>
-  typeof value === 'string' && parseInstant(value) !== null;
 
 const isPosition = (value: unknown): value is Position =>
   Array.isArray(value) &&

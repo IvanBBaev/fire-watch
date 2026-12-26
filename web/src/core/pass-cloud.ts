@@ -14,6 +14,7 @@
  */
 
 import type { PassesCloud } from './pass-metadata.js';
+import { isInstant } from './time/wire-instant.js';
 
 export type PassCloudLevel = 'clear' | 'partly' | 'cloudy';
 
@@ -40,11 +41,6 @@ export type Invalid = typeof INVALID;
 export function isInvalid<T>(value: T | Invalid): value is Invalid {
   return value === INVALID;
 }
-
-const isInstant = (value: unknown): value is string =>
-  typeof value === 'string' &&
-  /^\d{4}-\d{2}-\d{2}T/u.test(value) &&
-  Number.isFinite(Date.parse(value));
 
 /**
  * A pass's `cloud_forecast_pct`: absent or `null` → `null` (no forecast); a whole percent
