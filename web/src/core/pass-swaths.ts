@@ -30,6 +30,7 @@ import {
 } from '@fire-watch/contracts';
 
 import { PASS_PLATFORM_LABELS, type PassPlatformId } from './pass-metadata.js';
+import { parseInstant } from './time/wire-instant.js';
 
 /**
  * "Where they will look": a blue outline, no fill — nothing has been seen there yet. Here,
@@ -63,9 +64,7 @@ const isRecord = (value: unknown): value is Rec =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const isInstant = (value: unknown): value is string =>
-  typeof value === 'string' &&
-  /^\d{4}-\d{2}-\d{2}T/u.test(value) &&
-  Number.isFinite(Date.parse(value));
+  typeof value === 'string' && parseInstant(value) !== null;
 
 const isPosition = (value: unknown): value is Position =>
   Array.isArray(value) &&
@@ -151,6 +150,12 @@ export function parsePassSwaths(value: unknown): PassSwathsDoc | null {
   const { computed_for, window } = value;
   if (!isInstant(computed_for)) return null;
   if (!isRecord(window) || !isInstant(window['from']) || !isInstant(window['to'])) return null;
+  const computedMs = Date.parse(computed_for);
+  const fromMs = Date.parse(window['from']);
+  const toMs = Date.parse(window['to']);
+  if (!(fromMs <= computedMs && computedMs < toMs)) {
+    return null;
+  }
   const platforms = parseAll(value['platforms'], parsePlatform);
   const features = parseAll(value['features'], parseFeature);
   if (platforms === null || features === null) return null;

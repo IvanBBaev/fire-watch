@@ -143,3 +143,50 @@ describe('the swath colours', () => {
     expect(PASS_NEXT_COLOR).not.toBe(PASS_RECENT_COLOR);
   });
 });
+
+const makeDoc = (computed_for: string, from: string, to: string) => ({
+  type: 'FeatureCollection',
+  schema_version: 1,
+  predicted: true,
+  elements_provider: 'celestrak',
+  platforms: [],
+  features: [],
+  computed_for,
+  window: { from, to },
+});
+
+describe('parsePassSwaths computed_for window', () => {
+  it('accepts a leap-day window start given with an equivalent offset', () => {
+    const doc = makeDoc(
+      '2028-02-29T02:00:00+02:00',
+      '2028-02-29T00:00:00Z',
+      '2028-03-01T00:00:00Z',
+    );
+    expect(parsePassSwaths(doc)).not.toBeNull();
+  });
+
+  it('rejects computed_for equal to the excluded window end', () => {
+    const doc = makeDoc('2028-03-01T00:00:00Z', '2028-02-29T00:00:00Z', '2028-03-01T00:00:00Z');
+    expect(parsePassSwaths(doc)).toBeNull();
+  });
+
+  it('rejects computed_for earlier than the window start', () => {
+    const doc = makeDoc('2028-02-28T23:59:59Z', '2028-02-29T00:00:00Z', '2028-03-01T00:00:00Z');
+    expect(parsePassSwaths(doc)).toBeNull();
+  });
+
+  it('rejects a reversed window interval', () => {
+    const doc = makeDoc('2028-02-29T12:00:00Z', '2028-03-01T00:00:00Z', '2028-02-29T00:00:00Z');
+    expect(parsePassSwaths(doc)).toBeNull();
+  });
+
+  it('rejects a zoneless computed_for', () => {
+    const doc = makeDoc('2028-02-29T12:00:00', '2028-02-29T00:00:00Z', '2028-03-01T00:00:00Z');
+    expect(parsePassSwaths(doc)).toBeNull();
+  });
+
+  it('rejects an impossible calendar day in the window start', () => {
+    const doc = makeDoc('2027-03-01T12:00:00Z', '2027-02-29T00:00:00Z', '2027-03-02T00:00:00Z');
+    expect(parsePassSwaths(doc)).toBeNull();
+  });
+});
