@@ -51,10 +51,35 @@ describe('parseLightningOverlay', () => {
     expect(parseLightningOverlay(body({ flashes: [] }))).not.toBeNull();
   });
 
+  it('accepts a valid leap-day window', () => {
+    expect(
+      parseLightningOverlay(
+        body({
+          covered_from: '2028-02-29T06:30:00Z',
+          covered_through: '2028-02-29T12:30:00Z',
+          available_at: '2028-02-29T12:35:00Z',
+          flashes: [],
+        }),
+      ),
+    ).not.toBeNull();
+  });
+
   it.each([
     ['a non-object', null],
     ['another schema', body({ schema_version: 2 })],
     ['another source', body({ source: 'blitzortung' })],
+    ['an impossible covered_from leap day', body({ covered_from: '2025-02-29T06:30:00Z' })],
+    [
+      'an impossible covered_through calendar date',
+      body({ covered_through: '2026-09-31T12:30:00Z' }),
+    ],
+    ['an available_at hour of 24', body({ available_at: '2026-09-30T24:00:00Z' })],
+    [
+      'a flash with an impossible calendar date',
+      body({ flashes: [{ t: '2026-09-31T09:00:00Z', lat: 42, lon: 24 }] }),
+    ],
+    ['an instant with a numeric offset', body({ covered_from: '2026-09-30T06:30:00+00:00' })],
+    ['an instant with a four-digit fraction', body({ covered_from: '2026-09-30T06:30:00.0000Z' })],
     ['an unreadable covered_through', body({ covered_through: 'yesterday' })],
     ['a window running backwards', body({ covered_from: '2026-09-30T13:00:00Z' })],
     ['a fractional product count', body({ products: 1.5 })],

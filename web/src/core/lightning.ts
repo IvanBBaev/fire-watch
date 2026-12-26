@@ -32,6 +32,8 @@ import {
   type WireAttribution,
 } from '@fire-watch/contracts';
 
+import { parseInstant } from './time/wire-instant.js';
+
 export type LightningFlash = LightningFlashWire;
 export type LightningOverlayBody = LightningOverlayDocument;
 
@@ -71,7 +73,7 @@ export function lightningAgeClass(ageMs: number): LightningAgeClass | null {
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?Z$/u;
 
 function isInstant(value: unknown): value is string {
-  return typeof value === 'string' && ISO_INSTANT.test(value) && Number.isFinite(Date.parse(value));
+  return typeof value === 'string' && ISO_INSTANT.test(value) && parseInstant(value) !== null;
 }
 
 function isFiniteNumber(value: unknown): value is number {
