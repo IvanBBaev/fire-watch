@@ -11,6 +11,8 @@
  * ISO 8601 UTC ({@link isoUtc}); the caller decides what "now" is.
  */
 
+import { parseInstant } from '../time/wire-instant.js';
+
 /** A cell value. Numbers stay numbers; `null` is an empty cell, never a zero. */
 export type ExportValue = string | number | boolean | null;
 
@@ -58,6 +60,6 @@ export function isoUtc(epochMs: number): string {
 
 /** An ISO timestamp in any offset → {@link isoUtc}; `null` when it does not parse. */
 export function normaliseIso(value: string): string | null {
-  const ms = Date.parse(value);
-  return Number.isFinite(ms) ? isoUtc(ms) : null;
+  const ms = parseInstant(value);
+  return ms === null ? null : isoUtc(ms);
 }

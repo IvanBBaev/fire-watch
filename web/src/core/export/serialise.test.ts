@@ -52,6 +52,13 @@ describe('isoUtc', () => {
     expect(isoUtc(Date.UTC(2026, 7, 9, 1, 2, 3, 456))).toBe('2026-08-09T01:02:03Z');
   });
 
+  it.each(['2026-02-29T12:00:00Z', '2026-08-09T12:00:00', '2026-08-09', '2026-08-09T24:00:00Z'])(
+    'does not invent a UTC instant for %s',
+    (value) => {
+      expect(normaliseIso(value)).toBeNull();
+    },
+  );
+
   it('normalises any offset to UTC and rejects garbage', () => {
     expect(normaliseIso('2026-08-09T04:02:03+03:00')).toBe('2026-08-09T01:02:03Z');
     expect(normaliseIso('not a date')).toBeNull();

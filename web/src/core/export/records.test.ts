@@ -110,6 +110,16 @@ describe('eventsDocument', () => {
     }
   });
 
+  it('preserves unparseable event timestamps without shifting them to another day', () => {
+    const firstObservedAt = '2026-02-29T12:00:00Z';
+    const lastObservedAt = '2026-03-01T10:00:00';
+    const event = { ...EVENT, firstObservedAt, lastObservedAt };
+    const record = eventsDocument([event], context('en')).records[0];
+    const values = new Map(record?.properties);
+    expect(values.get('first_observed_utc')).toBe(firstObservedAt);
+    expect(values.get('last_observed_utc')).toBe(lastObservedAt);
+  });
+
   it('writes times as ISO UTC and the generation time without milliseconds', () => {
     const document = eventsDocument([EVENT], context('en'));
     const values = new Map(document.records[0]?.properties);
