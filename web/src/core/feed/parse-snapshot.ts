@@ -75,6 +75,15 @@ function requireNumber(obj: WireRecord, key: string, path: string): number {
   return value;
 }
 
+/** Only values the snapshot endpoint accepts as updated_after_seq may advance the cursor. */
+export function requireSequence(obj: WireRecord, key: 'seq' | 'max_seq', path: string): number {
+  const value = requireNumber(obj, key, path);
+  if (!Number.isSafeInteger(value) || value < 0) {
+    fail(`${path}.${key}`, 'non-negative safe integer', value);
+  }
+  return value;
+}
+
 function requireNumberOrNull(obj: WireRecord, key: string, path: string): number | null {
   const value = obj[key];
   if (value === null) return null;
@@ -167,7 +176,7 @@ export function parseFeature(value: unknown, path: string): FireEvent {
     : undefined;
   return {
     id,
-    seq: requireNumber(properties, 'seq', p),
+    seq: requireSequence(properties, 'seq', p),
     status,
     ...(statement ? { statement } : {}),
     scoreBucket: parseScoreBucket(properties, p),
@@ -246,7 +255,7 @@ export function parseSnapshot(input: unknown): Snapshot {
   return {
     schemaVersion: requireNumber(input, 'schema_version', '$'),
     generatedAt: generationTime(input),
-    maxSeq: requireNumber(input, 'max_seq', '$'),
+    maxSeq: requireSequence(input, 'max_seq', '$'),
     partial: requireBoolean(input, 'partial', '$'),
     events: requireArray(input, 'features', '$').map((feature, i) =>
       parseFeature(feature, `$.features[${i}]`),

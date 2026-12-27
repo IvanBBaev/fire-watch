@@ -170,6 +170,27 @@ describe('parseSnapshot', () => {
     expect(() => parseSnapshot(body)).toThrow(ParseError);
   });
 
+  it.each([-1, 1042.5, 2 ** 53])('rejects an unusable polling cursor %s', (seq) => {
+    const body = wireFixture();
+    body['max_seq'] = seq;
+    expect(() => parseSnapshot(body)).toThrow(ParseError);
+  });
+
+  it.each([-1, 1042.5, 2 ** 53])('rejects an unusable event sequence %s', (seq) => {
+    const body = wireFixture();
+    firstProperties(body)['seq'] = seq;
+    expect(() => parseSnapshot(body)).toThrow(ParseError);
+  });
+
+  it.each([0, Number.MAX_SAFE_INTEGER])('preserves a valid cursor at the boundary %s', (seq) => {
+    const body = wireFixture();
+    body['max_seq'] = seq;
+    firstProperties(body)['seq'] = seq;
+    const snapshot = parseSnapshot(body);
+    expect(snapshot.maxSeq).toBe(seq);
+    expect(snapshot.events[0]?.seq).toBe(seq);
+  });
+
   it.each([
     'id',
     'seq',

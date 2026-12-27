@@ -28,7 +28,7 @@
 
 import type { StreamFrameEnvelope } from '../ports.js';
 import type { FireEvent, SnapshotSourceRow } from '../types.js';
-import { ParseError, parseFeature } from './parse-snapshot.js';
+import { ParseError, parseFeature, requireSequence } from './parse-snapshot.js';
 
 /** The replayable frames: the ones that carry an `id:` and a feature. */
 export const EVENT_FRAME_NAMES = [
@@ -96,14 +96,6 @@ function requireString(obj: WireRecord, key: string, path: string): string {
 function requireStringOrNull(obj: WireRecord, key: string, path: string): string | null {
   const value = obj[key];
   if (value !== null && typeof value !== 'string') fail(`${path}.${key}`, 'string | null', value);
-  return value;
-}
-
-function requireNumber(obj: WireRecord, key: string, path: string): number {
-  const value = obj[key];
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    fail(`${path}.${key}`, 'finite number', value);
-  }
   return value;
 }
 
@@ -186,7 +178,7 @@ export function parseStreamFrame(envelope: StreamFrameEnvelope): StreamFrame {
       return {
         kind: 'freshness',
         generatedAt: requireString(data, 'generated_at', path),
-        maxSeq: requireNumber(data, 'max_seq', path),
+        maxSeq: requireSequence(data, 'max_seq', path),
         sources: requireArray(data, 'sources', path).map((row, i) =>
           parseSourceRow(row, `${path}.sources[${i}]`),
         ),

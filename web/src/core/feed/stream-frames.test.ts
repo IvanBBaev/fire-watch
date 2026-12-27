@@ -88,6 +88,12 @@ describe('parseStreamFrame', () => {
       expect(frame).toMatchObject({ kind: 'event', name: 'status_changed', previousStatus: 'new' });
     });
 
+    it('rejects an unsafe event sequence even when its envelope id matches', () => {
+      const seq = 2 ** 53;
+      const frame = eventEnvelope('event.updated', { feature: wireFeature(seq) }, String(seq));
+      expect(() => parseStreamFrame(frame)).toThrow(ParseError);
+    });
+
     it('takes seq from the feature when the envelope carries no id', () => {
       const frame = parseStreamFrame(eventEnvelope('event.updated', {}, ''));
       expect(frame).toMatchObject({ kind: 'event', seq: 42 });
@@ -167,6 +173,11 @@ describe('parseStreamFrame', () => {
           { sourceId: 'lsasaf:fci:frp-pixel', lastObservedAt: null },
         ],
       });
+    });
+
+    it.each([-1, 1042.5, 2 ** 53])('rejects an unusable freshness cursor %s', (maxSeq) => {
+      const data = { generated_at: GENERATED_AT, max_seq: maxSeq, sources: [] };
+      expect(() => parseStreamFrame(envelope('freshness', data))).toThrow(ParseError);
     });
 
     it('rejects a freshness frame with a non-numeric max_seq', () => {
