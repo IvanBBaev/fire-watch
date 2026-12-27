@@ -27,20 +27,23 @@ export interface MapCamera {
  */
 export interface MapViewport extends GeoBounds, MapCamera {}
 
+/** The copy of a longitude closest to a reference, even after several full pans. */
+export function longitudeNear(lon: number, reference: number): number {
+  return lon + 360 * Math.round((reference - lon) / 360);
+}
+
 /**
- * Does a point fall inside the box?
- *
- * The longitude test handles a box that crosses the antimeridian (`west > east`, which
- * MapLibre reports after a pan across ±180°) by accepting either side of the seam. Our
- * covered area never goes near it, but a viewport does whenever the user spins the globe,
- * and a naive `west <= lon && lon <= east` silently empties the list there.
+ * A wrapped box (west > east) includes both sides of the antimeridian.
+ * MapLibre can also report continuous bounds beyond ±180°. In that case
+ * test the copy of the point nearest the middle of the visible frame.
  */
 export function boundsContain(bounds: GeoBounds, lon: number, lat: number): boolean {
   if (!Number.isFinite(lon) || !Number.isFinite(lat)) return false;
   if (lat < bounds.south || lat > bounds.north) return false;
-  return bounds.west <= bounds.east
-    ? lon >= bounds.west && lon <= bounds.east
-    : lon >= bounds.west || lon <= bounds.east;
+  const { west, east } = bounds;
+  if (west > east) return lon >= west || lon <= east;
+  const x = west <= -180 || east >= 180 ? longitudeNear(lon, (west + east) / 2) : lon;
+  return x >= west && x <= east;
 }
 
 /** Kilometres per degree of latitude — the meridian is uniform enough for a buffer. */

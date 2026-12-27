@@ -12,7 +12,7 @@
  */
 
 import type { MapViewport } from './viewport.js';
-import { boundsContain } from './viewport.js';
+import { boundsContain, longitudeNear } from './viewport.js';
 
 export interface Positioned {
   readonly lon: number;
@@ -29,7 +29,7 @@ export interface ViewportPartition<T> {
 /** Degrees of longitude shrink toward the poles; without this, sorting skews east-west. */
 function squaredDistanceDegrees(from: MapViewport, item: Positioned): number {
   const lonScale = Math.cos((from.lat * Math.PI) / 180);
-  const dLon = (item.lon - from.lon) * lonScale;
+  const dLon = (longitudeNear(item.lon, from.lon) - from.lon) * lonScale;
   const dLat = item.lat - from.lat;
   return dLon * dLon + dLat * dLat;
 }

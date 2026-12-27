@@ -24,6 +24,19 @@ describe('boundsContain', () => {
     expect(boundsContain(wrapped, 0, 0)).toBe(false);
   });
 
+  it('accepts either spelling of the antimeridian on the frame edge', () => {
+    expect(boundsContain({ ...SOFIA_BOX, west: 170, east: 180 }, -180, 42.7)).toBe(true);
+    expect(boundsContain({ ...SOFIA_BOX, west: -180, east: -170 }, 180, 42.7)).toBe(true);
+  });
+
+  it('includes the edges of a shifted world copy and still checks latitude', () => {
+    const shifted = { ...SOFIA_BOX, west: 383, east: 383.6 };
+    expect(boundsContain(shifted, 23, 42.7)).toBe(true);
+    expect(boundsContain(shifted, 23.6, 42.7)).toBe(true);
+    expect(boundsContain(shifted, 23, 41)).toBe(false);
+    expect(boundsContain(shifted, 25, 42.7)).toBe(false);
+  });
+
   it('rejects non-finite coordinates instead of letting NaN answer true', () => {
     expect(boundsContain(SOFIA_BOX, Number.NaN, 42.7)).toBe(false);
     expect(boundsContain(SOFIA_BOX, 23.32, Number.POSITIVE_INFINITY)).toBe(false);

@@ -33,6 +33,23 @@ describe('partitionByViewport', () => {
     expect(ids(result.inView)).toEqual(['near', 'middle', 'far']);
   });
 
+  it.each([
+    [170, -170, 179],
+    [170, 190, 179],
+    [-190, -170, -181],
+    [530, 550, 539],
+  ])('keeps the nearest point first across the seam from %i to %i', (west, east, lon) => {
+    const viewport = { ...VIEWPORT, west, east, lon };
+    const points = [
+      { id: 'far', lon: 172, lat: viewport.lat },
+      { id: 'near', lon: -179, lat: viewport.lat },
+      { id: 'outside', lon: 0, lat: viewport.lat },
+    ];
+    const result = partitionByViewport(points, viewport);
+    expect(ids(result.inView)).toEqual(['near', 'far']);
+    expect(result.outsideCount).toBe(1);
+  });
+
   it('scales longitude by latitude, so east-west distance is not overstated', () => {
     // At 42.4 N a degree of longitude is ~0.74 of a degree of latitude. 1.0 degrees east
     // is therefore the *shorter* hop, even though it is the larger raw delta.
