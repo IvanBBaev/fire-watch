@@ -18,6 +18,8 @@
  * DATA-SOURCES §B2; licence: `docs/licenses/nasa-gibs.md`.
  */
 
+import { parseInstant } from './time/wire-instant.js';
+
 /** `YYYY-MM-DD`, a UTC calendar day — the WMTS `Time` dimension of a daily GIBS layer. */
 export type UtcDay = string;
 
@@ -94,9 +96,9 @@ export function comparisonDates(
   lastObservedAt: string,
   nowMs: number,
 ): ComparisonDates | null {
-  const firstMs = Date.parse(firstObservedAt);
-  const lastMs = Date.parse(lastObservedAt);
-  if (!Number.isFinite(firstMs) || !Number.isFinite(lastMs) || !Number.isFinite(nowMs)) {
+  const firstMs = parseInstant(firstObservedAt);
+  const lastMs = parseInstant(lastObservedAt);
+  if (firstMs === null || lastMs === null || !Number.isFinite(new Date(nowMs).getTime())) {
     return null;
   }
   const firstDay = utcDayOf(Math.min(firstMs, lastMs));

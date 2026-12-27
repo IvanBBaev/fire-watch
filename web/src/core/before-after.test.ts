@@ -113,11 +113,31 @@ describe('comparisonDates', () => {
     ).toBeNull();
   });
 
+  it.each(['2026-02-29T11:00:00Z', '2026-03-01T10:00:00', '2026-03-01'])(
+    'does not select mosaics for an invalid or ambiguous detection %s',
+    (bad) => {
+      const now = at('2026-03-08T12:00:00Z');
+      const valid = '2026-03-01T11:00:00Z';
+      expect(comparisonDates(bad, valid, now)).toBeNull();
+      expect(comparisonDates(valid, bad, now)).toBeNull();
+    },
+  );
+
+  it('uses the UTC day across a leap day and an explicit offset', () => {
+    const event = '2028-03-01T00:30:00+02:00';
+    expect(comparisonDates(event, event, at('2028-03-08T12:00:00Z'))).toMatchObject({
+      before: '2028-02-28',
+      after: '2028-03-01',
+    });
+  });
+
   it('null on unparseable instants or clock', () => {
     const now = at('2026-08-20T12:00:00Z');
     expect(comparisonDates('nope', '2026-08-06T00:00:00Z', now)).toBeNull();
     expect(comparisonDates('2026-08-06T00:00:00Z', '', now)).toBeNull();
-    expect(comparisonDates('2026-08-06T00:00:00Z', '2026-08-06T00:00:00Z', NaN)).toBeNull();
+    const event = '2026-08-06T00:00:00Z';
+    expect(comparisonDates(event, event, Number.MAX_VALUE)).toBeNull();
+    expect(comparisonDates(event, event, NaN)).toBeNull();
   });
 
   it('tolerates first and last swapped', () => {
