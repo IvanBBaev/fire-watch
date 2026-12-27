@@ -96,6 +96,60 @@ describe('parsePassSwaths', () => {
     expect(parsePassSwaths(body)).not.toBeNull();
   });
 
+  it.each([
+    [
+      'swath',
+      'Polygon',
+      [
+        [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 1],
+        ],
+      ],
+    ],
+    [
+      'swath',
+      'Polygon',
+      [
+        [
+          [0, 0],
+          [181, 0],
+          [1, 1],
+          [0, 0],
+        ],
+      ],
+    ],
+    [
+      'track',
+      'LineString',
+      [
+        [0, 0],
+        [10, -91],
+      ],
+    ],
+    ['label', 'Point', [-181, 45]],
+  ])('refuses malformed %s geometry (%j, %j)', (part, type, coordinates) => {
+    const body = clone();
+    const features = body['features'] as { properties: { part: string }; geometry: unknown }[];
+    features.find((feature) => feature.properties.part === part)!.geometry = { type, coordinates };
+    expect(parsePassSwaths(body)).toBeNull();
+  });
+
+  it('allows positions on the longitude and latitude boundaries', () => {
+    const body = clone();
+    const features = body['features'] as { properties: { part: string }; geometry: unknown }[];
+    features.find((feature) => feature.properties.part === 'track')!.geometry = {
+      type: 'LineString',
+      coordinates: [
+        [-180, -90],
+        [180, 90],
+      ],
+    };
+    expect(parsePassSwaths(body)).not.toBeNull();
+  });
+
   it('refuses what is not a feature collection at all', () => {
     expect(parsePassSwaths(null)).toBeNull();
     expect(parsePassSwaths([])).toBeNull();

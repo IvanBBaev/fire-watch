@@ -27,6 +27,7 @@ import {
   type WirePosition,
 } from '@fire-watch/contracts';
 
+import { isRing } from './geo/wire-position.js';
 import { isInstant } from './time/wire-instant.js';
 
 export type { FireOutlineFeature, FireOutlineProperties };
@@ -45,33 +46,6 @@ function isUtcInstant(value: unknown): value is string {
 
 function isNonNegative(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0;
-}
-
-/** A numeric longitude and latitude on the Earth. */
-function isPosition(value: unknown): value is [number, number] {
-  if (!Array.isArray(value) || value.length !== 2) return false;
-  const lon: unknown = value[0];
-  const lat: unknown = value[1];
-  return (
-    typeof lon === 'number' &&
-    Math.abs(lon) <= 180 &&
-    typeof lat === 'number' &&
-    Math.abs(lat) <= 90
-  );
-}
-
-/** A closed ring of at least four positions. */
-function isRing(value: unknown): boolean {
-  if (!Array.isArray(value) || value.length < 4) return false;
-  const first: unknown = value[0];
-  const last: unknown = value[value.length - 1];
-  return (
-    isPosition(first) &&
-    isPosition(last) &&
-    first[0] === last[0] &&
-    first[1] === last[1] &&
-    value.every(isPosition)
-  );
 }
 
 function isMultiPolygon(value: unknown): boolean {

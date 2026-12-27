@@ -29,6 +29,7 @@ import {
   type WirePosition as Position,
 } from '@fire-watch/contracts';
 
+import { isPosition, isRing } from './geo/wire-position.js';
 import { PASS_PLATFORM_LABELS, type PassPlatformId } from './pass-metadata.js';
 import { isInstant } from './time/wire-instant.js';
 
@@ -63,24 +64,19 @@ type Rec = Readonly<Record<string, unknown>>;
 const isRecord = (value: unknown): value is Rec =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const isPosition = (value: unknown): value is Position =>
-  Array.isArray(value) &&
-  value.length === 2 &&
-  value.every((n) => typeof n === 'number' && Number.isFinite(n));
-
-const isLine = (value: unknown, min: number): value is readonly Position[] =>
-  Array.isArray(value) && value.length >= min && value.every(isPosition);
+const isLine = (value: unknown): value is readonly Position[] =>
+  Array.isArray(value) && value.length >= 2 && value.every(isPosition);
 
 function parseGeometry(part: SwathPart, value: unknown): SwathGeometry | null {
   if (!isRecord(value)) return null;
   const { type, coordinates } = value;
   if (part === 'swath' && type === 'Polygon') {
-    return Array.isArray(coordinates) && coordinates.length === 1 && isLine(coordinates[0], 4)
-      ? { type, coordinates: coordinates as readonly (readonly Position[])[] }
+    return Array.isArray(coordinates) && coordinates.length === 1 && isRing(coordinates[0])
+      ? { type, coordinates: [coordinates[0]] }
       : null;
   }
   if (part === 'track' && type === 'LineString') {
-    return isLine(coordinates, 2) ? { type, coordinates } : null;
+    return isLine(coordinates) ? { type, coordinates } : null;
   }
   if (part === 'label' && type === 'Point') {
     return isPosition(coordinates) ? { type, coordinates } : null;
