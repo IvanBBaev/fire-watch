@@ -11,7 +11,7 @@
  * standing when they last opened the app, at a resolution nothing here needs.
  */
 
-import type { MapCamera } from './viewport.js';
+import { longitudeNear, type MapCamera } from './viewport.js';
 
 /** The `#map=` fragment member, shared with the hash codec so the literal has one home. */
 export const CAMERA_HASH_MEMBER_PREFIX = 'map=';
@@ -40,12 +40,21 @@ export function isPlausibleCamera(camera: MapCamera): boolean {
   return lon >= -180 && lon <= 180;
 }
 
+/**
+ * A pan can leave the camera on another world copy. Write its equivalent
+ * longitude inside the range both readers accept, preserving either seam edge.
+ */
+export function formatCameraLongitude(lon: number): string {
+  const canonical = Math.abs(lon) <= 180 ? lon : longitudeNear(lon, 0);
+  return canonical.toFixed(CAMERA_DEGREE_DECIMALS);
+}
+
 /** Round to the stored/URL precision. Display and persistence only — never an identity. */
 export function roundCamera(camera: MapCamera): MapCamera {
   return {
     zoom: Number(camera.zoom.toFixed(CAMERA_ZOOM_DECIMALS)),
     lat: Number(camera.lat.toFixed(CAMERA_DEGREE_DECIMALS)),
-    lon: Number(camera.lon.toFixed(CAMERA_DEGREE_DECIMALS)),
+    lon: Number(formatCameraLongitude(camera.lon)),
   };
 }
 

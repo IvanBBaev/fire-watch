@@ -15,6 +15,7 @@ import {
   CAMERA_DEGREE_DECIMALS,
   CAMERA_HASH_MEMBER_PREFIX,
   CAMERA_ZOOM_DECIMALS,
+  formatCameraLongitude,
   isPlausibleCamera,
 } from '../core/geo/camera.js';
 import type { MapCamera } from '../core/geo/viewport.js';
@@ -26,7 +27,7 @@ export type MapViewState = MapCamera;
 export function formatMapHash(view: MapViewState): string {
   const zoom = view.zoom.toFixed(CAMERA_ZOOM_DECIMALS);
   const lat = view.lat.toFixed(CAMERA_DEGREE_DECIMALS);
-  const lon = view.lon.toFixed(CAMERA_DEGREE_DECIMALS);
+  const lon = formatCameraLongitude(view.lon);
   return `#${CAMERA_HASH_MEMBER_PREFIX}${zoom}/${lat}/${lon}`;
 }
 

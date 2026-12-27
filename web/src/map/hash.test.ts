@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { parseCamera, serializeCamera } from '../core/geo/camera.js';
 import { formatMapHash, parseMapHash } from './hash.js';
 
 describe('formatMapHash', () => {
@@ -15,6 +16,20 @@ describe('formatMapHash', () => {
 });
 
 describe('parseMapHash', () => {
+  it.each([
+    [383.321845, 23.3218],
+    [-696.678155, 23.3218],
+    [181, -179],
+    [-181, 179],
+    [180, 180],
+    [-180, -180],
+  ])('restores longitude %f from both the link and local storage', (lon, expected) => {
+    const view = { zoom: 7.2, lat: 42.7, lon };
+    const restored = { ...view, lon: expected };
+    expect(parseMapHash(formatMapHash(view))).toEqual(restored);
+    expect(parseCamera(serializeCamera(view))).toEqual(restored);
+  });
+
   it('round-trips a formatted hash', () => {
     const view = { zoom: 7.2, lat: 42.7, lon: 25.3 };
     expect(parseMapHash(formatMapHash(view))).toEqual(view);
