@@ -67,3 +67,35 @@ describe('parseFreshnessReport timestamps', () => {
     expect(parseFreshnessReport(report)).not.toBeNull();
   });
 });
+
+describe('parseFreshnessReport counters and budgets', () => {
+  it.each([
+    { ageSeconds: -1 },
+    { ageSeconds: 0.5 },
+    { consecutiveFailures: -1 },
+    { consecutiveFailures: 1.5 },
+    { consecutiveFailures: Number.MAX_SAFE_INTEGER + 1 },
+    { warnSeconds: 0 },
+    { warnSeconds: 0.5 },
+    { criticalSeconds: ROW.warnSeconds },
+    { criticalSeconds: ROW.warnSeconds - 1 },
+    { criticalSeconds: ROW.criticalSeconds + 0.5 },
+  ])('rejects invalid freshness values %j', (values) => {
+    expect(parseFreshnessReport(withRow(values))).toBeNull();
+  });
+
+  it('accepts zero age, no failures and a disabled row without an age', () => {
+    expect(parseFreshnessReport(withRow({ ageSeconds: 0, consecutiveFailures: 0 }))).not.toBeNull();
+    expect(
+      parseFreshnessReport(
+        withRow({
+          state: 'disabled',
+          lastSuccessAt: null,
+          lastDataAt: null,
+          ageSeconds: null,
+          consecutiveFailures: 0,
+        }),
+      ),
+    ).not.toBeNull();
+  });
+});

@@ -203,8 +203,8 @@ function isInstantOrNull(value: unknown): value is string | null {
   return value === null || isInstant(value);
 }
 
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
 function parseFreshnessRowBody(value: unknown): FreshnessRow | null {
@@ -228,9 +228,11 @@ function parseFreshnessRowBody(value: unknown): FreshnessRow | null {
   const mutedUntil = value['mutedUntil'];
   const muteReason = value['muteReason'];
   if (!isInstantOrNull(lastSuccessAt) || !isInstantOrNull(lastDataAt)) return null;
-  if (ageSeconds !== null && !isFiniteNumber(ageSeconds)) return null;
-  if (!isFiniteNumber(warnSeconds) || !isFiniteNumber(criticalSeconds)) return null;
-  if (!isFiniteNumber(consecutiveFailures)) return null;
+  if (ageSeconds !== null && !isCount(ageSeconds)) return null;
+  // The server's freshness budgets require positive, strictly ordered thresholds.
+  if (!isCount(warnSeconds) || warnSeconds === 0) return null;
+  if (!isCount(criticalSeconds) || criticalSeconds <= warnSeconds) return null;
+  if (!isCount(consecutiveFailures)) return null;
   if (typeof pages !== 'boolean') return null;
   if (!isInstantOrNull(mutedUntil) || !isStringOrNull(muteReason)) return null;
   return {
