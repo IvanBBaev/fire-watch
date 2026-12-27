@@ -71,6 +71,31 @@ describe('parsePassSwaths', () => {
     expect(parsePassSwaths(body)).toBeNull();
   });
 
+  it.each([
+    ['before', '2026-07-01T10:59:59Z'],
+    ['after', '2026-07-01T11:10:01Z'],
+  ])('refuses a midpoint %s the pass interval', (_, mid) => {
+    const body = clone();
+    const features = body['features'] as { properties: Record<string, unknown> }[];
+    Object.assign(features[0]!.properties, {
+      start: '2026-07-01T11:00:00Z',
+      mid,
+      end: '2026-07-01T11:10:00Z',
+    });
+    expect(parsePassSwaths(body)).toBeNull();
+  });
+
+  it('compares pass instants across offsets and accepts coincident samples', () => {
+    const body = clone();
+    const features = body['features'] as { properties: Record<string, unknown> }[];
+    Object.assign(features[0]!.properties, {
+      start: '2026-07-01T13:00:00+02:00',
+      mid: '2026-07-01T11:00:00Z',
+      end: '2026-07-01T10:00:00-01:00',
+    });
+    expect(parsePassSwaths(body)).not.toBeNull();
+  });
+
   it('refuses what is not a feature collection at all', () => {
     expect(parsePassSwaths(null)).toBeNull();
     expect(parsePassSwaths([])).toBeNull();

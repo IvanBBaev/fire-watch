@@ -98,6 +98,8 @@ function parseFeature(value: unknown): SwathFeature | null {
   if (kind !== 'recent' && kind !== 'next') return null;
   if (part !== 'swath' && part !== 'track' && part !== 'label') return null;
   if (!isInstant(start) || !isInstant(mid) || !isInstant(end)) return null;
+  const midMs = Date.parse(mid);
+  if (midMs < Date.parse(start) || midMs > Date.parse(end)) return null;
   const geometry = parseGeometry(part, value['geometry']);
   if (geometry === null) return null;
   return {
