@@ -130,6 +130,14 @@ describe('parseStreamFrame', () => {
       );
     });
 
+    it('rejects an updated point beyond a pole before it reaches the map', () => {
+      const feature = wireFeature();
+      feature['geometry'] = { type: 'Point', coordinates: [25, 91] };
+      expect(() => parseStreamFrame(eventEnvelope('event.updated', { feature }))).toThrow(
+        /event\.updated\.data\.feature\.geometry\.coordinates/,
+      );
+    });
+
     it('rejects a missing feature', () => {
       expect(() => parseStreamFrame(eventEnvelope('event.merged', { feature: undefined }))).toThrow(
         new ParseError('event.merged.data.feature: expected Feature object, got undefined'),

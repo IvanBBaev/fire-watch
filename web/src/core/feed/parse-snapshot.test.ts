@@ -233,6 +233,26 @@ describe('parseSnapshot', () => {
     expect(() => parseSnapshot(body)).toThrow(ParseError);
   });
 
+  it.each([
+    [180.001, 42],
+    [-180.001, 42],
+    [25, 90.001],
+    [25, -90.001],
+  ])('rejects a point outside geographic bounds (%s, %s)', (lon, lat) => {
+    const body = wireFixture();
+    firstFeature(body)['geometry'] = { type: 'Point', coordinates: [lon, lat] };
+    expect(() => parseSnapshot(body)).toThrow(/features\[0\]\.geometry\.coordinates/);
+  });
+
+  it.each([
+    [180, 90],
+    [-180, -90],
+  ])('preserves the geographic limits (%s, %s)', (lon, lat) => {
+    const body = wireFixture();
+    firstFeature(body)['geometry'] = { type: 'Point', coordinates: [lon, lat] };
+    expect(parseSnapshot(body).events[0]).toMatchObject({ lon, lat });
+  });
+
   it('rejects non-finite coordinates', () => {
     const body = wireFixture();
     firstFeature(body)['geometry'] = { type: 'Point', coordinates: [Number.NaN, 41.93] };

@@ -4,7 +4,7 @@
  * it and maps it into the flat `Snapshot` domain shape — nothing past the transport layer
  * ever sees wire JSON (`core/types.ts` header).
  *
- * The guards are deliberately cheap: types and required fields only, plus the two closed
+ * The guards cover types, required fields and geographic bounds, plus the two closed
  * vocabularies (`status` against `LIFECYCLE_STATES`, `score_bucket` against
  * `SCORE_BUCKETS`) whose drift would mean showing users a state the product does not
  * mean. Anything malformed throws a `ParseError`, and the caller treats the whole poll as
@@ -20,6 +20,7 @@ import {
   statementProvenance,
 } from '@fire-watch/contracts';
 
+import { isPosition } from '../geo/wire-position.js';
 import { parseInstant } from '../time/wire-instant.js';
 import type {
   FireEvent,
@@ -99,15 +100,10 @@ function parsePoint(value: unknown, path: string): { lon: number; lat: number } 
   if (!isRecord(value)) fail(path, 'Point geometry object', value);
   if (value['type'] !== 'Point') fail(`${path}.type`, '"Point"', value['type']);
   const coordinates = value['coordinates'];
-  if (!Array.isArray(coordinates) || coordinates.length !== 2) {
-    fail(`${path}.coordinates`, '[lon, lat]', coordinates);
+  if (!isPosition(coordinates)) {
+    fail(`${path}.coordinates`, '[longitude in -180..180, latitude in -90..90]', coordinates);
   }
-  const lon: unknown = coordinates[0];
-  const lat: unknown = coordinates[1];
-  if (typeof lon !== 'number' || !Number.isFinite(lon))
-    fail(`${path}.coordinates[0]`, 'finite number', lon);
-  if (typeof lat !== 'number' || !Number.isFinite(lat))
-    fail(`${path}.coordinates[1]`, 'finite number', lat);
+  const [lon, lat] = coordinates;
   return { lon, lat };
 }
 
