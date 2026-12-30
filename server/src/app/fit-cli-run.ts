@@ -33,6 +33,7 @@ import { fileURLToPath } from 'node:url';
 import {
   readFitInputDir,
   readJsonIfPresent,
+  withFitLedgerLock,
   writeTextAtomic,
 } from '../adapters/fit/fit-input-dir.js';
 import { CLUSTERING_PARAMS } from '../core/clustering/clustering-params.js';
@@ -254,8 +255,20 @@ export async function runFitCli(argv: readonly string[], deps: FitCliDeps): Prom
   });
 
   // 2. Inputs.
-  const { detections, geoDetections, perimeters, intake, ds1Files, ds3Files, ds4Files } =
-    await loadFitInputs(args.inputDir, deps.detectionUid);
+  const inputs = await loadFitInputs(args.inputDir, deps.detectionUid);
+  const evaluate = (): Promise<number> => evaluateFit(args, deps, inputs, datasets, geoReady);
+  return args.touchTestSeason ? withFitLedgerLock(args.ledgerPath, evaluate) : evaluate();
+}
+
+async function evaluateFit(
+  args: FitArgs,
+  deps: FitCliDeps,
+  inputs: FitInputs,
+  datasets: readonly DatasetStatus[] | 'skipped (--synthetic)',
+  geoReady: boolean,
+): Promise<number> {
+  const { log } = deps;
+  const { detections, geoDetections, perimeters, intake, ds1Files, ds3Files, ds4Files } = inputs;
 
   // 3. The touch-once lock.
   const ledgerKey = testSeasonKey(ds1Files, ds3Files);

@@ -1,10 +1,11 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { detectionUid } from '@fire-watch/contracts/node';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { withFitLedgerLock } from '../adapters/fit/fit-input-dir.js';
 import { CANDIDATE_FILE } from '../core/fit/fit-report.js';
 import { ConfigError } from './config.js';
 import { LEDGER_FILE, parseFitArgs, REPORT_JSON, REPORT_MD, runFitCli } from './fit-cli-run.js';
@@ -264,6 +265,25 @@ describe('fit CLI — end-to-end synthetic fit', () => {
     await expect(readFile(join(outDir, LEDGER_FILE), 'utf8')).rejects.toThrow();
   });
 
+  it('refuses a second writer without unlocking the running fit or writing reports', async () => {
+    const outDir = join(root, 'locked-fit');
+    const ledger = join(root, 'shared', LEDGER_FILE);
+    const argv = [
+      `--input=${input}`,
+      `--out=${outDir}`,
+      `--ledger=${ledger}`,
+      '--synthetic',
+      '--touch-test-season',
+    ];
+    await withFitLedgerLock(ledger, async () => {
+      await expect(runFitCli(argv, harness(root).deps)).rejects.toThrow(/ledger is locked/);
+      expect((await stat(`${ledger}.lock`)).isDirectory()).toBe(true);
+      await expect(stat(ledger)).rejects.toMatchObject({ code: 'ENOENT' });
+      await expect(stat(join(outDir, REPORT_JSON))).rejects.toMatchObject({ code: 'ENOENT' });
+    });
+    await expect(stat(`${ledger}.lock`)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
   it('refuses an existing null ledger and preserves the file and any previous report', async () => {
     const outDir = join(root, 'null-ledger');
     await mkdir(outDir);
@@ -274,6 +294,7 @@ describe('fit CLI — end-to-end synthetic fit', () => {
     const { deps } = harness(root);
     const argv = [`--input=${input}`, `--out=${outDir}`, '--synthetic', '--touch-test-season'];
     await expect(runFitCli(argv, deps)).rejects.toThrow(/test-season ledger/);
+    await expect(stat(`${ledger}.lock`)).rejects.toMatchObject({ code: 'ENOENT' });
     expect(await readFile(ledger, 'utf8')).toBe('null\n');
     expect(await readFile(report, 'utf8')).toBe('{}\n');
     await expect(readFile(join(outDir, CANDIDATE_FILE))).rejects.toMatchObject({ code: 'ENOENT' });

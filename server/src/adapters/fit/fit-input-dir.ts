@@ -10,7 +10,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rmdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 export interface FitInputFile {
@@ -72,6 +72,31 @@ export async function readFitInputDir(root: string): Promise<FitInputDir> {
   );
   const geo = geoEntry === undefined ? null : await readInput(root, 'geo/detections.json');
   return { firms, effis, geo };
+}
+
+/**
+ * Serialise a requested test touch from before reading the ledger until its
+ * replacement is visible. A second writer must not grade the same season
+ * or discard a touch for a different input. Never remove another run's lock.
+ */
+export async function withFitLedgerLock<T>(path: string, run: () => Promise<T>): Promise<T> {
+  const lock = `${path}.lock`;
+  await mkdir(dirname(path), { recursive: true });
+  try {
+    await mkdir(lock);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+      throw new Error(`test-season ledger is locked. Check the fit run and ledger at ${path}`, {
+        cause: error,
+      });
+    }
+    throw error;
+  }
+  try {
+    return await run();
+  } finally {
+    await rmdir(lock);
+  }
 }
 
 /** Only an absent file gets the fallback. JSON null still has to pass the caller's validation. */
