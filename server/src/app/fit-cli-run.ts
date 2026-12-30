@@ -34,6 +34,7 @@ import { fileURLToPath } from 'node:url';
 import {
   FIT_OUTPUT_LOCK,
   FitLockBusyError,
+  isFitDirectory,
   readFitInputDir,
   readJsonIfPresent,
   withFitLedgerLock,
@@ -176,6 +177,9 @@ export async function loadFitInputs(
   inputDir: string,
   detectionUid: DetectionUidFn,
 ): Promise<FitInputs> {
+  if (!(await isFitDirectory(inputDir))) {
+    throw new ConfigError(`--input must name an existing directory: ${inputDir}`);
+  }
   const dir = await readFitInputDir(inputDir);
   const intake: Record<string, number> = {
     ds1_files: 0,

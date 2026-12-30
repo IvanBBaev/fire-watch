@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -158,6 +158,23 @@ describe('constellation replay CLI arguments', () => {
 });
 
 describe('constellation replay CLI — refusals', () => {
+  it('refuses an absent input root or a file before creating any synthetic output', async () => {
+    const file = join(root, 'not-an-input-directory');
+    await writeFile(file, 'fixture');
+    for (const source of [join(root, 'absent-source'), file, join(file, 'child')]) {
+      const { deps, out } = harness(root);
+      const output = join(root, 'invalid-source-output');
+      const run = runConstellationReplayCli(
+        [`--input=${source}`, `--out=${output}`, '--synthetic'],
+        deps,
+      );
+      await expect(run).rejects.toBeInstanceOf(ConfigError);
+      await expect(run).rejects.toThrow('--input must name an existing directory');
+      await expect(stat(output)).rejects.toMatchObject({ code: 'ENOENT' });
+      expect(out).toEqual([]);
+    }
+  });
+
   it('refuses a real run while DS-1 and DS-3 have no dated --check row', async () => {
     const { deps, out } = harness(root);
     // The operator's real register may already be ready by the time this test runs.

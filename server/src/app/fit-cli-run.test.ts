@@ -203,6 +203,20 @@ describe('fit CLI — refusals (23 E1)', () => {
     expect(out).toEqual([]);
   });
 
+  it('refuses an absent input root or a file before creating any synthetic output', async () => {
+    const file = join(root, 'not-an-input-directory');
+    await writeFile(file, 'fixture');
+    for (const source of [join(root, 'absent-source'), file, join(file, 'child')]) {
+      const { deps, out } = harness(root);
+      const output = join(root, 'invalid-source-output');
+      const run = runFitCli([`--input=${source}`, `--out=${output}`, '--synthetic'], deps);
+      await expect(run).rejects.toBeInstanceOf(ConfigError);
+      await expect(run).rejects.toThrow('--input must name an existing directory');
+      await expect(stat(output)).rejects.toMatchObject({ code: 'ENOENT' });
+      expect(out).toEqual([]);
+    }
+  });
+
   it('refuses a real run while DS-1 and DS-3 have no dated --check row', async () => {
     const { deps, out } = harness(root);
     await writeFile(

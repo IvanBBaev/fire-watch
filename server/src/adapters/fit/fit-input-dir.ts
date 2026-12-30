@@ -10,7 +10,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, rename, rmdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rmdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 export interface FitInputFile {
@@ -26,6 +26,17 @@ export interface FitInputDir {
   /** DS-3 layers with their file name. */
   readonly effis: readonly (FitInputFile & { readonly fileName: string })[];
   readonly geo: FitInputFile | null;
+}
+
+/** A missing optional product directory is different from a missing input root. */
+export async function isFitDirectory(root: string): Promise<boolean> {
+  try {
+    return (await stat(root)).isDirectory();
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return false;
+    throw error;
+  }
 }
 
 async function listDir(path: string): Promise<{ name: string; dir: boolean }[]> {
