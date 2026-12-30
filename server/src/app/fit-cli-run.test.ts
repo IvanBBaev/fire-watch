@@ -5,7 +5,11 @@ import { join } from 'node:path';
 import { detectionUid } from '@fire-watch/contracts/node';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { withFitLedgerLock } from '../adapters/fit/fit-input-dir.js';
+import {
+  FIT_OUTPUT_LOCK,
+  withFitLedgerLock,
+  withFitOutputLock,
+} from '../adapters/fit/fit-input-dir.js';
 import { CANDIDATE_FILE } from '../core/fit/fit-report.js';
 import { ConfigError } from './config.js';
 import { LEDGER_FILE, parseFitArgs, REPORT_JSON, REPORT_MD, runFitCli } from './fit-cli-run.js';
@@ -163,6 +167,15 @@ describe('fit CLI arguments', () => {
         );
       }
     }
+    for (const path of [
+      `out/${REPORT_JSON.toUpperCase()}`,
+      `out/${REPORT_MD}/state.json`,
+      `out/${FIT_OUTPUT_LOCK}/state.json`,
+      'out/.fit',
+      'out',
+    ]) {
+      expect(() => parseFitArgs([...argv, `--ledger=${path}`], '/w')).toThrow(ConfigError);
+    }
     const elsewhere = parseFitArgs([...argv, `--ledger=outside/${REPORT_JSON}`], '/w');
     expect(elsewhere.ledgerPath).toBe(`/w/outside/${REPORT_JSON}`);
   });
@@ -263,6 +276,25 @@ describe('fit CLI — end-to-end synthetic fit', () => {
     expect(candidate).toMatchObject({ active: false, version: 'clustering_params_v2' });
     // The test season was not requested, so no ledger was written.
     await expect(readFile(join(outDir, LEDGER_FILE), 'utf8')).rejects.toThrow();
+  });
+
+  it('reserves the reports before evaluating even if the fits use different ledgers', async () => {
+    const outDir = join(root, 'shared-reports');
+    const ledger = join(root, 'other-ledger.json');
+    const argv = [`--input=${input}`, `--out=${outDir}`, `--ledger=${ledger}`, '--synthetic'];
+    await withFitOutputLock(outDir, async () => {
+      await writeFile(join(outDir, REPORT_JSON), 'earlier report');
+      for (const flags of [[], ['--touch-test-season']]) {
+        await expect(runFitCli([...argv, ...flags], harness(root).deps)).rejects.toThrow(
+          /output directory is locked/,
+        );
+        expect(await readFile(join(outDir, REPORT_JSON), 'utf8')).toBe('earlier report');
+        await expect(stat(ledger)).rejects.toMatchObject({ code: 'ENOENT' });
+        await expect(stat(`${ledger}.lock`)).rejects.toMatchObject({ code: 'ENOENT' });
+      }
+      expect((await stat(join(outDir, FIT_OUTPUT_LOCK))).isDirectory()).toBe(true);
+    });
+    await expect(stat(join(outDir, FIT_OUTPUT_LOCK))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('refuses a second writer without unlocking the running fit or writing reports', async () => {

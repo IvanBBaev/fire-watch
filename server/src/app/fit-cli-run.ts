@@ -15,6 +15,7 @@
  *
  * - DS-1 or DS-3 has no `--check` date in `docs/data/DATASETS.md` (23 E1) and `--synthetic`
  *   was not given. `--datasets=` points at another register.
+ * - Another fit has reserved the output directory or the requested test-season ledger.
  * - `--touch-test-season` over data the ledger says was already touched. The ledger is
  *   `<input>/fit-test-season-ledger.json` (synthetic runs: `<out>/…`, so a synthetic run
  *   never arms the real lock); `--ledger=` overrides.
@@ -27,13 +28,16 @@
  */
 
 import { readFile } from 'node:fs/promises';
-import { isAbsolute, join, resolve } from 'node:path';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+  FIT_OUTPUT_LOCK,
+  FitLockBusyError,
   readFitInputDir,
   readJsonIfPresent,
   withFitLedgerLock,
+  withFitOutputLock,
   writeTextAtomic,
 } from '../adapters/fit/fit-input-dir.js';
 import { CLUSTERING_PARAMS } from '../core/clustering/clustering-params.js';
@@ -113,11 +117,19 @@ export function parseFitArgs(argv: readonly string[], cwd: string): FitArgs {
   const inputDir = abs(input);
   const outDir = abs(out);
   const ledgerPath = ledger ? abs(ledger) : join(synthetic ? outDir : inputDir, LEDGER_FILE);
-  // A report written after the ledger must never replace it, even via its temporary file.
+  // Keep the ledger, lock directories and temporary files separate from
+  // report names, including on volumes where case does not distinguish files.
   const paths = (path: string): string[] => [resolve(path), resolve(`${path}.partial`)];
-  const reserved = new Set(paths(ledgerPath));
+  const taken = [...paths(ledgerPath), resolve(`${ledgerPath}.lock`)].map((p) => p.toLowerCase());
+  const conflicts = (path: string): boolean => {
+    const file = path.toLowerCase();
+    return taken.some((p) => p === file || p.startsWith(file + sep) || file.startsWith(p + sep));
+  };
+  if (conflicts(join(outDir, FIT_OUTPUT_LOCK))) {
+    throw new ConfigError('--ledger conflicts with output lock');
+  }
   for (const name of [REPORT_JSON, REPORT_MD, CANDIDATE_FILE]) {
-    if (paths(join(outDir, name)).some((path) => reserved.has(path))) {
+    if (paths(join(outDir, name)).some(conflicts)) {
       throw new ConfigError(`--ledger conflicts with output ${name}`);
     }
   }
@@ -257,7 +269,16 @@ export async function runFitCli(argv: readonly string[], deps: FitCliDeps): Prom
   // 2. Inputs.
   const inputs = await loadFitInputs(args.inputDir, deps.detectionUid);
   const evaluate = (): Promise<number> => evaluateFit(args, deps, inputs, datasets, geoReady);
-  return args.touchTestSeason ? withFitLedgerLock(args.ledgerPath, evaluate) : evaluate();
+  // Even a fit without a test touch writes the same report pair and candidate.
+  // Reserve those paths before the evaluation can consume a test season.
+  try {
+    return await withFitOutputLock(args.outDir, () =>
+      args.touchTestSeason ? withFitLedgerLock(args.ledgerPath, evaluate) : evaluate(),
+    );
+  } catch (error) {
+    if (error instanceof FitLockBusyError) throw new ConfigError(error.message);
+    throw error;
+  }
 }
 
 async function evaluateFit(

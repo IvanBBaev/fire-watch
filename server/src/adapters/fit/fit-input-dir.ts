@@ -79,14 +79,25 @@ export async function readFitInputDir(root: string): Promise<FitInputDir> {
  * replacement is visible. A second writer must not grade the same season
  * or discard a touch for a different input. Never remove another run's lock.
  */
-export async function withFitLedgerLock<T>(path: string, run: () => Promise<T>): Promise<T> {
-  const lock = `${path}.lock`;
-  await mkdir(dirname(path), { recursive: true });
+export function withFitLedgerLock<T>(path: string, run: () => Promise<T>): Promise<T> {
+  return withFitLock(`${path}.lock`, 'test-season ledger', run);
+}
+
+export const FIT_OUTPUT_LOCK = '.fit.lock';
+
+export function withFitOutputLock<T>(outDir: string, run: () => Promise<T>): Promise<T> {
+  return withFitLock(join(outDir, FIT_OUTPUT_LOCK), 'fit output directory', run);
+}
+
+export class FitLockBusyError extends Error {}
+
+async function withFitLock<T>(lock: string, label: string, run: () => Promise<T>): Promise<T> {
+  await mkdir(dirname(lock), { recursive: true });
   try {
     await mkdir(lock);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
-      throw new Error(`test-season ledger is locked. Check the fit run and ledger at ${path}`, {
+      throw new FitLockBusyError(`${label} is locked. Check the fit run holding ${lock}`, {
         cause: error,
       });
     }
