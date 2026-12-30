@@ -51,7 +51,13 @@ import {
 import { testSeasonKey } from '../core/fit/test-season.js';
 import type { DetectionUidFn } from '../core/ports/firms-client.js';
 import { ConfigError } from './config.js';
-import { REPORT_JSON, REPORT_MD, describeDatasets, loadFitInputs } from './fit-cli-run.js';
+import {
+  REPORT_JSON,
+  REPORT_MD,
+  describeDatasets,
+  loadFitInputs,
+  withReservedFitOutput,
+} from './fit-cli-run.js';
 import type { ProcessLog } from './logging.js';
 
 export const CONSTELLATION_REPORT_JSON = 'constellation-replay.json';
@@ -157,91 +163,95 @@ export async function runConstellationReplayCli(
   // 2. Inputs, read exactly as the fit reads them.
   const inputs = await loadFitInputs(args.inputDir, deps.detectionUid);
 
-  // 3. The replay.
-  const result = runConstellationReplay({
-    detections: inputs.detections,
-    geoDetections: inputs.geoDetections,
-    perimeters: inputs.perimeters,
-    constellation,
-    params: FIT_PARAMS,
-    grid: FIT_GRID,
-    incumbent: CLUSTERING_PARAMS,
-    runEpsGeo: args.synthetic || geoReady,
-    progress: (note) => {
-      log.note({ constellation_replay_progress: note });
-    },
-  });
-
-  // 4. Outputs.
-  const generatedAt = deps.nowIso();
-  const mode = args.synthetic ? ('synthetic' as const) : ('real' as const);
-  const manifests = {
-    'DS-1': inputManifest(inputs.ds1Files),
-    'DS-3': inputManifest(inputs.ds3Files),
-    'DS-4': inputManifest(inputs.ds4Files),
-  };
+  // Every replay for this output shares the refit path. Reserving it also
+  // excludes a standalone fit pointed at that subdirectory.
   const refitDir = join(args.outDir, REFIT_DIR);
-  const refitReport = {
-    generatedAt,
-    mode,
-    datasets,
-    inputs: manifests,
-    intake: inputs.intake,
-    params: FIT_PARAMS,
-    grid: FIT_GRID,
-    baseline: CLUSTERING_PARAMS,
-    testSeason: {
-      requested: false,
-      ledgerKey: testSeasonKey(inputs.ds1Files, inputs.ds3Files),
-      decision: { touch: false as const, reason: 'not_requested' as const },
-      recorded: null,
-    },
-    result: result.refit,
-  };
-  await writeTextAtomic(join(refitDir, REPORT_JSON), fitReportJson(refitReport));
-  await writeTextAtomic(join(refitDir, REPORT_MD), fitReportMarkdown(refitReport));
-  const candidate = candidateFile(result.refit);
-  if (candidate !== null) {
-    await writeTextAtomic(
-      join(refitDir, CANDIDATE_FILE),
-      `${JSON.stringify(JSON.parse(canonicalJson(candidate)), null, 2)}\n`,
-    );
-  }
-
-  const report = {
-    generatedAt,
-    mode,
-    datasets,
-    inputs: manifests,
-    intake: inputs.intake,
-    constellation,
-    params: FIT_PARAMS,
-    grid: FIT_GRID,
-    incumbent: CLUSTERING_PARAMS,
-    refitDir: REFIT_DIR,
-    result,
-  };
-  await writeTextAtomic(
-    join(args.outDir, CONSTELLATION_REPORT_JSON),
-    constellationReportJson(report),
-  );
-  await writeTextAtomic(
-    join(args.outDir, CONSTELLATION_REPORT_MD),
-    constellationReportMarkdown(report),
-  );
-
-  log.line(
-    canonicalJson({
-      constellation_replay: {
-        mode,
-        constellation: constellation.version,
-        outcome: result.verdict.outcome,
-        refit_required: result.verdict.refitRequired,
-        missing_live_sources: result.coverage.missing,
-        refit_selected: result.refit.selected?.cell.id ?? null,
-        out: args.outDir,
+  return withReservedFitOutput(refitDir, async () => {
+    // 3. The replay.
+    const result = runConstellationReplay({
+      detections: inputs.detections,
+      geoDetections: inputs.geoDetections,
+      perimeters: inputs.perimeters,
+      constellation,
+      params: FIT_PARAMS,
+      grid: FIT_GRID,
+      incumbent: CLUSTERING_PARAMS,
+      runEpsGeo: args.synthetic || geoReady,
+      progress: (note) => {
+        log.note({ constellation_replay_progress: note });
       },
-    }),
-  );
-  return 0;
+    });
+
+    // 4. Outputs.
+    const generatedAt = deps.nowIso();
+    const mode = args.synthetic ? ('synthetic' as const) : ('real' as const);
+    const manifests = {
+      'DS-1': inputManifest(inputs.ds1Files),
+      'DS-3': inputManifest(inputs.ds3Files),
+      'DS-4': inputManifest(inputs.ds4Files),
+    };
+    const refitReport = {
+      generatedAt,
+      mode,
+      datasets,
+      inputs: manifests,
+      intake: inputs.intake,
+      params: FIT_PARAMS,
+      grid: FIT_GRID,
+      baseline: CLUSTERING_PARAMS,
+      testSeason: {
+        requested: false,
+        ledgerKey: testSeasonKey(inputs.ds1Files, inputs.ds3Files),
+        decision: { touch: false as const, reason: 'not_requested' as const },
+        recorded: null,
+      },
+      result: result.refit,
+    };
+    await writeTextAtomic(join(refitDir, REPORT_JSON), fitReportJson(refitReport));
+    await writeTextAtomic(join(refitDir, REPORT_MD), fitReportMarkdown(refitReport));
+    const candidate = candidateFile(result.refit);
+    if (candidate !== null) {
+      await writeTextAtomic(
+        join(refitDir, CANDIDATE_FILE),
+        `${JSON.stringify(JSON.parse(canonicalJson(candidate)), null, 2)}\n`,
+      );
+    }
+
+    const report = {
+      generatedAt,
+      mode,
+      datasets,
+      inputs: manifests,
+      intake: inputs.intake,
+      constellation,
+      params: FIT_PARAMS,
+      grid: FIT_GRID,
+      incumbent: CLUSTERING_PARAMS,
+      refitDir: REFIT_DIR,
+      result,
+    };
+    await writeTextAtomic(
+      join(args.outDir, CONSTELLATION_REPORT_JSON),
+      constellationReportJson(report),
+    );
+    await writeTextAtomic(
+      join(args.outDir, CONSTELLATION_REPORT_MD),
+      constellationReportMarkdown(report),
+    );
+
+    log.line(
+      canonicalJson({
+        constellation_replay: {
+          mode,
+          constellation: constellation.version,
+          outcome: result.verdict.outcome,
+          refit_required: result.verdict.refitRequired,
+          missing_live_sources: result.coverage.missing,
+          refit_selected: result.refit.selected?.cell.id ?? null,
+          out: args.outDir,
+        },
+      }),
+    );
+    return 0;
+  });
 }

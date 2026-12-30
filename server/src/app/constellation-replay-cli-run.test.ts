@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { detectionUid } from '@fire-watch/contracts/node';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { withFitOutputLock } from '../adapters/fit/fit-input-dir.js';
 import { CANDIDATE_FILE } from '../core/fit/fit-report.js';
 import { ConfigError } from './config.js';
 import {
@@ -211,6 +212,27 @@ describe('constellation replay CLI — refusals', () => {
 });
 
 describe('constellation replay CLI — end-to-end synthetic replay', () => {
+  it('respects a standalone fit holding the refit directory before writing reports', async () => {
+    const { deps, out } = harness(root);
+    const output = join(root, 'shared-replay');
+    const refit = join(output, REFIT_DIR);
+    const previous = join(refit, REPORT_JSON);
+    const argv = [`--input=${input}`, `--out=${output}`, '--synthetic'];
+    await withFitOutputLock(refit, async () => {
+      await writeFile(previous, 'previous fit');
+      const run = runConstellationReplayCli(argv, deps);
+      await expect(run).rejects.toBeInstanceOf(ConfigError);
+      await expect(run).rejects.toThrow('fit output directory is locked');
+      await expect(readFile(previous, 'utf8')).resolves.toBe('previous fit');
+      for (const file of [CONSTELLATION_REPORT_JSON, CONSTELLATION_REPORT_MD]) {
+        await expect(readFile(join(output, file))).rejects.toMatchObject({ code: 'ENOENT' });
+      }
+      expect(out).toEqual([]);
+    });
+    expect(await runConstellationReplayCli(argv, deps)).toBe(0);
+    expect(summary(out)).toHaveProperty('refit_selected');
+  });
+
   it('drops S-NPP, judges the incumbent on NOAA-20 alone and says what it could not measure', async () => {
     const outDir = join(root, 'out');
     const { deps, out } = harness(root);

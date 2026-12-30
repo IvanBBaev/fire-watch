@@ -275,10 +275,18 @@ export async function runFitCli(argv: readonly string[], deps: FitCliDeps): Prom
   const evaluate = (): Promise<number> => evaluateFit(args, deps, inputs, datasets, geoReady);
   // Even a fit without a test touch writes the same report pair and candidate.
   // Reserve those paths before the evaluation can consume a test season.
+  return withReservedFitOutput(args.outDir, () =>
+    args.touchTestSeason ? withFitLedgerLock(args.ledgerPath, evaluate) : evaluate(),
+  );
+}
+
+/** Both fit and constellation replay can write the same refit files. */
+export async function withReservedFitOutput<T>(
+  outDir: string,
+  evaluate: () => Promise<T>,
+): Promise<T> {
   try {
-    return await withFitOutputLock(args.outDir, () =>
-      args.touchTestSeason ? withFitLedgerLock(args.ledgerPath, evaluate) : evaluate(),
-    );
+    return await withFitOutputLock(outDir, evaluate);
   } catch (error) {
     if (error instanceof FitLockBusyError) throw new ConfigError(error.message);
     throw error;
