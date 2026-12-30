@@ -111,13 +111,22 @@ export function parseFitArgs(argv: readonly string[], cwd: string): FitArgs {
   const abs = (p: string): string => (isAbsolute(p) ? p : resolve(cwd, p));
   const inputDir = abs(input);
   const outDir = abs(out);
+  const ledgerPath = ledger ? abs(ledger) : join(synthetic ? outDir : inputDir, LEDGER_FILE);
+  // A report written after the ledger must never replace it, even via its temporary file.
+  const paths = (path: string): string[] => [resolve(path), resolve(`${path}.partial`)];
+  const reserved = new Set(paths(ledgerPath));
+  for (const name of [REPORT_JSON, REPORT_MD, CANDIDATE_FILE]) {
+    if (paths(join(outDir, name)).some((path) => reserved.has(path))) {
+      throw new ConfigError(`--ledger conflicts with output ${name}`);
+    }
+  }
   return {
     inputDir,
     outDir,
     synthetic,
     touchTestSeason,
     datasetsPath: datasets === null ? DEFAULT_DATASETS : abs(datasets),
-    ledgerPath: ledger === null ? join(synthetic ? outDir : inputDir, LEDGER_FILE) : abs(ledger),
+    ledgerPath,
   };
 }
 

@@ -153,6 +153,19 @@ describe('fit CLI arguments', () => {
     );
   });
 
+  it('keeps the ledger separate from every report and its temporary file', () => {
+    const argv = ['--input=in', '--out=out', '--synthetic'];
+    for (const output of [REPORT_JSON, REPORT_MD, CANDIDATE_FILE]) {
+      for (const path of [`out/${output}`, `/w/out/tmp/../${output}.partial`]) {
+        expect(() => parseFitArgs([...argv, `--ledger=${path}`], '/w')).toThrow(
+          /ledger conflicts with output/,
+        );
+      }
+    }
+    const elsewhere = parseFitArgs([...argv, `--ledger=outside/${REPORT_JSON}`], '/w');
+    expect(elsewhere.ledgerPath).toBe(`/w/outside/${REPORT_JSON}`);
+  });
+
   it('rejects unknown, empty and missing arguments', () => {
     expect(() => parseFitArgs(['--input=a', '--out=b', '--fast'], '/')).toThrow(ConfigError);
     expect(() => parseFitArgs(['--input=', '--out=b'], '/')).toThrow(ConfigError);
