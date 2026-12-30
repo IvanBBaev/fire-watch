@@ -224,6 +224,34 @@ describe('runBackfill', () => {
     expect(manifest.chunks[chunk0?.chunkId ?? '']?.error).toContain('not fire-detection CSV');
   });
 
+  it('keeps mentions of coordinates out of the archive and retries those chunks', async () => {
+    const job = testJob();
+    const store = new MemoryStore();
+    const first = stubClient((query) => {
+      if (query.startDate === '2024-01-01') return 'Invalid latitude or longitude';
+      if (query.startDate === '2024-01-11') return 'error,"latitude,longitude"';
+      return 'latitude_min,longitude_max\rlatitude,longitude';
+    });
+
+    const failed = await runBackfill(job, makeDeps(store, first.client).deps);
+
+    expect(failed.failed).toBe(3);
+    expect(store.files.size).toBe(0);
+    const manifest = parseManifest(store.manifest ?? '', job);
+    expect(Object.values(manifest.chunks).map((entry) => entry.status)).toEqual([
+      'failed',
+      'failed',
+      'failed',
+    ]);
+
+    const quoted = '\uFEFF"longitude","latitude",acq_date\r\n';
+    const retry = stubClient(() => quoted);
+    const resumed = await runBackfill(job, makeDeps(store, retry.client).deps);
+
+    expect(resumed.downloaded).toBe(3);
+    expect([...store.files.values()]).toEqual([quoted, quoted, quoted]);
+  });
+
   it('pauses between requests, never before the first and never after a skip', async () => {
     const job = testJob();
     const store = new MemoryStore();

@@ -10,6 +10,7 @@
  */
 
 import { canonicalJson } from '../determinism/canonical-json.js';
+import { parseCsvLine } from '../ingest/firms-csv.js';
 import type { ArchiveStore } from '../ports/archive-store.js';
 import { isoFromEpochMs, type Clock } from '../ports/clock.js';
 import type { FirmsAreaClient } from '../ports/firms-client.js';
@@ -199,9 +200,10 @@ async function downloadChunk(
     // FIRMS serves quota and error notices as HTTP 200 text (DATA-SOURCES §A1.1 pitfall
     // 4), so a 200 body is only a CSV if it says so. Archiving a notice as data would
     // pass every hash check forever — refuse it here, while it is still recognizable.
-    const newline = response.csv.indexOf('\n');
-    const header = newline === -1 ? response.csv : response.csv.slice(0, newline);
-    if (!header.includes('latitude') || !header.includes('longitude')) {
+    // A notice can mention both coordinates without providing either column.
+    const header = response.csv.split(/[\r\n]/, 1)[0] ?? '';
+    const columns = parseCsvLine(header.replace(/^\uFEFF/, '')).map((cell) => cell.trim());
+    if (!columns.includes('latitude') || !columns.includes('longitude')) {
       return {
         ...base,
         status: 'failed',
