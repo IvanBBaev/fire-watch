@@ -1,4 +1,4 @@
-import { appendFile, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -72,6 +72,25 @@ describe('DS-3 EFFIS archive', () => {
       await writeFile(manifest, JSON.stringify({ ...result, fetchedAt }));
       await expect(checkEffisArchive(root)).rejects.toThrow('Invalid EFFIS fetch date');
     }
+  });
+  it('checks layer byte counts before decoding and still verifies equal-size edits', async () => {
+    await fetchEffisArchive(root, ok, clock);
+    const layer = join(root, 'effis', 'modis.ba.poly.2020.geojson');
+    await writeFile(layer, '{');
+    await expect(checkEffisArchive(root)).rejects.toThrow('mismatch: modis.ba.poly.2020.geojson');
+    await writeFile(layer, body.replace('"id":42', '"id":43'));
+    await expect(checkEffisArchive(root)).rejects.toThrow('EFFIS plan or file mismatch');
+  });
+  it('rejects non-file layer and manifest entries before opening them', async () => {
+    await fetchEffisArchive(root, ok, clock);
+    const layer = join(root, 'effis', 'modis.ba.poly.2020.geojson');
+    await rm(layer);
+    await mkdir(layer);
+    await expect(checkEffisArchive(root)).rejects.toThrow('mismatch: modis.ba.poly.2020.geojson');
+    const manifest = join(root, 'effis', 'manifest.json');
+    await rm(manifest);
+    await mkdir(manifest);
+    await expect(checkEffisArchive(root)).rejects.toThrow('Expected a regular EFFIS manifest');
   });
   it('rejects stale manifests and extra layers a fit would consume', async () => {
     const result = await fetchEffisArchive(root, ok, clock);

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -62,7 +62,9 @@ export async function checkEffisArchive(root: string) {
     )
   )
     throw new Error('Missing or unexpected EFFIS layer');
-  const manifest: unknown = JSON.parse(await readFile(join(dir, 'manifest.json'), 'utf8'));
+  const manifestPath = join(dir, 'manifest.json');
+  if (!(await stat(manifestPath)).isFile()) throw new Error('Expected a regular EFFIS manifest');
+  const manifest: unknown = JSON.parse(await readFile(manifestPath, 'utf8'));
   if (
     typeof manifest !== 'object' ||
     manifest === null ||
@@ -71,9 +73,26 @@ export async function checkEffisArchive(root: string) {
     !validFetchDate(manifest.fetchedAt)
   )
     throw new Error('Invalid EFFIS fetch date');
+  if (!('sources' in manifest) || !Array.isArray(manifest.sources))
+    throw new Error('EFFIS plan or file mismatch');
+  const declared: readonly unknown[] = manifest.sources;
   const sources = [];
-  for (const layer of layers)
-    sources.push(describeLayer(layer, await readFile(join(dir, layer.fileName))));
+  for (const [index, layer] of layers.entries()) {
+    // Refuse special files and impossible sizes before reading a whole season into memory.
+    const path = join(dir, layer.fileName);
+    const file = await stat(path);
+    const source = declared[index];
+    if (
+      !file.isFile() ||
+      file.size > EFFIS_ARCHIVE_MAX_LAYER_BYTES ||
+      typeof source !== 'object' ||
+      source === null ||
+      !('bytes' in source) ||
+      source.bytes !== file.size
+    )
+      throw new Error('EFFIS plan or file mismatch: ' + layer.fileName);
+    sources.push(describeLayer(layer, await readFile(path)));
+  }
   const actual = { version, digest, fetchedAt: manifest.fetchedAt, sources };
   if (!isDeepStrictEqual(manifest, actual)) throw new Error('EFFIS plan or file mismatch');
   return actual;
