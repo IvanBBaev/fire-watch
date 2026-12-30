@@ -162,6 +162,20 @@ describe('fit CLI arguments', () => {
 });
 
 describe('fit CLI — refusals (23 E1)', () => {
+  it('refuses an adjacent check row before opening the input directory', async () => {
+    const { deps, out } = harness(root);
+    await writeFile(
+      join(root, 'adjacent.md'),
+      ['### DS-1 — Detections', '   ### DS-3 — Labels', '| Last `--check` | 2024-02-29 |'].join(
+        '\r\n',
+      ),
+    );
+    const run = runFitCli(['--input=unread', '--out=refused', '--datasets=adjacent.md'], deps);
+    await expect(run).rejects.toThrow(ConfigError);
+    await expect(run).rejects.toThrow(/DS-1: no_check_row/);
+    expect(out).toEqual([]);
+  });
+
   it('refuses a real run while DS-1 and DS-3 have no dated --check row', async () => {
     const { deps, out } = harness(root);
     await writeFile(

@@ -160,12 +160,25 @@ describe('constellation replay CLI arguments', () => {
 describe('constellation replay CLI — refusals', () => {
   it('refuses a real run while DS-1 and DS-3 have no dated --check row', async () => {
     const { deps, out } = harness(root);
+    // The operator's real register may already be ready by the time this test runs.
+    await writeFile(
+      join(root, 'register.md'),
+      [
+        '### DS-1 — Detections',
+        '| Last `--check` | 2026-02-29 |',
+        '### DS-3 — Labels',
+        '~~~markdown',
+        '| Last `--check` | 2026-10-01 |',
+        '~~~',
+      ].join('\n'),
+    );
     const run = runConstellationReplayCli(
-      [`--input=${input}`, `--out=${join(root, 'refused')}`],
+      ['--input=unread', '--out=refused', '--datasets=register.md'],
       deps,
     );
     await expect(run).rejects.toThrow(ConfigError);
     await expect(run).rejects.toThrow(/refusing to replay/);
+    await expect(run).rejects.toThrow(/DS-1: no_check_date, DS-3: no_check_row/);
     expect(out).toEqual([]);
   });
 

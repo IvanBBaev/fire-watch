@@ -28,29 +28,85 @@ export const REQUIRED_DATASETS: readonly DatasetId[] = ['DS-1', 'DS-3'];
 const HEADING_RE = /^###\s+(DS-\d+)\s*(?:[—–-]\s*(.*))?$/;
 const DATE_RE = /^(\d{4}-\d{2}-\d{2})\b/;
 
-export function datasetStatus(markdown: string, id: DatasetId): DatasetStatus {
-  const lines = markdown.split(/\r?\n/);
-  const start = lines.findIndex((line) => HEADING_RE.exec(line.trim())?.[1] === id);
-  if (start < 0) return { id, title: null, checkedOn: null, problem: 'no_entry' };
-  const title = (HEADING_RE.exec((lines[start] as string).trim())?.[2] ?? '').trim();
-  let end = lines.length;
-  for (let i = start + 1; i < lines.length; i += 1) {
-    if (/^#{1,3}\s/.test(lines[i] as string)) {
-      end = i;
-      break;
+/** Parsing alone can move a day such as 30 February into the following month. */
+function checkDate(value: string): string | null {
+  const date = DATE_RE.exec(value)?.[1];
+  if (!date) return null;
+  const midnight = new Date(`${date}T00:00:00Z`);
+  if (!Number.isFinite(midnight.getTime())) return null;
+  return midnight.toISOString().slice(0, 10) === date ? date : null;
+}
+
+/** Only top-level register rows count. Examples may contain a complete sample register. */
+function registerLines(markdown: string): string[] {
+  const lines: string[] = [];
+  let fence: string | undefined;
+  let comment = false;
+  for (const raw of markdown.split(/\r?\n/)) {
+    if (!comment && /^(?: {4}| {0,3}\t)/.test(raw)) continue;
+    const line = raw.trim();
+    const marker = /^(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence !== undefined) {
+      if (marker === line && marker.startsWith(fence)) fence = undefined;
+      continue;
     }
+    if (!comment && marker !== undefined) {
+      fence = marker;
+      continue;
+    }
+    if (!comment && !line.includes('<!--')) {
+      lines.push(line);
+      continue;
+    }
+
+    // Only matched backtick runs form a code span. An unmatched run must
+    // not hide a real comment opener. Index possible closers in one pass.
+    const lastRun = new Map<number, number>();
+    for (const run of line.matchAll(/`+/g)) lastRun.set(run[0].length, run.index);
+    let ticks = 0;
+    let end = comment ? 0 : line.length;
+    for (const match of line.matchAll(/`+|<!--|-->/g)) {
+      const token = match[0];
+      if (comment) {
+        if (token === '-->') comment = false;
+      } else if (token.startsWith('`')) {
+        const width = token.length;
+        if (ticks === width) ticks = 0;
+        else if (!ticks && (lastRun.get(width) ?? -1) > match.index) ticks = width;
+      } else if (!ticks && token === '<!--') {
+        end = Math.min(end, match.index);
+        comment = true;
+      }
+    }
+    // Never join fragments across a comment to manufacture a register row.
+    if (end > 0) lines.push(line.slice(0, end).trimEnd());
   }
-  for (const line of lines.slice(start + 1, end)) {
+  return lines;
+}
+
+export function datasetStatus(markdown: string, id: DatasetId): DatasetStatus {
+  return statusFromLines(registerLines(markdown), id);
+}
+
+function statusFromLines(lines: readonly string[], id: DatasetId): DatasetStatus {
+  let title: string | null = null;
+  for (const line of lines) {
+    if (title === null) {
+      const match = HEADING_RE.exec(line);
+      if (match?.[1] === id) title = (match[2] ?? '').trim();
+      continue;
+    }
+    if (/^#{1,3}(?:\s|$)/.test(line)) break;
     const cells = line.split('|').map((c) => c.trim());
     // `| field | value |` → ['', field, value, '']
     if (cells.length < 4 || cells[0] !== '') continue;
     if (!(cells[1] as string).startsWith('Last `--check`')) continue;
-    const date = DATE_RE.exec(cells[2] as string)?.[1] ?? null;
+    const date = checkDate(cells[2] as string);
     return date === null
       ? { id, title, checkedOn: null, problem: 'no_check_date' }
       : { id, title, checkedOn: date, problem: null };
   }
-  return { id, title, checkedOn: null, problem: 'no_check_row' };
+  return { id, title, checkedOn: null, problem: title === null ? 'no_entry' : 'no_check_row' };
 }
 
 export interface Readiness {
@@ -62,7 +118,8 @@ export interface Readiness {
 }
 
 export function readiness(markdown: string): Readiness {
-  const datasets = (['DS-1', 'DS-3', 'DS-4'] as const).map((id) => datasetStatus(markdown, id));
+  const lines = registerLines(markdown);
+  const datasets = (['DS-1', 'DS-3', 'DS-4'] as const).map((id) => statusFromLines(lines, id));
   const checked = (id: DatasetId): boolean =>
     datasets.some((d) => d.id === id && d.checkedOn !== null);
   return {
