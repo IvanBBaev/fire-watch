@@ -19,7 +19,7 @@
  * then ends at `FIREDATE` + the join's after-margin.
  */
 
-import { epochMsFromIso } from '../ports/clock.js';
+import { epochMsFromIso, isoFromEpochMs } from '../ports/clock.js';
 import type { LabelPerimeter, LonLat } from './label-join.js';
 
 export type PerimeterRejection = 'no_id' | 'no_polygon' | 'no_area' | 'bad_date' | 'duplicate_id';
@@ -82,13 +82,16 @@ export function parseEffisPerimeters(layerKey: string, collection: unknown): Par
   return { perimeters, rejected };
 }
 
-/** `YYYY-MM-DD[ HH:MM[:SS]]`, read as UTC; `null` when it is not that shape. */
+/** `YYYY-MM-DD[ HH:MM[:SS]]`, read as UTC. Invalid dates and times return `null`. */
 export function effisDateMs(raw: string): number | null {
   const match = DATE_RE.exec(raw.trim());
   if (match === null) return null;
   const [, day, hh = '00', mm = '00', ss = '00'] = match;
   try {
-    return epochMsFromIso(`${day as string}T${hh}:${mm}:${ss}Z`);
+    const iso = `${day as string}T${hh}:${mm}:${ss}Z`;
+    const instant = epochMsFromIso(iso);
+    // Date.parse can roll an impossible date into the next month.
+    return isoFromEpochMs(instant) === iso ? instant : null;
   } catch {
     return null;
   }

@@ -81,12 +81,33 @@ describe('parseEffisPerimeters (DS-3)', () => {
     });
   });
 
+  it('counts calendar overflow in either date before reserving the feature ID', () => {
+    const row = { ...OK, FIREDATE: '2024-02-29', FINALDATE: '2024-04-30' };
+    const { perimeters, rejected } = parseEffisPerimeters('sample', {
+      features: [
+        feature({ ...row, FIREDATE: '2024-02-30 08:15' }),
+        feature({ ...row, FINALDATE: '2024-04-31' }),
+        feature(row),
+      ],
+    });
+    expect(rejected.bad_date).toBe(2);
+    expect(rejected.duplicate_id).toBe(0);
+    expect(perimeters).toHaveLength(1);
+    expect(perimeters[0]?.startMs).toBe(epochMsFromIso('2024-02-29T00:00:00Z'));
+  });
+
   it('refuses something that is not a FeatureCollection', () => {
     expect(() => parseEffisPerimeters('2024', [])).toThrow(TypeError);
   });
 });
 
 describe('effisDateMs', () => {
+  it('rejects normalized days but accepts valid leap-day timestamps', () => {
+    expect(effisDateMs('2023-02-29')).toBeNull();
+    expect(effisDateMs('2024-02-29T24:00:00')).toBeNull();
+    expect(effisDateMs(' 2024-02-29 23:59:59 ')).toBe(epochMsFromIso('2024-02-29T23:59:59Z'));
+  });
+
   it('reads a bare date, minutes and seconds as UTC, and nothing else', () => {
     expect(effisDateMs('2024-07-10')).toBe(epochMsFromIso('2024-07-10T00:00:00Z'));
     expect(effisDateMs('2024-07-10 08:15')).toBe(epochMsFromIso('2024-07-10T08:15:00Z'));
