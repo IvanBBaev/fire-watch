@@ -74,6 +74,19 @@ describe('renderManifest / parseManifest', () => {
     expect(() => parseManifest('[]', JOB)).toThrow(/JSON object/);
   });
 
+  it('refuses a complete entry describing a different source or date window', () => {
+    const id = 'VIIRS_SNPP_SP/2024-01-01/10d';
+    for (const patch of [
+      { source: 'firms:modis' },
+      { product: 'MODIS_SP' },
+      { start_date: '2024-01-02' },
+      { day_range: 9 },
+    ]) {
+      const manifest = withEntry(emptyManifest(JOB), id, { ...COMPLETE, ...patch });
+      expect(() => parseManifest(renderManifest(manifest), JOB)).toThrow(/planned chunk/);
+    }
+  });
+
   it('refuses a manifest written under a different plan, digest or area — by name', () => {
     const text = renderManifest(emptyManifest(JOB));
 

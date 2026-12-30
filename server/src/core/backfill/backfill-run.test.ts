@@ -298,6 +298,21 @@ describe('checkArchive', () => {
     expect(lines.every((line) => line.includes('"status":"ok"'))).toBe(true);
   });
 
+  it('cannot check or skip a missing chunk using another chunk with identical bytes', async () => {
+    const { job, store } = await archivedJob();
+    const [first, second] = job.chunks;
+    if (!first || !second || !store.manifest) throw new Error('incomplete fixture');
+    store.files.delete(first.relativePath);
+    store.manifest = store.manifest.replace(first.relativePath, second.relativePath);
+    const { client, queries } = stubClient(() => CSV);
+    const { deps, lines } = makeDeps(store, client);
+
+    await expect(checkArchive(job, deps)).rejects.toThrow(/path differs from the planned chunk/);
+    await expect(runBackfill(job, deps)).rejects.toThrow(/path differs from the planned chunk/);
+    expect(lines).toEqual([]);
+    expect(queries).toEqual([]);
+  });
+
   it('reports corrupted and missing files by chunk', async () => {
     const { job, store } = await archivedJob();
     const chunk0 = job.chunks[0];

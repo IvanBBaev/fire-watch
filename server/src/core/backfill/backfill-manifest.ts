@@ -143,6 +143,24 @@ export function parseManifest(text: string, job: BackfillJob): BackfillManifest 
     chunks[chunkId] = parseEntry(chunkId, value);
   }
 
+  // A copied row can have the right size and hash for a different file.
+  // Check only planned, complete entries so other jobs' rows survive a resume.
+  for (const chunk of job.chunks) {
+    const entry = chunks[chunk.chunkId];
+    if (entry?.status !== 'complete') continue;
+    for (const [field, expected] of [
+      ['source', chunk.source],
+      ['product', chunk.product],
+      ['start_date', chunk.startDate],
+      ['day_range', chunk.dayRange],
+      ['path', chunk.relativePath],
+    ] as const) {
+      if (entry[field] !== expected) {
+        throw new Error(`manifest entry ${chunk.chunkId}: ${field} differs from the planned chunk`);
+      }
+    }
+  }
+
   return {
     manifest_version: MANIFEST_VERSION,
     plan: job.plan,
