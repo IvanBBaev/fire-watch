@@ -130,6 +130,14 @@ export async function withFitLedgerLock<T>(
   await acquireFitLock(lock, 'test-season ledger');
   let pending = false;
   try {
+    // The ledger writer creates its staging file exclusively. A leftover
+    // entry makes that write impossible, so refuse before spending the test.
+    const partial = `${path}.partial`;
+    if ((await entryIfPresent(partial)) !== null) {
+      throw new FitLockBusyError(
+        `Test-season ledger staging path is occupied. Review the existing entry at ${partial}`,
+      );
+    }
     return await run({
       started() {
         pending = true;

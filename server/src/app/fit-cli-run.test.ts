@@ -1,3 +1,4 @@
+import { mkdirSync } from 'node:fs';
 import { link, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -483,13 +484,50 @@ describe('fit CLI — end-to-end synthetic fit', () => {
     await expect(readFile(join(outDir, CANDIDATE_FILE))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
+  it('preserves an earlier ledger draft and refuses before evaluating', async () => {
+    const directory = join(root, 'pending-ledger');
+    await mkdir(directory);
+    const ledger = join(directory, LEDGER_FILE);
+    const draft = `${ledger}.partial`;
+    await writeFile(draft, 'previous draft');
+    const argv = [`--input=${input}`, `--out=${directory}`, '--synthetic', '--touch-test-season'];
+    const { deps, err } = harness(root);
+    await expect(runFitCli(argv, deps)).rejects.toThrow(/ledger staging path is occupied/);
+    expect(err.some((line) => line.includes('fit_progress'))).toBe(false);
+    expect(await readFile(draft, 'utf8')).toBe('previous draft');
+    for (const path of [ledger, `${ledger}.lock`, join(directory, FIT_OUTPUT_LOCK)]) {
+      await expect(stat(path)).rejects.toMatchObject({ code: 'ENOENT' });
+    }
+  });
+
+  it('does not follow a dangling ledger staging link or invoke the evaluator', async () => {
+    const ledger = join(root, 'linked-draft.json');
+    const target = join(root, 'missing-draft');
+    await symlink(target, `${ledger}.partial`);
+    let started = false;
+    await expect(
+      withFitLedgerLock(ledger, () => {
+        started = true;
+        return Promise.resolve();
+      }),
+    ).rejects.toThrow(/ledger staging path is occupied/);
+    expect(started).toBe(false);
+    await expect(stat(target)).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(stat(`${ledger}.lock`)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
   it('retains the ledger lock after an evaluation whose touch could not be recorded', async () => {
     const directory = join(root, 'unrecorded-touch');
     const ledger = join(directory, LEDGER_FILE);
-    await mkdir(`${ledger}.partial`, { recursive: true });
     const argv = [`--input=${input}`, `--out=${directory}`, '--synthetic', '--touch-test-season'];
     const first = harness(root);
-    await expect(runFitCli(argv, first.deps)).rejects.toThrow(/ledger lock retained/);
+    // The report timestamp is requested after evaluation, just before writing.
+    const nowIso = (): string => {
+      mkdirSync(`${ledger}.partial`);
+      return first.deps.nowIso();
+    };
+    const result = runFitCli(argv, { ...first.deps, nowIso });
+    await expect(result).rejects.toThrow(/ledger lock retained/);
     expect(first.err.some((line) => line.includes('"stage":"test"'))).toBe(true);
     expect((await stat(`${ledger}.lock`)).isDirectory()).toBe(true);
     await expect(stat(join(directory, FIT_OUTPUT_LOCK))).rejects.toMatchObject({ code: 'ENOENT' });
