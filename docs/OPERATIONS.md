@@ -554,9 +554,11 @@ that cite the corpus are recorded there, not here.
    refuses any 200 whose header row is not detection CSV and records it as a failed
    chunk rather than archiving the notice.
 6. **Integrity check.** `pnpm -F @fire-watch/server backfill -- --check` re-hashes every
-   complete file against the manifest's sha256 — no network, no key needed — and exits
-   non-zero on any mismatch or missing file. Run it after the initial download, after
-   any disk event, and before handing the corpus to the fit.
+   complete file against the manifest's sha256 and verifies the byte count used for
+   resume. It requires no network or key and exits non-zero on a mismatch or missing
+   file. A matching hash with an incorrect byte count reports `size_mismatch`.
+   Run it after the initial download, after any disk event, and before handing the
+   corpus to the fit.
 7. **Copies.** The primary copy lives on the VM disk under `FIRE_WATCH_ARCHIVE_DIR`.
    Until TASKS C6 lands (season archive to R2), that is a **single copy** and §6.1's
    tier-2 logic is what tolerates it: the corpus is re-fetchable by rerunning this same

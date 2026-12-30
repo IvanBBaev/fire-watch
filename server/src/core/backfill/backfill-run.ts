@@ -118,9 +118,9 @@ export interface CheckSummary {
 }
 
 /**
- * Re-hashes every file the manifest calls complete and compares against the recorded
- * sha256 — no network, no key. This is the periodic integrity pass OPERATIONS §6 asks
- * for on anything that exists in one copy.
+ * Re-hashes every file the manifest calls complete and checks the recorded byte count
+ * used by resume — no network, no key. This is the periodic integrity pass OPERATIONS
+ * §6 asks for on anything that exists in one copy.
  */
 export async function checkArchive(job: BackfillJob, deps: CheckDeps): Promise<CheckSummary> {
   const text = await deps.store.readManifest();
@@ -139,8 +139,7 @@ export async function checkArchive(job: BackfillJob, deps: CheckDeps): Promise<C
   )) {
     if (entry.status !== 'complete') continue;
     entries += 1;
-    const actual = await deps.store.fileSha256(entry.path);
-    const status = actual === null ? 'missing' : actual === entry.sha256 ? 'ok' : 'sha256_mismatch';
+    const status = await checkEntry(deps.store, entry);
     if (status === 'ok') ok += 1;
     else if (status === 'missing') missing += 1;
     else mismatched += 1;
@@ -148,6 +147,18 @@ export async function checkArchive(job: BackfillJob, deps: CheckDeps): Promise<C
   }
 
   return { entries, ok, mismatched, missing };
+}
+
+async function checkEntry(
+  store: ArchiveStore,
+  entry: ManifestEntry,
+): Promise<'missing' | 'sha256_mismatch' | 'size_mismatch' | 'ok'> {
+  const hash = await store.fileSha256(entry.path);
+  if (hash === null) return 'missing';
+  if (hash !== entry.sha256) return 'sha256_mismatch';
+  const size = await store.fileSize(entry.path);
+  if (size === null) return 'missing';
+  return size === entry.bytes ? 'ok' : 'size_mismatch';
 }
 
 async function loadManifest(job: BackfillJob, store: ArchiveStore): Promise<BackfillManifest> {

@@ -5,7 +5,7 @@ import { VirtualClock } from '../ports/clock.js';
 import type { ArchiveStore, ArchiveWriteResult } from '../ports/archive-store.js';
 import type { FirmsAreaClient, FirmsAreaQuery } from '../ports/firms-client.js';
 import type { Sleeper } from '../ports/sleeper.js';
-import { emptyManifest, parseManifest, renderManifest } from './backfill-manifest.js';
+import { emptyManifest, parseManifest, renderManifest, withEntry } from './backfill-manifest.js';
 import { backfillJob, type BackfillJob, type BackfillSourceSpec } from './backfill-plan.js';
 import { checkArchive, runBackfill, type BackfillRunDeps } from './backfill-run.js';
 
@@ -311,6 +311,31 @@ describe('checkArchive', () => {
     await expect(runBackfill(job, deps)).rejects.toThrow(/path differs from the planned chunk/);
     expect(lines).toEqual([]);
     expect(queries).toEqual([]);
+  });
+
+  it('flags a wrong manifest byte count even when the file hash still matches', async () => {
+    const { job, store } = await archivedJob();
+    const manifest = parseManifest(store.manifest ?? '', job);
+    const first = job.chunks[0];
+    if (!first) throw new Error('job has no chunks');
+    const entry = manifest.chunks[first.chunkId];
+    if (!entry) throw new Error('missing manifest entry');
+    store.manifest = renderManifest(withEntry(manifest, first.chunkId, { ...entry, bytes: 1 }));
+    const lines: string[] = [];
+
+    const summary = await checkArchive(job, { store, writeLine: (line) => lines.push(line) });
+
+    expect(summary).toEqual({ entries: 3, ok: 2, mismatched: 1, missing: 0 });
+    expect(lines.find((line) => line.includes(first.chunkId))).toContain('size_mismatch');
+  });
+
+  it('counts files that disappear between hashing and the size check as missing', async () => {
+    const { job, store } = await archivedJob();
+    store.fileSize = () => Promise.resolve(null);
+
+    const summary = await checkArchive(job, { store, writeLine: () => undefined });
+
+    expect(summary).toEqual({ entries: 3, ok: 0, mismatched: 0, missing: 3 });
   });
 
   it('reports corrupted and missing files by chunk', async () => {
