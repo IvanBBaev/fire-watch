@@ -159,6 +159,30 @@ describe('constellation replay CLI arguments', () => {
 });
 
 describe('constellation replay CLI — refusals', () => {
+  it('identifies an older candidate when a new synthetic fit selects nothing', async () => {
+    const source = join(root, 'empty-fixture');
+    const output = join(root, 'previous-output');
+    const directory = join(output, REFIT_DIR);
+    const candidate = join(directory, CANDIDATE_FILE);
+    await mkdir(source);
+    await mkdir(directory, { recursive: true });
+    await writeFile(candidate, 'previous contents');
+    const { deps, out, err } = harness(root);
+    const argv = [`--input=${source}`, `--out=${output}`, '--synthetic'];
+    expect(await runConstellationReplayCli(argv, deps)).toBe(0);
+    expect(summary(out)['refit_selected']).toBeNull();
+    expect(err.filter((line) => line.includes('previous_candidate'))).toHaveLength(1);
+    expect(err.join('')).not.toContain('previous contents');
+    await expect(readFile(candidate, 'utf8')).resolves.toBe('previous contents');
+    const report = JSON.parse(await readFile(join(directory, REPORT_JSON), 'utf8')) as {
+      candidate: { written: boolean };
+    };
+    expect(report.candidate.written).toBe(false);
+    await expect(readFile(join(directory, REPORT_MD), 'utf8')).resolves.toContain(
+      'Ignore any candidate file left by a previous run',
+    );
+  });
+
   it('refuses an absent input root or a file before creating any synthetic output', async () => {
     const file = join(root, 'not-an-input-directory');
     await writeFile(file, 'fixture');

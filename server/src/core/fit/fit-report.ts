@@ -264,7 +264,7 @@ export function fitReportMarkdown(input: FitReportInput): string {
     `Acceptable cells: ${String(r.plateau.cells.filter((c) => c.acceptable).length)} of ${String(r.cells.length)} · regions: ${String(r.plateau.regions.length)}`,
     '',
     r.selected === null
-      ? '**No acceptable configuration.** No candidate is written.'
+      ? '**No acceptable configuration.** No candidate is written. Ignore any candidate file left by a previous run.'
       : `**Selected \`${r.selected.cell.id}\`** (config digest \`${r.selected.configDigest}\`), region of ${String(r.plateau.selected?.regionCells ?? 0)} cells, width ${String(r.plateau.selected?.width ?? 0)}.`,
     '',
   ];

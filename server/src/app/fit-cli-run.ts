@@ -27,7 +27,7 @@
  * 1 — the run failed on data or I/O; 2 — misconfiguration or a refusal.
  */
 
-import { readFile } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -59,6 +59,7 @@ import {
   fitReportJson,
   fitReportMarkdown,
   inputManifest,
+  type FitReportInput,
 } from '../core/fit/fit-report.js';
 import { runFit } from '../core/fit/fit-run.js';
 import type { FitDetection, LabelPerimeter } from '../core/fit/label-join.js';
@@ -293,6 +294,41 @@ export async function withReservedFitOutput<T>(
   }
 }
 
+/**
+ * Write both report formats under the fit lock. Only announce a candidate
+ * produced by this run. An older file in a reused directory is left intact.
+ */
+export async function writeFitReports(
+  outDir: string,
+  report: FitReportInput,
+  log: ProcessLog,
+): Promise<void> {
+  const path = join(outDir, CANDIDATE_FILE);
+  const candidate = candidateFile(report.result);
+  const json = fitReportJson(report);
+  const markdown = fitReportMarkdown(report);
+  const payload =
+    candidate === null
+      ? null
+      : `${JSON.stringify(JSON.parse(canonicalJson(candidate)), null, 2)}\n`;
+  if (payload === null) {
+    // Check only for an existing directory entry. Never read its contents.
+    const previous = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error;
+      return null;
+    });
+    if (previous !== null) {
+      log.note({
+        fit_warning: 'No candidate was selected. The existing candidate belongs to a previous run.',
+        previous_candidate: path,
+      });
+    }
+  }
+  await writeTextAtomic(join(outDir, REPORT_JSON), json);
+  await writeTextAtomic(join(outDir, REPORT_MD), markdown);
+  if (payload !== null) await writeTextAtomic(path, payload);
+}
+
 async function evaluateFit(
   args: FitArgs,
   deps: FitCliDeps,
@@ -362,14 +398,7 @@ async function evaluateFit(
     testSeason: { requested: args.touchTestSeason, ledgerKey, decision, recorded },
     result,
   };
-  await writeTextAtomic(join(args.outDir, REPORT_JSON), fitReportJson(reportInput));
-  await writeTextAtomic(join(args.outDir, REPORT_MD), fitReportMarkdown(reportInput));
-  if (candidate !== null) {
-    await writeTextAtomic(
-      join(args.outDir, CANDIDATE_FILE),
-      `${JSON.stringify(JSON.parse(canonicalJson(candidate)), null, 2)}\n`,
-    );
-  }
+  await writeFitReports(args.outDir, reportInput, log);
 
   log.line(
     canonicalJson({

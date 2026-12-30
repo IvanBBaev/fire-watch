@@ -41,22 +41,15 @@ import { runConstellationReplay } from '../core/fit/constellation-replay.js';
 import { readiness, type DatasetStatus } from '../core/fit/dataset-readiness.js';
 import { FIT_GRID } from '../core/fit/fit-grid.js';
 import { FIT_PARAMS } from '../core/fit/fit-params.js';
-import {
-  CANDIDATE_FILE,
-  candidateFile,
-  fitReportJson,
-  fitReportMarkdown,
-  inputManifest,
-} from '../core/fit/fit-report.js';
+import { inputManifest } from '../core/fit/fit-report.js';
 import { testSeasonKey } from '../core/fit/test-season.js';
 import type { DetectionUidFn } from '../core/ports/firms-client.js';
 import { ConfigError } from './config.js';
 import {
-  REPORT_JSON,
-  REPORT_MD,
   describeDatasets,
   loadFitInputs,
   withReservedFitOutput,
+  writeFitReports,
 } from './fit-cli-run.js';
 import type { ProcessLog } from './logging.js';
 
@@ -207,15 +200,7 @@ export async function runConstellationReplayCli(
       },
       result: result.refit,
     };
-    await writeTextAtomic(join(refitDir, REPORT_JSON), fitReportJson(refitReport));
-    await writeTextAtomic(join(refitDir, REPORT_MD), fitReportMarkdown(refitReport));
-    const candidate = candidateFile(result.refit);
-    if (candidate !== null) {
-      await writeTextAtomic(
-        join(refitDir, CANDIDATE_FILE),
-        `${JSON.stringify(JSON.parse(canonicalJson(candidate)), null, 2)}\n`,
-      );
-    }
+    await writeFitReports(refitDir, refitReport, log);
 
     const report = {
       generatedAt,
