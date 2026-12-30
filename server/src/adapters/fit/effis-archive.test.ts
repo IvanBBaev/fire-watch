@@ -64,6 +64,15 @@ describe('DS-3 EFFIS archive', () => {
     await appendFile(join(root, 'effis', 'modis.ba.poly.2020.geojson'), ' ');
     await expect(checkEffisArchive(root)).rejects.toThrow('mismatch');
   });
+  it('requires an actual UTC calendar instant in the offline manifest', async () => {
+    const result = await fetchEffisArchive(root, ok, new VirtualClock('2024-02-29T23:59:59.125Z'));
+    const manifest = join(root, 'effis', 'manifest.json');
+    expect(await checkEffisArchive(root)).toEqual(result);
+    for (const fetchedAt of ['2025-02-29T12:00:00Z', '2024-02-29T12:00:00', '2024-02-29']) {
+      await writeFile(manifest, JSON.stringify({ ...result, fetchedAt }));
+      await expect(checkEffisArchive(root)).rejects.toThrow('Invalid EFFIS fetch date');
+    }
+  });
   it('rejects stale manifests and extra layers a fit would consume', async () => {
     const result = await fetchEffisArchive(root, ok, clock);
     await writeFile(

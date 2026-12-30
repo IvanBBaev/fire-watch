@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { parseEffisPerimeters } from '../../core/fit/effis-perimeters.js';
 import { EFFIS_PLAN } from '../../core/fit/effis-plan.js';
-import { isoFromEpochMs, type Clock } from '../../core/ports/clock.js';
+import { epochMsFromIso, isoFromEpochMs, type Clock } from '../../core/ports/clock.js';
 import { readBoundedBytes } from '../http/read-bounded-text.js';
 
 /**
@@ -43,6 +43,15 @@ function describeLayer(layer: Layer, bytes: Buffer) {
   };
 }
 
+function validFetchDate(value: string): boolean {
+  try {
+    // Date.parse can roll an impossible day into the next month.
+    return isoFromEpochMs(epochMsFromIso(value)).slice(0, 10) === value.slice(0, 10);
+  } catch {
+    return false;
+  }
+}
+
 export async function checkEffisArchive(root: string) {
   const dir = join(root, 'effis');
   const files = (await readdir(dir)).filter((name) => name.endsWith('.geojson')).sort();
@@ -59,7 +68,7 @@ export async function checkEffisArchive(root: string) {
     manifest === null ||
     !('fetchedAt' in manifest) ||
     typeof manifest.fetchedAt !== 'string' ||
-    !Number.isFinite(Date.parse(manifest.fetchedAt))
+    !validFetchDate(manifest.fetchedAt)
   )
     throw new Error('Invalid EFFIS fetch date');
   const sources = [];
