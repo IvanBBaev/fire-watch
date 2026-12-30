@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { link, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -11,6 +11,7 @@ import {
   withFitOutputLock,
 } from '../adapters/fit/fit-input-dir.js';
 import { CANDIDATE_FILE } from '../core/fit/fit-report.js';
+import { EMPTY_LEDGER } from '../core/fit/test-season.js';
 import { ConfigError } from './config.js';
 import { LEDGER_FILE, parseFitArgs, REPORT_JSON, REPORT_MD, runFitCli } from './fit-cli-run.js';
 import { createProcessLog } from './logging.js';
@@ -189,6 +190,70 @@ describe('fit CLI arguments', () => {
 });
 
 describe('fit CLI — refusals (23 E1)', () => {
+  it('recognises linked output parents above missing directories', async () => {
+    const target = join(root, 'physical-output');
+    const alias = join(root, 'output-alias');
+    await mkdir(target);
+    await symlink(target, alias, 'dir');
+    await writeFile(join(target, REPORT_JSON), 'previous report');
+    for (const child of ['', 'new/nested']) {
+      const { deps, err } = harness(root);
+      const argv = [
+        `--input=${input}`,
+        `--out=${join(alias, child)}`,
+        `--ledger=${join(target, child, REPORT_JSON)}`,
+        '--synthetic',
+        '--touch-test-season',
+      ];
+      await expect(runFitCli(argv, deps)).rejects.toThrow(/ledger conflicts with output/);
+      expect(err.some((line) => line.includes('fit_progress'))).toBe(false);
+    }
+    expect(await readFile(join(target, REPORT_JSON), 'utf8')).toBe('previous report');
+    await expect(stat(join(target, 'new'))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('refuses linked ledger files, including dangling links, before evaluating', async () => {
+    const directory = join(root, 'linked-ledger');
+    const target = join(root, 'real-ledger.json');
+    await mkdir(directory);
+    await symlink(target, join(directory, LEDGER_FILE));
+    for (const exists of [false, true]) {
+      if (exists) await writeFile(target, 'previous ledger');
+      const { deps, err } = harness(root);
+      const argv = [`--input=${input}`, `--out=${directory}`, '--synthetic', '--touch-test-season'];
+      await expect(runFitCli(argv, deps)).rejects.toThrow(/ledger.*symbolic link/);
+      expect(err.some((line) => line.includes('fit_progress'))).toBe(false);
+    }
+    expect(await readFile(target, 'utf8')).toBe('previous ledger');
+    await expect(stat(join(directory, REPORT_JSON))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('does not split a shared test season into two ledgers on rename', async () => {
+    const directory = join(root, 'shared-ledger');
+    const ledger = join(directory, LEDGER_FILE);
+    const alias = join(root, 'alias.json');
+    const original = JSON.stringify(EMPTY_LEDGER);
+    await mkdir(directory);
+    await writeFile(ledger, original);
+    await link(ledger, alias);
+    const { deps, err } = harness(root);
+    const argv = [`--input=${input}`, `--out=${directory}`, '--synthetic', '--touch-test-season'];
+    await expect(runFitCli(argv, deps)).rejects.toThrow(/ledger.*single link/);
+    expect(err.some((line) => line.includes('fit_progress'))).toBe(false);
+    expect(await readFile(alias, 'utf8')).toBe(original);
+    expect(await readFile(ledger, 'utf8')).toBe(original);
+    expect((await stat(ledger)).nlink).toBe(2);
+  });
+
+  it('rejects a ledger directory before attempting to read it', async () => {
+    const directory = join(root, 'directory-ledger');
+    await mkdir(join(directory, LEDGER_FILE), { recursive: true });
+    const { deps } = harness(root);
+    const argv = [`--input=${input}`, `--out=${directory}`, '--synthetic'];
+    await expect(runFitCli(argv, deps)).rejects.toThrow(/ledger.*regular file/);
+    await expect(stat(join(directory, FIT_OUTPUT_LOCK))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
   it('refuses an adjacent check row before opening the input directory', async () => {
     const { deps, out } = harness(root);
     await writeFile(
@@ -257,6 +322,55 @@ describe('fit CLI — refusals (23 E1)', () => {
 });
 
 describe('fit CLI — end-to-end synthetic fit', () => {
+  it('keeps the previous files and the new touch if a report cannot be staged', async () => {
+    const directory = join(root, 'blocked-markdown');
+    const blocked = join(directory, `${REPORT_MD}.partial`);
+    await mkdir(blocked, { recursive: true });
+    const files = [REPORT_JSON, REPORT_MD, CANDIDATE_FILE];
+    for (const file of files) await writeFile(join(directory, file), 'previous contents');
+    const argv = [`--input=${input}`, `--out=${directory}`, '--synthetic', '--touch-test-season'];
+    const { deps, out } = harness(root);
+    await expect(runFitCli(argv, deps)).rejects.toMatchObject({ path: blocked });
+    for (const file of files) {
+      await expect(readFile(join(directory, file), 'utf8')).resolves.toBe('previous contents');
+    }
+    expect((await stat(blocked)).isDirectory()).toBe(true);
+    await expect(stat(join(directory, `${CANDIDATE_FILE}.partial`))).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
+    expect(out).toEqual([]);
+    await expect(runFitCli(argv, deps)).rejects.toThrow(/test season again/);
+  });
+
+  it('never follows a candidate staging link into the ledger', async () => {
+    const directory = join(root, 'staging-link');
+    await mkdir(directory);
+    const ledger = join(directory, LEDGER_FILE);
+    const partial = join(directory, `${CANDIDATE_FILE}.partial`);
+    await symlink(ledger, partial);
+    const { deps } = harness(root);
+    const run = runFitCli([`--input=${input}`, `--out=${directory}`, '--synthetic'], deps);
+    await expect(run).rejects.toMatchObject({ path: partial });
+    await expect(stat(ledger)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('keeps the previous reports when writing the selected candidate fails', async () => {
+    const directory = join(root, 'blocked-candidate');
+    const candidate = join(directory, CANDIDATE_FILE);
+    const blocked = `${candidate}.partial`;
+    await mkdir(blocked, { recursive: true });
+    const files = [REPORT_JSON, REPORT_MD, CANDIDATE_FILE];
+    for (const file of files) await writeFile(join(directory, file), 'previous contents');
+    const { deps, out } = harness(root);
+    const run = runFitCli([`--input=${input}`, `--out=${directory}`, '--synthetic'], deps);
+    await expect(run).rejects.toMatchObject({ path: blocked });
+    for (const file of files) {
+      await expect(readFile(join(directory, file), 'utf8')).resolves.toBe('previous contents');
+    }
+    await expect(stat(join(directory, FIT_OUTPUT_LOCK))).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(out).toEqual([]);
+  });
+
   it('sweeps the grid, picks the plateau centre and writes the report and candidate', async () => {
     const outDir = join(root, 'out');
     const { deps, out, err } = harness(root);
@@ -367,6 +481,22 @@ describe('fit CLI — end-to-end synthetic fit', () => {
     expect(await readFile(ledger, 'utf8')).toBe('null\n');
     expect(await readFile(report, 'utf8')).toBe('{}\n');
     await expect(readFile(join(outDir, CANDIDATE_FILE))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('retains the ledger lock after an evaluation whose touch could not be recorded', async () => {
+    const directory = join(root, 'unrecorded-touch');
+    const ledger = join(directory, LEDGER_FILE);
+    await mkdir(`${ledger}.partial`, { recursive: true });
+    const argv = [`--input=${input}`, `--out=${directory}`, '--synthetic', '--touch-test-season'];
+    const first = harness(root);
+    await expect(runFitCli(argv, first.deps)).rejects.toThrow(/ledger lock retained/);
+    expect(first.err.some((line) => line.includes('"stage":"test"'))).toBe(true);
+    expect((await stat(`${ledger}.lock`)).isDirectory()).toBe(true);
+    await expect(stat(join(directory, FIT_OUTPUT_LOCK))).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(stat(join(directory, REPORT_JSON))).rejects.toMatchObject({ code: 'ENOENT' });
+    const retry = harness(root);
+    await expect(runFitCli(argv, retry.deps)).rejects.toThrow(/ledger is locked/);
+    expect(retry.err.some((line) => line.includes('fit_progress'))).toBe(false);
   });
 
   it('touches the test season once, records it, and refuses a second touch', async () => {

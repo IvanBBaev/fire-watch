@@ -27,18 +27,23 @@
  * 1 — the run failed on data or I/O; 2 — misconfiguration or a refusal.
  */
 
-import { lstat, readFile } from 'node:fs/promises';
-import { isAbsolute, join, resolve, sep } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+  canonicalFitDirectory,
+  entryIfPresent,
   FIT_OUTPUT_LOCK,
   FitLockBusyError,
+  type FitOutput,
   isFitDirectory,
   readFitInputDir,
   readJsonIfPresent,
+  type TouchReservation,
   withFitLedgerLock,
   withFitOutputLock,
+  writeFitOutputs,
   writeTextAtomic,
 } from '../adapters/fit/fit-input-dir.js';
 import { CLUSTERING_PARAMS } from '../core/clustering/clustering-params.js';
@@ -115,10 +120,22 @@ export function parseFitArgs(argv: readonly string[], cwd: string): FitArgs {
   }
   if (input === null) throw new ConfigError('--input=<dir> is required');
   if (out === null) throw new ConfigError('--out=<dir> is required');
-  const abs = (p: string): string => (isAbsolute(p) ? p : resolve(cwd, p));
+  const abs = (p: string): string => resolve(cwd, p);
   const inputDir = abs(input);
   const outDir = abs(out);
   const ledgerPath = ledger ? abs(ledger) : join(synthetic ? outDir : inputDir, LEDGER_FILE);
+  assertSeparateOutputs(outDir, ledgerPath);
+  return {
+    inputDir,
+    outDir,
+    synthetic,
+    touchTestSeason,
+    datasetsPath: datasets === null ? DEFAULT_DATASETS : abs(datasets),
+    ledgerPath,
+  };
+}
+
+function assertSeparateOutputs(outDir: string, ledgerPath: string): void {
   // Keep the ledger, lock directories and temporary files separate from
   // report names, including on volumes where case does not distinguish files.
   const paths = (path: string): string[] => [resolve(path), resolve(`${path}.partial`)];
@@ -135,14 +152,22 @@ export function parseFitArgs(argv: readonly string[], cwd: string): FitArgs {
       throw new ConfigError(`--ledger conflicts with output ${name}`);
     }
   }
-  return {
-    inputDir,
-    outDir,
-    synthetic,
-    touchTestSeason,
-    datasetsPath: datasets === null ? DEFAULT_DATASETS : abs(datasets),
-    ledgerPath,
-  };
+}
+
+async function checkFitPaths(args: FitArgs): Promise<void> {
+  const outDir = await canonicalFitDirectory(args.outDir);
+  const parent = await canonicalFitDirectory(dirname(args.ledgerPath));
+  const ledger = join(parent, basename(args.ledgerPath));
+  assertSeparateOutputs(outDir, ledger);
+  const entry = await entryIfPresent(ledger);
+  if (entry?.isSymbolicLink()) {
+    throw new ConfigError('--ledger must not be a symbolic link');
+  }
+  // Renaming the updated ledger would leave every other hard link pointing
+  // to the old, untouched season. Never open pipes or devices as JSON either.
+  if (entry !== null && (!entry.isFile() || entry.nlink > 1)) {
+    throw new ConfigError('--ledger must be a regular file with a single link');
+  }
 }
 
 export interface FitCliDeps {
@@ -272,8 +297,10 @@ export async function runFitCli(argv: readonly string[], deps: FitCliDeps): Prom
   });
 
   // 2. Inputs.
+  await checkFitPaths(args);
   const inputs = await loadFitInputs(args.inputDir, deps.detectionUid);
-  const evaluate = (): Promise<number> => evaluateFit(args, deps, inputs, datasets, geoReady);
+  const evaluate = (reservation?: TouchReservation): Promise<number> =>
+    evaluateFit(args, deps, inputs, datasets, geoReady, reservation);
   // Even a fit without a test touch writes the same report pair and candidate.
   // Reserve those paths before the evaluation can consume a test season.
   return withReservedFitOutput(args.outDir, () =>
@@ -302,31 +329,33 @@ export async function writeFitReports(
   outDir: string,
   report: FitReportInput,
   log: ProcessLog,
+  replay: readonly FitOutput[] = [],
 ): Promise<void> {
   const path = join(outDir, CANDIDATE_FILE);
   const candidate = candidateFile(report.result);
   const json = fitReportJson(report);
   const markdown = fitReportMarkdown(report);
-  const payload =
-    candidate === null
-      ? null
-      : `${JSON.stringify(JSON.parse(canonicalJson(candidate)), null, 2)}\n`;
-  if (payload === null) {
+  const outputs: FitOutput[] = [];
+  if (candidate === null) {
     // Check only for an existing directory entry. Never read its contents.
-    const previous = await lstat(path).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== 'ENOENT') throw error;
-      return null;
-    });
+    const previous = await entryIfPresent(path);
     if (previous !== null) {
       log.note({
         fit_warning: 'No candidate was selected. The existing candidate belongs to a previous run.',
         previous_candidate: path,
       });
     }
+  } else {
+    // Both reports name the new candidate. Publish them only once its file is in place.
+    const text = `${JSON.stringify(JSON.parse(canonicalJson(candidate)), null, 2)}\n`;
+    outputs.push({ path, text });
   }
-  await writeTextAtomic(join(outDir, REPORT_JSON), json);
-  await writeTextAtomic(join(outDir, REPORT_MD), markdown);
-  if (payload !== null) await writeTextAtomic(path, payload);
+  await writeFitOutputs([
+    ...outputs,
+    { path: join(outDir, REPORT_MD), text: markdown },
+    { path: join(outDir, REPORT_JSON), text: json },
+    ...replay,
+  ]);
 }
 
 async function evaluateFit(
@@ -335,6 +364,7 @@ async function evaluateFit(
   inputs: FitInputs,
   datasets: readonly DatasetStatus[] | 'skipped (--synthetic)',
   geoReady: boolean,
+  reservation: TouchReservation | undefined,
 ): Promise<number> {
   const { log } = deps;
   const { detections, geoDetections, perimeters, intake, ds1Files, ds3Files, ds4Files } = inputs;
@@ -361,6 +391,7 @@ async function evaluateFit(
     touchTestSeason: decision.touch,
     runEpsGeo: args.synthetic || geoReady,
     progress: (note) => {
+      if (note.stage === 'test') reservation?.started();
       log.note({ fit_progress: note });
     },
   });
@@ -380,6 +411,7 @@ async function evaluateFit(
       args.ledgerPath,
       `${JSON.stringify(recordTouch(ledger, recorded), null, 2)}\n`,
     );
+    reservation?.recorded();
   }
 
   const reportInput = {

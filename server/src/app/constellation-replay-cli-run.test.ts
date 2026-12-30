@@ -236,6 +236,33 @@ describe('constellation replay CLI — refusals', () => {
 });
 
 describe('constellation replay CLI — end-to-end synthetic replay', () => {
+  it('keeps the refit and replay together when the last report fails to stage', async () => {
+    const output = join(root, 'blocked-replay');
+    const refit = join(output, REFIT_DIR);
+    await mkdir(refit, { recursive: true });
+    const paths = [
+      join(refit, CANDIDATE_FILE),
+      join(refit, REPORT_MD),
+      join(refit, REPORT_JSON),
+      join(output, CONSTELLATION_REPORT_MD),
+      join(output, CONSTELLATION_REPORT_JSON),
+    ];
+    for (const path of paths) await writeFile(path, 'previous contents');
+    const blocked = join(output, `${CONSTELLATION_REPORT_JSON}.partial`);
+    await writeFile(blocked, 'another run');
+    const { deps, out } = harness(root);
+    const argv = [`--input=${input}`, `--out=${output}`, '--synthetic'];
+    await expect(runConstellationReplayCli(argv, deps)).rejects.toMatchObject({ path: blocked });
+    for (const path of paths) {
+      await expect(readFile(path, 'utf8')).resolves.toBe('previous contents');
+      if (`${path}.partial` !== blocked) {
+        await expect(stat(`${path}.partial`)).rejects.toMatchObject({ code: 'ENOENT' });
+      }
+    }
+    await expect(readFile(blocked, 'utf8')).resolves.toBe('another run');
+    expect(out).toEqual([]);
+  });
+
   it('respects a standalone fit holding the refit directory before writing reports', async () => {
     const { deps, out } = harness(root);
     const output = join(root, 'shared-replay');

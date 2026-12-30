@@ -10,8 +10,20 @@
  */
 
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, rename, rmdir, stat, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import {
+  lstat,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rmdir,
+  stat,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 
 export interface FitInputFile {
   /** Relative to the input root, `/`-separated. */
@@ -85,24 +97,73 @@ export async function readFitInputDir(root: string): Promise<FitInputDir> {
   return { firms, effis, geo };
 }
 
+/** Resolve linked parents before the fit creates any missing output directories. */
+export async function canonicalFitDirectory(directory: string): Promise<string> {
+  const missing: string[] = [];
+  let current = directory;
+  for (;;) {
+    try {
+      return join(await realpath(current), ...missing);
+    } catch (error) {
+      const parent = dirname(current);
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || parent === current) throw error;
+      missing.unshift(basename(current));
+      current = parent;
+    }
+  }
+}
+
+export interface TouchReservation {
+  started(): void;
+  recorded(): void;
+}
+
 /**
- * Serialise a requested test touch from before reading the ledger until its
- * replacement is visible. A second writer must not grade the same season
- * or discard a touch for a different input. Never remove another run's lock.
+ * Once evaluation begins, a failed ledger write must not permit a second test.
+ * Keep the reservation for manual reconciliation until the ledger is visible.
  */
-export function withFitLedgerLock<T>(path: string, run: () => Promise<T>): Promise<T> {
-  return withFitLock(`${path}.lock`, 'test-season ledger', run);
+export async function withFitLedgerLock<T>(
+  path: string,
+  run: (reservation: TouchReservation) => Promise<T>,
+): Promise<T> {
+  const lock = `${path}.lock`;
+  await acquireFitLock(lock, 'test-season ledger');
+  let pending = false;
+  try {
+    return await run({
+      started() {
+        pending = true;
+      },
+      recorded() {
+        pending = false;
+      },
+    });
+  } catch (error) {
+    if (!pending) throw error;
+    throw new Error(
+      `Test evaluation started but was not recorded. Review the ledger lock retained at ${lock}`,
+      { cause: error },
+    );
+  } finally {
+    if (!pending) await rmdir(lock);
+  }
 }
 
 export const FIT_OUTPUT_LOCK = '.fit.lock';
 
-export function withFitOutputLock<T>(outDir: string, run: () => Promise<T>): Promise<T> {
-  return withFitLock(join(outDir, FIT_OUTPUT_LOCK), 'fit output directory', run);
+export async function withFitOutputLock<T>(outDir: string, run: () => Promise<T>): Promise<T> {
+  const lock = join(outDir, FIT_OUTPUT_LOCK);
+  await acquireFitLock(lock, 'fit output directory');
+  try {
+    return await run();
+  } finally {
+    await rmdir(lock);
+  }
 }
 
 export class FitLockBusyError extends Error {}
 
-async function withFitLock<T>(lock: string, label: string, run: () => Promise<T>): Promise<T> {
+async function acquireFitLock(lock: string, label: string): Promise<void> {
   await mkdir(dirname(lock), { recursive: true });
   try {
     await mkdir(lock);
@@ -113,11 +174,6 @@ async function withFitLock<T>(lock: string, label: string, run: () => Promise<T>
       });
     }
     throw error;
-  }
-  try {
-    return await run();
-  } finally {
-    await rmdir(lock);
   }
 }
 
@@ -131,10 +187,55 @@ export async function readJsonIfPresent(path: string, missing: unknown = null): 
   }
 }
 
-/** Write-then-rename, so a crash never leaves a half-written ledger or report. */
+export async function entryIfPresent(path: string) {
+  try {
+    return await lstat(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return null;
+  }
+}
+
+export interface FitOutput {
+  readonly path: string;
+  readonly text: string;
+}
+
+/**
+ * Prepare every report under the output lock before replacing any previous file.
+ * The final renames are individually atomic. Only clean up files we created.
+ */
+export async function writeFitOutputs(files: readonly FitOutput[]): Promise<void> {
+  const staged = new Map<string, string>();
+  try {
+    for (const { path, text } of files) {
+      const current = await entryIfPresent(path);
+      if (current !== null && !current.isFile()) {
+        throw new Error(`Fit output is not a regular file: ${path}`);
+      }
+      const partial = `${path}.partial`;
+      const handle = await open(partial, 'wx');
+      staged.set(partial, path);
+      try {
+        await handle.writeFile(text, 'utf8');
+      } finally {
+        await handle.close();
+      }
+    }
+    for (const [partial, path] of staged) {
+      await rename(partial, path);
+      staged.delete(partial);
+    }
+  } finally {
+    for (const partial of staged.keys()) await unlink(partial);
+  }
+}
+
+/** Commit the test-season ledger separately before publishing any reports. */
 export async function writeTextAtomic(path: string, text: string): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   const partial = `${path}.partial`;
-  await writeFile(partial, text, 'utf8');
+  // Never follow a pre-existing staging link or overwrite an interrupted run's evidence.
+  await writeFile(partial, text, { encoding: 'utf8', flag: 'wx' });
   await rename(partial, path);
 }

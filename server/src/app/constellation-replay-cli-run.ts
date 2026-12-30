@@ -25,7 +25,6 @@ import { readFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { writeTextAtomic } from '../adapters/fit/fit-input-dir.js';
 import { CLUSTERING_PARAMS } from '../core/clustering/clustering-params.js';
 import { canonicalJson } from '../core/determinism/canonical-json.js';
 import {
@@ -200,8 +199,6 @@ export async function runConstellationReplayCli(
       },
       result: result.refit,
     };
-    await writeFitReports(refitDir, refitReport, log);
-
     const report = {
       generatedAt,
       mode,
@@ -215,14 +212,16 @@ export async function runConstellationReplayCli(
       refitDir: REFIT_DIR,
       result,
     };
-    await writeTextAtomic(
-      join(args.outDir, CONSTELLATION_REPORT_JSON),
-      constellationReportJson(report),
-    );
-    await writeTextAtomic(
-      join(args.outDir, CONSTELLATION_REPORT_MD),
-      constellationReportMarkdown(report),
-    );
+    await writeFitReports(refitDir, refitReport, log, [
+      {
+        path: join(args.outDir, CONSTELLATION_REPORT_MD),
+        text: constellationReportMarkdown(report),
+      },
+      {
+        path: join(args.outDir, CONSTELLATION_REPORT_JSON),
+        text: constellationReportJson(report),
+      },
+    ]);
 
     log.line(
       canonicalJson({
