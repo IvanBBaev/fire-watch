@@ -19,6 +19,7 @@
  */
 
 import { configDigest } from '../config/versioned-config.js';
+import { epochMsFromIso, isoFromEpochMs } from '../ports/clock.js';
 
 export const LEDGER_VERSION = 'fit_test_season_ledger_v1';
 
@@ -49,6 +50,15 @@ export function testSeasonKey(ds1: readonly InputFile[], ds3: readonly InputFile
   return configDigest({ ds1: sorted(ds1), ds3: sorted(ds3) });
 }
 
+function isTouchTime(value: string): boolean {
+  try {
+    // Date.parse can roll an impossible day or midnight into the following date.
+    return isoFromEpochMs(epochMsFromIso(value)).slice(0, 10) === value.slice(0, 10);
+  } catch {
+    return false;
+  }
+}
+
 export function parseLedger(raw: unknown): TestLedger {
   if (
     typeof raw !== 'object' ||
@@ -58,16 +68,27 @@ export function parseLedger(raw: unknown): TestLedger {
   ) {
     throw new TypeError(`test-season ledger is not a ${LEDGER_VERSION} document`);
   }
+  const seen = new Set<string>();
   const touches = (raw as { touches: unknown[] }).touches.map((t) => {
+    if (typeof t !== 'object' || t === null || Array.isArray(t)) {
+      throw new TypeError('test-season ledger has a malformed touch');
+    }
     const touch = t as Partial<Record<keyof TestTouch, unknown>>;
     if (
       typeof touch.key !== 'string' ||
+      // v1 stores exactly the eight lower-case hex digits returned by configDigest.
+      !/^[0-9a-f]{8}$/.test(touch.key) ||
       typeof touch.touchedAt !== 'string' ||
+      !isTouchTime(touch.touchedAt) ||
       typeof touch.selectedCellId !== 'string' ||
-      typeof touch.candidateDigest !== 'string'
+      touch.selectedCellId.trim() === '' ||
+      typeof touch.candidateDigest !== 'string' ||
+      touch.candidateDigest.trim() === ''
     ) {
       throw new TypeError('test-season ledger has a malformed touch');
     }
+    if (seen.has(touch.key)) throw new TypeError('test-season ledger has a duplicate touch');
+    seen.add(touch.key);
     return {
       key: touch.key,
       touchedAt: touch.touchedAt,
@@ -95,5 +116,5 @@ export function decideTestTouch(
 }
 
 export function recordTouch(ledger: TestLedger, touch: TestTouch): TestLedger {
-  return { version: LEDGER_VERSION, touches: [...ledger.touches, touch] };
+  return parseLedger({ version: LEDGER_VERSION, touches: [...ledger.touches, touch] });
 }
