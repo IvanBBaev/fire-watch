@@ -47,13 +47,18 @@ export function parseEffisPerimeters(layerKey: string, collection: unknown): Par
   const perimeters: LabelPerimeter[] = [];
   const seen = new Set<string>();
   for (const feature of features) {
-    const props = isRecord(feature.properties) ? feature.properties : {};
+    // Keep every input slot in the intake totals, including malformed entries.
+    if (!isRecord(feature)) {
+      rejected.no_id += 1;
+      continue;
+    }
+    const props = isRecord(feature['properties']) ? feature['properties'] : {};
     const id = text(props, 'id');
     if (id === '') {
       rejected.no_id += 1;
       continue;
     }
-    const rings = outerRings(feature.geometry);
+    const rings = outerRings(feature['geometry']);
     if (rings.length === 0) {
       rejected.no_polygon += 1;
       continue;
@@ -97,16 +102,11 @@ export function effisDateMs(raw: string): number | null {
   }
 }
 
-interface FeatureLike {
-  readonly properties?: unknown;
-  readonly geometry?: unknown;
-}
-
-function featuresOf(collection: unknown): readonly FeatureLike[] {
+function featuresOf(collection: unknown): readonly unknown[] {
   if (!isRecord(collection) || !Array.isArray(collection['features'])) {
     throw new TypeError('EFFIS layer is not a GeoJSON FeatureCollection');
   }
-  return (collection['features'] as unknown[]).filter(isRecord);
+  return collection['features'];
 }
 
 function outerRings(geometry: unknown): (readonly LonLat[])[] {

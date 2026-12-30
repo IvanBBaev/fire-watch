@@ -81,6 +81,17 @@ describe('parseEffisPerimeters (DS-3)', () => {
     });
   });
 
+  it('accounts for every feature slot including non-object entries', () => {
+    const features = [null, false, 0, 'bad', [], feature(OK), feature(OK)];
+    const { perimeters, rejected } = parseEffisPerimeters('sample', { features });
+
+    expect(perimeters.map((row) => row.fireId)).toEqual(['sample/7']);
+    expect(rejected.no_id).toBe(5);
+    expect(rejected.duplicate_id).toBe(1);
+    const drops = Object.values(rejected).reduce((sum, count) => sum + count, 0);
+    expect(perimeters.length + drops).toBe(features.length);
+  });
+
   it('counts calendar overflow in either date before reserving the feature ID', () => {
     const row = { ...OK, FIREDATE: '2024-02-29', FINALDATE: '2024-04-30' };
     const { perimeters, rejected } = parseEffisPerimeters('sample', {

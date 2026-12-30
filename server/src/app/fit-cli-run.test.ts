@@ -14,7 +14,14 @@ import {
 import { CANDIDATE_FILE } from '../core/fit/fit-report.js';
 import { EMPTY_LEDGER } from '../core/fit/test-season.js';
 import { ConfigError } from './config.js';
-import { LEDGER_FILE, parseFitArgs, REPORT_JSON, REPORT_MD, runFitCli } from './fit-cli-run.js';
+import {
+  LEDGER_FILE,
+  loadFitInputs,
+  parseFitArgs,
+  REPORT_JSON,
+  REPORT_MD,
+  runFitCli,
+} from './fit-cli-run.js';
 import { createProcessLog } from './logging.js';
 
 const VIIRS_HEADER =
@@ -142,6 +149,19 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await rm(root, { recursive: true, force: true });
+});
+
+it('includes malformed EFFIS feature slots in the offline intake report', async () => {
+  const source = join(root, 'malformed-features');
+  await mkdir(join(source, 'effis'), { recursive: true });
+  await writeFile(
+    join(source, 'effis', 'modis.ba.poly.2024.geojson'),
+    JSON.stringify({ type: 'FeatureCollection', features: [null, [], {}, false] }),
+  );
+
+  const { intake } = await loadFitInputs(source, detectionUid);
+
+  expect(intake).toMatchObject({ ds3_files: 1, ds3_perimeters: 0, ds3_rejected_no_id: 4 });
 });
 
 describe('fit CLI arguments', () => {
