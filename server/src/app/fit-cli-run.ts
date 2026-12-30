@@ -250,8 +250,7 @@ export async function runFitCli(argv: readonly string[], deps: FitCliDeps): Prom
 
   // 3. The touch-once lock.
   const ledgerKey = testSeasonKey(ds1Files, ds3Files);
-  const rawLedger = await readJsonIfPresent(args.ledgerPath);
-  const ledger = rawLedger === null ? EMPTY_LEDGER : parseLedger(rawLedger);
+  const ledger = parseLedger(await readJsonIfPresent(args.ledgerPath, EMPTY_LEDGER));
   const decision = decideTestTouch(args.touchTestSeason, ledger, ledgerKey);
   if (decision.touch === false && decision.reason === 'already_touched') {
     throw new ConfigError(

@@ -74,12 +74,12 @@ export async function readFitInputDir(root: string): Promise<FitInputDir> {
   return { firms, effis, geo };
 }
 
-/** The ledger's JSON, or `null` when there is no ledger yet. */
-export async function readJsonIfPresent(path: string): Promise<unknown> {
+/** Only an absent file gets the fallback. JSON null still has to pass the caller's validation. */
+export async function readJsonIfPresent(path: string, missing: unknown = null): Promise<unknown> {
   try {
     return JSON.parse(await readFile(path, 'utf8')) as unknown;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return missing;
     throw error;
   }
 }

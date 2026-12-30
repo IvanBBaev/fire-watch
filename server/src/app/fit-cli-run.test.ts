@@ -251,6 +251,21 @@ describe('fit CLI — end-to-end synthetic fit', () => {
     await expect(readFile(join(outDir, LEDGER_FILE), 'utf8')).rejects.toThrow();
   });
 
+  it('refuses an existing null ledger and preserves the file and any previous report', async () => {
+    const outDir = join(root, 'null-ledger');
+    await mkdir(outDir);
+    const ledger = join(outDir, LEDGER_FILE);
+    const report = join(outDir, REPORT_JSON);
+    await writeFile(ledger, 'null\n');
+    await writeFile(report, '{}\n');
+    const { deps } = harness(root);
+    const argv = [`--input=${input}`, `--out=${outDir}`, '--synthetic', '--touch-test-season'];
+    await expect(runFitCli(argv, deps)).rejects.toThrow(/test-season ledger/);
+    expect(await readFile(ledger, 'utf8')).toBe('null\n');
+    expect(await readFile(report, 'utf8')).toBe('{}\n');
+    await expect(readFile(join(outDir, CANDIDATE_FILE))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
   it('touches the test season once, records it, and refuses a second touch', async () => {
     const outDir = join(root, 'touched');
     const argv = [`--input=${input}`, `--out=${outDir}`, '--synthetic', '--touch-test-season'];
