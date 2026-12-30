@@ -87,6 +87,30 @@ describe('renderManifest / parseManifest', () => {
     }
   });
 
+  it('requires a valid UTC fetch time for completed chunks in the plan', () => {
+    const id = 'VIIRS_SNPP_SP/2024-01-01/10d';
+    const text = (fetchedAt: string): string =>
+      renderManifest(withEntry(emptyManifest(JOB), id, { ...COMPLETE, fetched_at: fetchedAt }));
+    for (const invalid of ['2026-04-31T12:00Z', '2026-08-12T09:00:00', '2026-08-12T24:00Z']) {
+      expect(() => parseManifest(text(invalid), JOB)).toThrow(/fetched_at/);
+    }
+    for (const valid of ['2024-02-29T12:00Z', '2024-02-29T12:00:00.123Z']) {
+      expect(parseManifest(text(valid), JOB).chunks[id]?.fetched_at).toBe(valid);
+    }
+  });
+
+  it('keeps failed chunks retryable and preserves unrelated entries with old timestamps', () => {
+    const id = 'VIIRS_SNPP_SP/2024-01-01/10d';
+    const { bytes: _bytes, sha256: _sha256, ...base } = COMPLETE;
+    const failed = withEntry(emptyManifest(JOB), id, {
+      ...base,
+      status: 'failed',
+      fetched_at: '',
+    });
+    const manifest = withEntry(failed, 'another-job', { ...COMPLETE, fetched_at: '' });
+    expect(parseManifest(renderManifest(manifest), JOB)).toEqual(manifest);
+  });
+
   it('refuses a manifest written under a different plan, digest or area — by name', () => {
     const text = renderManifest(emptyManifest(JOB));
 

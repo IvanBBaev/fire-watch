@@ -532,6 +532,8 @@ that cite the corpus are recorded there, not here.
    only after the rename, and the manifest itself is rewritten atomically after **every**
    chunk — so a kill at any instant leaves either a skippable complete chunk or an
    orphan file the next run re-downloads, never a partial file recorded as complete.
+   For each complete chunk in the plan, `fetched_at` must be a valid UTC timestamp
+   ending in `Z`. The promotion step uses it as the availability time of the rows.
 4. **Start command.** On the VM (or any box with the disk and the key):
 
    ```sh

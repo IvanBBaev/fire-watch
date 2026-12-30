@@ -17,6 +17,7 @@
  * that already exists.
  */
 
+import { epochMsFromIso, isoFromEpochMs } from '../ports/clock.js';
 import type { BackfillChunk, BackfillJob } from './backfill-plan.js';
 
 export const MANIFEST_VERSION = 1;
@@ -159,6 +160,9 @@ export function parseManifest(text: string, job: BackfillJob): BackfillManifest 
         throw new Error(`manifest entry ${chunk.chunkId}: ${field} differs from the planned chunk`);
       }
     }
+    if (!validFetchTime(entry.fetched_at)) {
+      throw new Error(`manifest entry ${chunk.chunkId}: fetched_at must be a valid UTC instant`);
+    }
   }
 
   return {
@@ -169,6 +173,15 @@ export function parseManifest(text: string, job: BackfillJob): BackfillManifest 
     polling_bbox_version: job.pollingBboxVersion,
     chunks,
   };
+}
+
+function validFetchTime(value: string): boolean {
+  try {
+    // Promotion uses this as available_at. Reject dates that roll into another day.
+    return isoFromEpochMs(epochMsFromIso(value)).slice(0, 10) === value.slice(0, 10);
+  } catch {
+    return false;
+  }
 }
 
 function parseEntry(chunkId: string, value: unknown): ManifestEntry {

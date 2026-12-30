@@ -313,6 +313,24 @@ describe('checkArchive', () => {
     expect(queries).toEqual([]);
   });
 
+  it('refuses to check or skip a chunk with an impossible fetch date', async () => {
+    const { job, store } = await archivedJob();
+    const manifest = parseManifest(store.manifest ?? '', job);
+    const first = job.chunks[0];
+    if (!first) throw new Error('job has no chunks');
+    const entry = manifest.chunks[first.chunkId];
+    if (!entry) throw new Error('missing manifest entry');
+    const invalid = { ...entry, fetched_at: '2026-02-29T09:00:00Z' };
+    store.manifest = renderManifest(withEntry(manifest, first.chunkId, invalid));
+    const { client, queries } = stubClient(() => CSV);
+    const { deps, lines } = makeDeps(store, client);
+
+    await expect(checkArchive(job, deps)).rejects.toThrow(/fetched_at/);
+    await expect(runBackfill(job, deps)).rejects.toThrow(/fetched_at/);
+    expect(lines).toEqual([]);
+    expect(queries).toEqual([]);
+  });
+
   it('flags a wrong manifest byte count even when the file hash still matches', async () => {
     const { job, store } = await archivedJob();
     const manifest = parseManifest(store.manifest ?? '', job);
